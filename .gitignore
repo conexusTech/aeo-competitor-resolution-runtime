@@ -14,6 +14,10 @@ captures/
 runs/
 *.jsonl
 
+# The generated catalogue-rehearsal corpus (scripts/generate-rehearsal-corpus.ts):
+# synthetic, built from a client's catalogue, local only. Never committed.
+test/corpus/rehearsal-*.json.gz
+
 # The plan lives here during a change and is DELETED when it lands. The
 # permanent record is the capability, the QA checklist and the roadmap row.
 artifacts/
