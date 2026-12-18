@@ -593,8 +593,16 @@ export interface ReadRunResult {
   readonly pagesDelivered: number;
   /** True when the gateway said the read run had ended and reading stopped. */
   readonly stoppedEarly: boolean;
-  /** Readings the gateway never accepted. Non-zero ends the run in `error`. */
+  /**
+   * Readings the gateway never accepted. Non-zero ends the run in `error`,
+   * and the container exits 1.
+   */
   readonly undelivered: number;
+  /**
+   * True when the gateway never accepted the categories. The run ends in
+   * `error`, and the container exits 1.
+   */
+  readonly categoriesLost: boolean;
   /** Throttled pages read again, across the whole job. */
   readonly rereads: number;
   /**
@@ -996,12 +1004,14 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
         `sent, ${delivered()} page(s) delivered`,
     );
 
+    let categoriesLost: string | null = null;
     const ended = (stoppedEarly: boolean, stopped: boolean): ReadRunResult => ({
       readings,
       liveRequests: spent(),
       pagesDelivered: delivered(),
       stoppedEarly,
       undelivered,
+      categoriesLost: categoriesLost !== null,
       rereads,
       stopped,
       categories: finished(),
@@ -1044,7 +1054,6 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
 
     // 🔑 After every reading and before the terminal event, so `completed`
     // never claims a category the gateway has not been told about.
-    let categoriesLost: string | null = null;
     if (reports.size > 0) {
       const outcome = await deps.client.reportCategories(
         finished(),

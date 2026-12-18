@@ -25,9 +25,10 @@ export function record(value: unknown): Record<string, unknown> {
 
 /**
  * How the double answers one event: applied, held open, refused with a 400
- * (a shape no retry fixes), or answered 404 (the run is gone).
+ * (a shape no retry fixes), answered 404 (the run is gone), or refused 429
+ * at the run's ceiling with no wait (resent until the client gives up).
  */
-export type Answer = "apply" | "hold" | "refuse" | "gone";
+export type Answer = "apply" | "hold" | "refuse" | "gone" | "throttle";
 
 export interface GatewayDouble {
   readonly client: GatewayClient;
@@ -90,6 +91,13 @@ export function gatewayDouble(
         return Promise.resolve(new Response("bad shape", { status: 400 }));
       case "gone":
         return Promise.resolve(new Response("no such run", { status: 404 }));
+      case "throttle":
+        return Promise.resolve(
+          new Response("ThrottlerException: Too Many Requests", {
+            status: 429,
+            headers: { "Retry-After": "0" },
+          }),
+        );
       case "hold":
         return new Promise<Response>((resolve) => {
           held.push(() => resolve(applied(event)));

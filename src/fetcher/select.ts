@@ -53,6 +53,20 @@ export const BUNDLED_CORPUS_PATH = "/app/corpus/launch-retailer-53.json.gz";
  */
 export const REPLAY_VERSION_SUFFIX = "+replay";
 
+/**
+ * Replay only: how long each page takes to be served, in milliseconds, so a
+ * rehearsal can run at a real retailer's pace. Read only once a replay is
+ * selected — the live fetcher never sees it.
+ */
+export const REPLAY_PAGE_DELAY_ENV = "RESOLUTION_REPLAY_PAGE_DELAY_MS";
+
+/**
+ * Replay only: discard the gateway's answer to every Nth findings batch, so
+ * the batch is sent again — how a rehearsal proves a resent batch is filed
+ * once. Refused at start-up outside a replay.
+ */
+export const REPLAY_DROP_ANSWER_ENV = "RESOLUTION_REPLAY_DROP_ANSWER_EVERY";
+
 /** True when the environment selects a replay. */
 export function isReplaying(env: NodeJS.ProcessEnv = process.env): boolean {
   const value = env[REPLAY_CORPUS_ENV];
@@ -126,5 +140,49 @@ export function fetcherFromEnv(env: NodeJS.ProcessEnv = process.env): Fetcher {
       `fetched live. Findings are real but NOT fresh, and every report ` +
       `from this run is stamped "${REPLAY_VERSION_SUFFIX}".`,
   );
-  return new ReplayFetcher(corpus);
+  return new ReplayFetcher(
+    corpus,
+    replayWholeNumber(env, REPLAY_PAGE_DELAY_ENV, 0) ?? 0,
+  );
+}
+
+/**
+ * Every how many findings batches the gateway's answer is discarded, or
+ * `null` for never.
+ *
+ * 🔴 **Refused outside a replay, at start-up.** Discarding an answer re-sends
+ * a batch the gateway already filed; harmless to an idempotent receiver, but
+ * never something a paid run should do because a variable was left set.
+ */
+export function replayDropAnswerEvery(
+  env: NodeJS.ProcessEnv = process.env,
+): number | null {
+  const set = env[REPLAY_DROP_ANSWER_ENV];
+  if (!isReplaying(env)) {
+    if (set != null && set !== "") {
+      throw new Error(
+        `${REPLAY_DROP_ANSWER_ENV} is for a replay only, and this run is ` +
+          `live — refused before anything is bought`,
+      );
+    }
+    return null;
+  }
+  // Every batch would never be filed at all, so the least is every second.
+  return replayWholeNumber(env, REPLAY_DROP_ANSWER_ENV, 2);
+}
+
+/** A replay setting: `null` when unset, else a whole number at least `min`. */
+function replayWholeNumber(
+  env: NodeJS.ProcessEnv,
+  name: string,
+  min: number,
+): number | null {
+  const raw = env[name];
+  if (raw == null || raw === "") return null;
+  if (!/^\d{1,9}$/.test(raw) || Number(raw) < min) {
+    throw new Error(
+      `${name} must be a whole number of at least ${min}: "${raw}"`,
+    );
+  }
+  return Number(raw);
 }

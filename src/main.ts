@@ -34,6 +34,7 @@ import {
   buildVersion,
   fetcherFromEnv,
   readFetcherFromEnv,
+  replayDropAnswerEvery,
 } from "./fetcher/select.js";
 import { jobFileFromEnv, readJobEnvelope } from "./job-file.js";
 import {
@@ -201,25 +202,32 @@ function tally(
 async function readFromQueue(
   read: ReadDispatch,
   stop: StopRequest,
-): Promise<void> {
+): Promise<number> {
   const client = new ReadRunClient(gatewayFromEnv(), read.listingReadRunId);
   // 🔴 The cache is off: a reading is the page now, never one bought earlier.
   const fetcher = readFetcherFromEnv();
   console.log(`resolution-runtime ${version()}: listing read mode`);
-  await runReadJob({ client, readerFor: requireAdapter, fetcher, stop });
+  const result = await runReadJob({
+    client,
+    readerFor: requireAdapter,
+    fetcher,
+    stop,
+  });
+  return result.undelivered + (result.categoriesLost ? 1 : 0);
 }
 
-async function runFromQueue(stop: StopRequest): Promise<void> {
+/**
+ * Run the queued job; what it made that the gateway never accepted.
+ * Non-zero, and the container exits 1 — see `main`.
+ */
+async function runFromQueue(stop: StopRequest): Promise<number> {
   const queued = await bootstrapFromQueue();
   if (queued === null) {
     // Unreachable: the caller checked. An assertion rather than a non-null
     // cast, so the two checks cannot drift apart silently.
     throw new Error("queue mode was selected but no dispatch was resolved");
   }
-  if (queued.mode === "read") {
-    await readFromQueue(queued.read, stop);
-    return;
-  }
+  if (queued.mode === "read") return readFromQueue(queued.read, stop);
   const dispatch = queued.resolution;
 
   const client = new GatewayClient(gatewayFromEnv(), {
@@ -234,6 +242,8 @@ async function runFromQueue(stop: StopRequest): Promise<void> {
   //
   // ⚠️ Built BEFORE the reporter now, because the reporter reads its counter.
   const fetcher = fetcherFromEnv();
+  // Replay only, and refused here — before anything is bought — otherwise.
+  const dropAnswerEvery = replayDropAnswerEvery();
   const reporter = new GatewayReporter(client, {
     runDir: runDir(),
     // 🔑 **Every event this run sends carries what it has bought so far**, and
@@ -245,6 +255,7 @@ async function runFromQueue(stop: StopRequest): Promise<void> {
     // 🔑 Beside it, never instead: `requestsSpent` is every attempt sent,
     // this is the pages that came back.
     pagesDelivered: () => fetcher.pagesDelivered,
+    dropAnswerEvery,
   });
 
   const result = await runDispatchedJob({
@@ -269,6 +280,7 @@ async function runFromQueue(stop: StopRequest): Promise<void> {
     fetcher.pagesDelivered,
     throttleCountOf(fetcher),
   );
+  return result.unfiled;
 }
 
 /** A local or manual run: no queue, no gateway, output to the console. */
@@ -315,8 +327,9 @@ async function main(): Promise<void> {
   // File mode does not listen: it reports to standard output and resumes from
   // its journal.
   const stop = watchForTermination(processHooks());
+  let unfiled = 0;
   try {
-    await runFromQueue(stop);
+    unfiled = await runFromQueue(stop);
   } catch (error) {
     if (!(error instanceof RunGone || error instanceof ReadRunGone)) {
       throw error;
@@ -327,16 +340,21 @@ async function main(): Promise<void> {
   } finally {
     stop.dispose();
   }
+  // 🔴 **A run that could not file never reports success** — not even with
+  // the queue's exit code. 1 marks the task failed, so the gateway ends this
+  // leg at once; a resolution run's next leg serves the unfiled items.
+  const code = unfiled > 0 ? 1 : 0;
   if (stop.askedAt !== null) {
     // 🔴 **Leave now, inside the grace period.** An item abandoned in flight
     // is still running, and left alone it would go on fetching after the
     // hand-back (the sealed reporter sends nothing for it). Exit 0 says the
-    // shutdown ran its steps — NOT that `yielded` reached the gateway: a
+    // shutdown ran its steps and nothing made went unfiled — NOT that `yielded` reached the gateway: a
     // hand-back the gateway did not answer was abandoned at 27 s and still
     // ends here. The backstop's exit 1 at 28.5 s is only for a wait nothing
     // else bounds, such as the job fetch.
-    process.exit(0);
+    process.exit(code);
   }
+  if (code !== 0) process.exitCode = code;
 }
 
 await main();

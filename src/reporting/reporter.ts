@@ -129,6 +129,13 @@ export interface ReporterOptions {
   readonly clock?: Clock;
   /** The longest a finding waits before it is sent. `FLUSH_EVERY_MS` unless a check says. */
   readonly flushEveryMs?: number;
+  /**
+   * Replay only: discard the gateway's answer to every Nth batch after it was
+   * sent, so the batch is sent again — how a rehearsal proves a resent batch
+   * is filed once. `null` (always, outside a replay) discards nothing. See
+   * `replayDropAnswerEvery`.
+   */
+  readonly dropAnswerEvery?: number | null;
 }
 
 /**
@@ -173,8 +180,17 @@ export class GatewayReporter {
   /** Progress ticks not yet answered: a terminal event waits for them. */
   private readonly ticking = new Set<Promise<void>>();
 
-  /** Set when the gateway refuses in a way retrying cannot fix. */
+  /** Set when the gateway refuses in a way retrying cannot fix, or filing failed. */
   private reportingDisabled = false;
+  /**
+   * Set when a batch was still refused (429, 5xx, the network) after every
+   * resend the client may make. See `filingFailed`.
+   */
+  private couldNotFile = false;
+  /** Findings offered after reporting stopped, never sent. */
+  private droppedAfterStop = 0;
+  private readonly dropAnswerEvery: number | null;
+  private batchesSent = 0;
   /** Set when the gateway says the run is gone. The caller stops the run. */
   private runGone = false;
 
@@ -195,6 +211,7 @@ export class GatewayReporter {
     this.pagesDelivered = options.pagesDelivered ?? null;
     this.clock = options.clock ?? SYSTEM_CLOCK;
     this.flushEveryMs = options.flushEveryMs ?? FLUSH_EVERY_MS;
+    this.dropAnswerEvery = options.dropAnswerEvery ?? null;
   }
 
   /** Whether the gateway has said this run no longer exists. */
@@ -213,6 +230,29 @@ export class GatewayReporter {
   /** Whether anything is still being sent. */
   get isReporting(): boolean {
     return !this.reportingDisabled && !this.runGone;
+  }
+
+  /**
+   * Whether a batch could not be filed within the resend bound.
+   *
+   * 🔴 **Then this container never reports success.** It takes no new item,
+   * sends no `completed`, `yielded` or `error`, and exits 1: the queue marks
+   * the task failed, the gateway ends only this leg, and the next leg serves
+   * exactly the items whose findings were not filed. `error` would end the
+   * whole run, and those items would never be served again.
+   */
+  get filingFailed(): boolean {
+    return this.couldNotFile;
+  }
+
+  /**
+   * Findings this container made that the gateway never accepted because
+   * reporting stopped — a refusal, or filing that failed. Zero while
+   * reporting is on, and when the run is gone (nobody will accept them).
+   */
+  get unfiledCount(): number {
+    if (this.isReporting || this.runGone) return 0;
+    return this.buffer.length + this.droppedAfterStop;
   }
 
   /** Findings the gateway has accepted, this run and any earlier attempt. */
@@ -241,8 +281,13 @@ export class GatewayReporter {
    * already filed.
    */
   async offer(resolution: Resolution): Promise<void> {
-    if (this.sealed || !this.isReporting) return;
+    if (this.sealed) return;
     if (this.acknowledged.has(resolution.clientSku)) return;
+    if (!this.isReporting) {
+      // Not sent, but counted: a finding nobody filed is what fails the run.
+      if (!this.runGone) this.droppedAfterStop++;
+      return;
+    }
     this.buffer.push(resolution);
     if (this.buffer.length >= this.flushAt) {
       await this.flush();
@@ -302,56 +347,87 @@ export class GatewayReporter {
     await Promise.all([...this.ticking]);
   }
 
+  /**
+   * Send the buffer in batches of at most `flushAt`, one after another.
+   *
+   * 🔴 **A batch leaves the buffer only once the gateway has accepted it.**
+   * Taken out before it was sent, a batch the gateway would not take was
+   * simply gone: the run went on to `completed` and the gateway swept those
+   * items to unresolved — findings paid for and lost.
+   */
   private async sendBuffered(): Promise<void> {
-    if (this.buffer.length === 0 || !this.isReporting) return;
-    const batch = this.buffer.splice(0, this.buffer.length);
+    while (this.buffer.length > 0 && this.isReporting) {
+      const batch = this.buffer.slice(0, this.flushAt);
 
-    let outcome: ReportOutcome;
-    try {
-      outcome = await this.client.reportResolutions(
-        batch,
-        this.requestsSpent?.(),
-        this.pagesDelivered?.(),
-      );
-    } catch (error) {
-      // A throw here is a programming error rather than a network one — the
-      // client only throws on an over-cap batch, which this cannot produce.
-      // 🔴 An over-long field is never a throw: the client sends it held to
-      // the gateway's limit, so one item's string cannot lose this batch.
-      // Logged and swallowed regardless: a reporting defect must not end a run.
-      this.log(
-        `could not report ${batch.length} finding(s): ` +
-          `${error instanceof Error ? error.message : String(error)}`,
-      );
-      return;
-    }
-
-    switch (outcome.kind) {
-      case "applied":
-        // 🔴 Only now. See the module docblock on why this ordering is the
-        // whole correctness argument.
-        await this.recordAcknowledged(batch);
-        this.sentCount += batch.length;
-        return;
-      case "refused":
+      let outcome: ReportOutcome;
+      try {
+        outcome = await this.client.reportResolutions(
+          batch,
+          this.requestsSpent?.(),
+          this.pagesDelivered?.(),
+        );
+      } catch (error) {
+        // A throw here is a programming error rather than a network one — the
+        // client only throws on an over-cap batch, which this cannot produce.
+        // 🔴 An over-long field is never a throw: the client sends it held to
+        // the gateway's limit, so one item's string cannot lose this batch.
+        // Never thrown into the run; the batch stays unfiled and counted.
         this.reportingDisabled = true;
         this.log(
-          `the gateway refused a findings batch with status ${outcome.status} ` +
-            `and no retry can fix that (${outcome.detail}). Reporting is off ` +
-            `for the rest of this run; the findings stay journalled, so a ` +
-            `resumed run re-sends them once the shapes agree.`,
+          `could not report ${batch.length} finding(s): ` +
+            `${error instanceof Error ? error.message : String(error)}`,
         );
         return;
-      case "run-gone":
-        this.runGone = true;
-        this.log(
-          `the gateway says this run is gone (${outcome.detail}) — stopping ` +
-            `rather than spending more on findings nobody will accept`,
-        );
-        return;
-      case "unreachable":
-        // Not acknowledged, so a resume re-sends. Already logged by the client.
-        return;
+      }
+
+      switch (outcome.kind) {
+        case "applied":
+          this.batchesSent++;
+          if (
+            this.dropAnswerEvery !== null &&
+            this.batchesSent % this.dropAnswerEvery === 0
+          ) {
+            // Replay only: the answer is treated as lost, so the batch goes
+            // again — what a dropped connection after the 200 would do.
+            this.log(
+              `replay: discarding the gateway's answer to batch ` +
+                `${this.batchesSent}, so it is sent again`,
+            );
+            continue;
+          }
+          // 🔴 Only now. See the module docblock on why this ordering is the
+          // whole correctness argument.
+          await this.recordAcknowledged(batch);
+          this.buffer.splice(0, batch.length);
+          this.sentCount += batch.length;
+          continue;
+        case "refused":
+          this.reportingDisabled = true;
+          this.log(
+            `the gateway refused a findings batch with status ${outcome.status} ` +
+              `and no retry can fix that (${outcome.detail}). Reporting is off ` +
+              `for the rest of this run; the findings stay journalled, so a ` +
+              `resumed run re-sends them once the shapes agree.`,
+          );
+          return;
+        case "run-gone":
+          this.runGone = true;
+          this.log(
+            `the gateway says this run is gone (${outcome.detail}) — stopping ` +
+              `rather than spending more on findings nobody will accept`,
+          );
+          return;
+        case "unreachable":
+          this.reportingDisabled = true;
+          this.couldNotFile = true;
+          this.log(
+            `the gateway did not take a batch of ${batch.length} finding(s) ` +
+              `after every resend (${outcome.detail}). This container takes no ` +
+              `new item and will not report success; the next leg serves the ` +
+              `items whose findings were not filed.`,
+          );
+          return;
+      }
     }
   }
 
@@ -436,7 +512,10 @@ export class GatewayReporter {
     context?: Record<string, unknown>,
   ): Promise<void> {
     await this.closeOut();
-    if (this.runGone) return;
+    // 🔴 Not after filing failed: `error` ends the whole run, and the items
+    // whose findings were not filed would never be served again. See
+    // `filingFailed`.
+    if (this.runGone || this.couldNotFile) return;
     // Deliberately NOT gated on `reportingDisabled`: a 400 on a findings batch
     // says the resolutions disagree about their shape, which says nothing about
     // whether an error event can be delivered — and a run that dies silently is

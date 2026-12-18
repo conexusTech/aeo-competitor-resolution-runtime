@@ -41,7 +41,14 @@ export class ReplayFetcher implements Fetcher {
   private readonly byKey: Map<string, CorpusEntry>;
   private readonly served = new Set<string>();
 
-  constructor(corpus: Corpus) {
+  /**
+   * @param pageDelayMs How long each page takes to be served: 0 serves at
+   * once, a rehearsal sets a retailer's pace.
+   */
+  constructor(
+    corpus: Corpus,
+    private readonly pageDelayMs = 0,
+  ) {
     this.byKey = new Map(corpus.entries.map((e) => [corpusKey(e.url), e]));
   }
 
@@ -50,6 +57,13 @@ export class ReplayFetcher implements Fetcher {
    * bytes it holds were fetched however they were fetched.
    */
   fetch(url: string, _profile?: FetchProfile): Promise<FetchResult> {
+    if (this.pageDelayMs === 0) return this.serve(url);
+    return new Promise((resolve) => setTimeout(resolve, this.pageDelayMs)).then(
+      () => this.serve(url),
+    );
+  }
+
+  private serve(url: string): Promise<FetchResult> {
     const entry = this.byKey.get(corpusKey(url));
     if (entry === undefined) return Promise.reject(new NotInCorpus(url));
     this.served.add(corpusKey(url));

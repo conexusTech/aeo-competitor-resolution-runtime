@@ -102,6 +102,11 @@ export interface QueueRunResult {
   readonly yielded: boolean;
   /** One per resolution offered, whatever happened to it. */
   readonly captures: readonly CaptureRecord[];
+  /**
+   * Findings this container made that the gateway never accepted. Non-zero
+   * means the container must not report success: it exits 1.
+   */
+  readonly unfiled: number;
 }
 
 export async function runDispatchedJob(
@@ -273,18 +278,23 @@ export async function runDispatchedJob(
           await capturer.offer(resolution);
           finishedHere.push(resolution);
         },
-        // Three things stop a run early. The gateway saying the run is gone:
-        // buying pages for findings nobody will accept is pure waste. The time
-        // budget, and the cluster's SIGTERM: past either, the rest belongs to
-        // the next container.
+        // Four things stop a run early. The gateway saying the run is gone,
+        // or a batch it would not take within the resend bound: buying pages
+        // for findings that will not be filed is pure waste. The time budget,
+        // and the cluster's SIGTERM: past either, the rest belongs to the
+        // next container.
         shouldContinue: () =>
-          !deps.reporter.isRunGone && !budgetSpent() && !stopAsked(),
+          !deps.reporter.isRunGone &&
+          !deps.reporter.filingFailed &&
+          !budgetSpent() &&
+          !stopAsked(),
         // The retry of this container's own held-back items outlives a spent
         // budget by `RETRY_PAST_BUDGET_MS` — but never a stop, which leaves
         // no time for it, nor a run the gateway has ended. What it does not
         // reach is filed with its first attempt.
         shouldRetry: () =>
           !deps.reporter.isRunGone &&
+          !deps.reporter.filingFailed &&
           !stopAsked() &&
           (budgetMs === null ||
             clock.now() - startedAt < budgetMs + RETRY_PAST_BUDGET_MS),
@@ -332,6 +342,7 @@ export async function runDispatchedJob(
         stoppedEarly: true,
         yielded: false,
         captures: capturer.records,
+        unfiled: 0,
       };
     }
 
@@ -391,12 +402,24 @@ export async function runDispatchedJob(
         "report completion",
       );
     }
+    // 🔴 After the closing report, whose own flush may be the batch that
+    // could not be filed. Neither terminal event was sent then; this line, the
+    // exit code and the leg's recorded error are what say so.
+    const unfiled = deps.reporter.unfiledCount;
+    if (unfiled > 0) {
+      log(
+        `${unfiled} finding(s) could not be filed: no terminal event is sent ` +
+          `and this container exits 1, so the gateway ends this leg and the ` +
+          `next one serves the items whose findings were not filed`,
+      );
+    }
     return {
       resolutions,
       liveRequests: deps.fetcher.liveRequestCount,
       stoppedEarly: false,
       yielded: yielding,
       captures: capturer.records,
+      unfiled,
     };
   } catch (error) {
     // 🔴 A crash that reported nothing would leave the run live until the

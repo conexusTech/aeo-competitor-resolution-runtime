@@ -250,15 +250,20 @@ describe("the reporter", () => {
 
   // ── Reporting never kills a run ─────────────────────────────────────
 
-  it("keeps going after the gateway becomes unreachable", async () => {
+  it("stops filing once a batch could not be filed within the resend bound", async () => {
+    // 🔴 Changed by `resolution-runtime-retries-a-refused-batch`. The client
+    // has already resent for up to five minutes by the time it answers
+    // `unreachable`, so the next batch would not land either: the run stops,
+    // counts what it could not file, and never reports success.
     const { gateway, reporter } = makeReporter(dir, [unreachable], 1);
     await reporter.load();
     await reporter.offer(resolution("A"));
-    // ⚠️ Still reporting: an outage is transient by definition, and the next
-    // batch may land.
-    expect(reporter.isReporting).toBe(true);
+    expect(reporter.isReporting).toBe(false);
+    expect(reporter.filingFailed).toBe(true);
     await reporter.offer(resolution("B"));
-    expect(gateway.sent).toEqual([["A"], ["B"]]);
+    expect(gateway.sent).toEqual([["A"]]);
+    expect(reporter.unfiledCount).toBe(2);
+    expect(reporter.isRunGone).toBe(false);
   });
 
   it("stops reporting after a refusal, and keeps the run alive", async () => {
