@@ -220,6 +220,13 @@ describe("the stamp reaches every report, not one of them", () => {
       "utf8",
     );
     expect(dockerignore).toContain("!test/corpus");
+    // 🔴 A generated rehearsal corpus holds a client's whole catalogue. It may
+    // sit in test/corpus locally, but it must never reach an image: the
+    // exclusion comes AFTER the re-include, because the last matching line wins.
+    const lines = dockerignore.split("\n").map((l) => l.trim());
+    expect(lines.lastIndexOf("test/corpus/rehearsal-*")).toBeGreaterThan(
+      lines.indexOf("!test/corpus"),
+    );
     expect(BUNDLED_CORPUS_PATH.startsWith("/app/corpus/")).toBe(true);
     // The file the constant names is the one committed here.
     expect(BUNDLED_CORPUS_PATH).toContain("launch-retailer-53.json.gz");

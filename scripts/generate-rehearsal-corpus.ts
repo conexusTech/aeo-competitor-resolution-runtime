@@ -9,11 +9,16 @@
  * Usage (TypeScript importing `src/`, so compile the project first):
  *   npx tsc -p tsconfig.json --outDir <tmp>/build
  *   node <tmp>/build/scripts/generate-rehearsal-corpus.js \
- *     <catalogue.csv> test/corpus/rehearsal-newegg.json.gz <upload.csv>
+ *     <catalogue.csv> <tmp>/rehearsal-newegg.json.gz <tmp>/upload.csv
  *
- * `test/corpus/` is what the Dockerfile copies to `/app/corpus/`, so an image
- * built afterwards replays it with
- * `RESOLUTION_REPLAY_CORPUS=/app/corpus/rehearsal-newegg.json.gz`.
+ * Write all three outside the repo. The rehearsal image is a thin layer over a
+ * runtime image, built from a context outside the repo and tagged so it cannot
+ * pass for a release:
+ *   FROM aeo-competitor-resolution-runtime:<sha>
+ *   COPY rehearsal-newegg.json.gz /app/corpus/
+ * and replays with `RESOLUTION_REPLAY_CORPUS=/app/corpus/rehearsal-newegg.json.gz`.
+ * `.dockerignore` keeps `test/corpus/rehearsal-*` out of every image built from
+ * the repo, so a corpus left there by mistake never ships.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";

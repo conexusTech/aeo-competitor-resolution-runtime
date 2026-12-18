@@ -11,6 +11,9 @@ test
 # it is loud rather than silent. Do not "tidy" it away: replay mode is the only
 # way the queue-to-gateway path can be exercised without a paid credential.
 !test/corpus
+# 🔴 ...but never a generated rehearsal corpus: it holds a client's whole catalogue
+# (scripts/generate-rehearsal-corpus.ts). It must come after the line above.
+test/corpus/rehearsal-*
 okf
 captures
 runs
