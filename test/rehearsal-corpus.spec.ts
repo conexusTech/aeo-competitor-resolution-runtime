@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
@@ -11,6 +13,7 @@ import {
 import {
   catalogueCsv,
   generateRehearsalCorpus,
+  insideAGitCheckout,
   normaliseUpc,
   parseCatalogueCsv,
   productPage,
@@ -73,6 +76,23 @@ function syntheticRows(): CatalogueRow[] {
 }
 
 describe("the rehearsal corpus", () => {
+  it("knows a path inside a git checkout from one outside, so a client's catalogue is never written into a repo", () => {
+    // This spec file sits in this repo's checkout.
+    expect(
+      insideAGitCheckout(
+        path.join(import.meta.dirname, "corpus", "rehearsal-x.json.gz"),
+      ),
+    ).toBe(true);
+    const outside = mkdtempSync(path.join(os.tmpdir(), "rehearsal-"));
+    try {
+      expect(
+        insideAGitCheckout(path.join(outside, "rehearsal-newegg.json.gz")),
+      ).toBe(false);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
   it("mirrors the gateway's barcode rule, refusing what it refuses", () => {
     expect(normaliseUpc("35286295383")).toBe("035286295383");
     expect(normaliseUpc("0731304016298")).toBe("731304016298");

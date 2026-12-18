@@ -224,9 +224,12 @@ describe("the stamp reaches every report, not one of them", () => {
     // sit in test/corpus locally, but it must never reach an image: the
     // exclusion comes AFTER the re-include, because the last matching line wins.
     const lines = dockerignore.split("\n").map((l) => l.trim());
-    expect(lines.lastIndexOf("test/corpus/rehearsal-*")).toBeGreaterThan(
-      lines.indexOf("!test/corpus"),
-    );
+    const exclusion = lines.lastIndexOf("test/corpus/rehearsal-*");
+    expect(exclusion).toBeGreaterThan(lines.indexOf("!test/corpus"));
+    // ...and nothing after it re-includes the corpus folder.
+    expect(
+      lines.slice(exclusion + 1).filter((l) => l.startsWith("!test/corpus")),
+    ).toEqual([]);
     expect(BUNDLED_CORPUS_PATH.startsWith("/app/corpus/")).toBe(true);
     // The file the constant names is the one committed here.
     expect(BUNDLED_CORPUS_PATH).toContain("launch-retailer-53.json.gz");

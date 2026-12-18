@@ -29,7 +29,9 @@
  * the rest a listing publishing the product's own barcode (proven).
  */
 
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -132,6 +134,26 @@ function csvRecords(text: string): string[][] {
  * The catalogue export: `Description,Category,SKU,Brand,SKU,URL,Price,MFG
  * Part Number`, the first SKU the barcode and the second the client's own.
  */
+/**
+ * Whether `file` would land inside a git checkout. The generator's outputs hold
+ * a client's whole catalogue, so it refuses any such path: a file there can be
+ * committed by `git add -A`, or copied into an image from the build context.
+ */
+export function insideAGitCheckout(file: string): boolean {
+  let dir = path.dirname(path.resolve(file));
+  while (!existsSync(dir)) dir = path.dirname(dir);
+  try {
+    return (
+      execFileSync("git", ["-C", dir, "rev-parse", "--is-inside-work-tree"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim() === "true"
+    );
+  } catch {
+    return false; // not a work tree, or git is absent
+  }
+}
+
 export function parseCatalogueCsv(text: string): CatalogueRow[] {
   const [header, ...records] = csvRecords(text.replace(/^\uFEFF/, ""));
   if (header?.length !== 8) {

@@ -27,6 +27,7 @@ import { gzipSync } from "node:zlib";
 import {
   catalogueCsv,
   generateRehearsalCorpus,
+  insideAGitCheckout,
   parseCatalogueCsv,
   verifyRehearsalCorpus,
 } from "./rehearsal-corpus.js";
@@ -37,6 +38,14 @@ if (!csvPath || !corpusPath || !uploadPath) {
     "usage: generate-rehearsal-corpus <catalogue.csv> <corpus.json.gz> <upload.csv>",
   );
   process.exit(2);
+}
+for (const out of [corpusPath, uploadPath]) {
+  if (insideAGitCheckout(out)) {
+    console.error(
+      `refusing to write ${out}: it is inside a git checkout, and it holds a client's catalogue. Write it to a scratch folder.`,
+    );
+    process.exit(2);
+  }
 }
 
 const rows = parseCatalogueCsv(readFileSync(csvPath, "utf8"));
