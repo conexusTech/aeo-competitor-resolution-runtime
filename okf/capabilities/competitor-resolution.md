@@ -707,7 +707,7 @@ the largest, about 3 MB.
 Since `resolution-runtime-retries-a-refused-batch` (2026-12-18). A batch the gateway refuses with 429,
 or answers 5xx, is sent again after the gateway's `Retry-After` (delay-seconds or an HTTP-date), else
 after 5, 15, 30, 60 and 120 s (about 3 min 50 s, long enough to outlast a gateway restart); at most 6
-attempts and 5 minutes of waiting per batch, and no
+attempts and 5 minutes of waiting per batch (each attempt may also take up to 30 s to answer, so about 8 minutes in all), and no
 other 4xx is ever resent. A batch leaves the buffer only once the gateway has accepted it.
 
 🔴 **The release depends on the queue never re-running a failed Job.** A run that cannot file exits 1,

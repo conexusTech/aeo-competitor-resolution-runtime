@@ -117,7 +117,7 @@ Module map and the traps: [service.md](/service.md).
 
 ⚠️ **Narrowed 2026-12-18 by `resolution-runtime-retries-a-refused-batch`.** A transient failure (429,
 5xx, the network) is resent after the gateway's `Retry-After`, else after 5, 15, 30, 60 and 120 s — up
-to 6 attempts and 5 minutes. Past that, **or on a refusal no resend fixes** (400, 401, 403), the run
+to 6 attempts and 5 minutes of waiting (each attempt may also take up to 30 s to answer, so about 8 minutes in all). Past that, **or on a refusal no resend fixes** (400, 401, 403), the run
 stops taking items and uploads no more evidence, sends no `completed` or `yielded`, and the container
 exits 1; the next leg serves the unfiled items — see the last scenarios of
 [competitor-resolution](/capabilities/competitor-resolution.md). A refusal still lets an `error` through

@@ -70,7 +70,7 @@ None. The behaviour is the runtime's; what a person sees is the run's existing t
   as before.
 - **Permission denied:** a wrong credential is never resent; filing stops at once, as before, and the run
   ends as failed.
-- **Over limit:** at most 6 attempts and at most 5 minutes of waiting per batch. Then the run fails loudly.
+- **Over limit:** at most 6 attempts and at most 5 minutes of waiting per batch (each attempt may also take up to 30 s to answer, so about 8 minutes in all). Then the run fails loudly.
 
 ## Scenarios
 
@@ -97,7 +97,7 @@ None; there is no screen.
 
 ## Invented fields to check
 
-- **6 attempts and 5 minutes of waiting per batch.** Ours. Five minutes outlasts the gateway's
+- **6 attempts and 5 minutes of waiting per batch (each attempt may also take up to 30 s to answer, so about 8 minutes in all).** Ours. Five minutes outlasts the gateway's
   one-minute ceiling window several times over; longer would keep a container alive on a gateway that is
   down.
 

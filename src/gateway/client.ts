@@ -110,8 +110,11 @@ export function optionalItemText(
 /** Attempts per request, including the first. */
 export const ATTEMPTS = 6;
 /**
- * The most one request may wait across its resends. A `Retry-After` that
+ * The most one request may wait between its resends. A `Retry-After` that
  * would take it past this is not waited out: the request gives up at once.
+ * This bounds the waiting only: each of the {@link ATTEMPTS} attempts may
+ * also take up to `REQUEST_TIMEOUT_MS` (30 s) to answer, so a request that
+ * never gets through ends after about 8 minutes in all.
  */
 export const MAX_WAIT_MS = 5 * 60_000;
 /**

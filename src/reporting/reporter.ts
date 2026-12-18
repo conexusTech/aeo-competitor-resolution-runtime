@@ -30,7 +30,8 @@
  * ── When the gateway does not take a batch ─────────────────────────────
  * ⚠️ A resolution run spends real money over hours, so a gateway that is slow
  * or restarting must not throw that away: the client resends a refused batch
- * for up to 6 attempts and 5 minutes, and the batch stays here until it is
+ * for up to 6 attempts and 5 minutes of waiting between them (each attempt
+ * may also take 30 s to answer, so about 8 minutes in all), and the batch stays here until it is
  * accepted. **Past that, or on a refusal no resend fixes, reporting stops**:
  * the run takes no new item (a page bought then could not be filed), sends no
  * `completed` or `yielded`, and the container exits 1, so the gateway ends
