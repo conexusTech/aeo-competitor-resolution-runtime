@@ -22,8 +22,8 @@
  * | status | meaning | what this does |
  * |---|---|---|
  * | 2xx | applied, including an idempotent replay | record the acknowledgement |
- * | 400 | malformed — this build and that build disagree | stop reporting, keep running |
- * | 401/403 | the credential is wrong | stop reporting, keep running |
+ * | 400 | malformed — this build and that build disagree | stop reporting; the run takes no new item |
+ * | 401/403 | the credential is wrong | stop reporting; the run takes no new item |
  * | 404 | the run is not visible, or has ended | **stop the run** |
  * | 429 | the run's callback ceiling, or a blocked address | resend after `Retry-After` |
  * | 5xx / network | transient | resend after `Retry-After`, else after 5, 15, 30, 60, 120 s |
@@ -912,8 +912,9 @@ export function nextWait(
 }
 
 /**
- * A `Retry-After` in milliseconds — delay-seconds or an HTTP-date — or `null`
- * when there is none or it cannot be read, which means the backoff.
+ * A `Retry-After` in milliseconds — whole delay-seconds or an HTTP-date — or
+ * `null`, which means the backoff, for anything else: none, `1.5`, `-1`, or a
+ * date that cannot be read.
  */
 export function retryAfterMs(
   header: string | null,
@@ -926,6 +927,8 @@ export function retryAfterMs(
     const ms = Number(text) * 1000;
     return Number.isFinite(ms) ? ms : null;
   }
+  // Numeric but not whole seconds: `Date.parse` would read "1.5" as a date.
+  if (!Number.isNaN(Number(text))) return null;
   const at = Date.parse(text);
   // A date before 1970 is no time the gateway could mean.
   return Number.isFinite(at) && at > 0 ? Math.max(0, at - nowMs) : null;

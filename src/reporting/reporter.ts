@@ -417,8 +417,8 @@ export class GatewayReporter {
           this.log(
             `the gateway refused a findings batch with status ${outcome.status} ` +
               `and no retry can fix that (${outcome.detail}). Reporting is off ` +
-              `for the rest of this run; the findings stay journalled, so a ` +
-              `resumed run re-sends them once the shapes agree.`,
+              `for the rest of this run and it takes no new item; the next ` +
+              `leg serves the items whose findings were not filed.`,
           );
           return;
         case "run-gone":

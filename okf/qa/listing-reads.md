@@ -1328,12 +1328,12 @@ With batches of one, ask for the stop as the third page is fetched and hold that
 
 **Requirement:** A read run that cannot file its readings never reports success
 **Surface:** `runReadJob`, `ReadRunClient`, the container's exit code
-**Automated:** test/unfiled-run-fails-loudly.spec.ts
+**Automated:** test/unfiled-run-fails-loudly.spec.ts, test/read-run.spec.ts
 
 **Do**
 
-Start the container as the queue does, for a one-listing read run, against a gateway on the loopback that answers every readings batch 429 `Retry-After: 0`, with a replayed corpus.
+Start the container as the queue does, for a one-listing read run, against a gateway on the loopback that answers every readings batch 429 `Retry-After: 0`, with a replayed corpus. Separately, run a ten-listing read in batches of two, one page at a time, whose first batch is refused with a 400, and again with it given up on as unreachable.
 
 **Expect**
 
-Six `readings` requests, then `error` whose message names "1 of 1 reading(s) were not accepted"; no `completed`; exit code 1. Sent SIGTERM as its batch arrives and answered 429 `Retry-After: 60` (fake timers, 27.1 s past the signal): `readings`, then `error` naming "1 of 1", exit 1. A control whose gateway accepts sends `readings`, `completed` and exits 0, stopped or not; a read run the gateway says is gone (a person cancelled it) exits 0. 🔴 Mutations: exit 0 for a read run, not counting a batch still in flight when the shutdown gives up, and exit 1 for a gone read run each redden a named test.
+Six `readings` requests, then `error` whose message names "1 of 1 reading(s) were not accepted"; no `completed`; exit code 1. Sent SIGTERM as its batch arrives and answered 429 `Retry-After: 60` (fake timers, 27.1 s past the signal): `readings`, then `error` naming "1 of 1", exit 1. A control whose gateway accepts sends `readings`, `completed` and exits 0, stopped or not; a read run the gateway says is gone (a person cancelled it) exits 0. Refused or given up on, the ten-listing run buys fewer than ten pages, sends exactly one `readings` batch, counts every reading it made as not filed, and ends in `error`, never `completed`. 🔴 Mutations: a read run that keeps reading after a batch was not filed, exit 0 for a read run, not counting a batch still in flight when the shutdown gives up, and exit 1 for a gone read run each redden a named test.

@@ -403,7 +403,9 @@ and T-9 (filing). The runtime is built against them.
 #### Scenario: A read run that cannot file its readings never reports success
 - GIVEN the gateway refuses a read run's batches until the runtime's attempts are used up
 - WHEN the runtime gives up
-- THEN it sends an error naming how many listings were not filed and exits non-zero
+- THEN it reads no further listing and sends no further batch, because a page bought now could not be filed either
+- AND it sends an error naming how many listings were not filed and exits non-zero
 - AND the read run is recorded failed, never completed
+- AND a batch refused outright, for a reason no resend fixes, stops the run the same way
 
 **Checked by:** runtime-fails-loudly-read

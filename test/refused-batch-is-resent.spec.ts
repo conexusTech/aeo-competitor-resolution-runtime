@@ -224,6 +224,10 @@ describe("reading Retry-After", () => {
     expect(retryAfterMs("soon", now)).toBeNull();
     expect(retryAfterMs(null, now)).toBeNull();
     expect(retryAfterMs("9".repeat(65), now)).toBeNull();
+    // Numeric but not whole seconds: the backoff, never read as a date.
+    expect(retryAfterMs("1.5", now)).toBeNull();
+    expect(retryAfterMs("-1", now)).toBeNull();
+    expect(nextWait(1, 0, "1.5", now)).toBe(5_000);
     // A date before 1970 is no time the gateway could mean: the backoff.
     expect(retryAfterMs("Thu, 01 Jan 1960 00:00:00 GMT", now)).toBeNull();
   });

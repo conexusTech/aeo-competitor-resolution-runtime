@@ -692,11 +692,19 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
   /** Every reading not filed: refused, in flight, or never sent. */
   const notFiled = (): number => undelivered + inFlight + buffer.length;
   let gone = false;
+  /**
+   * 🔴 **Set on the first worker's crash, or the first batch the gateway did
+   * not take, so nothing more is bought.** `Promise.all` rejects at once while
+   * the rest carry on, and a worker waiting out a re-read would otherwise buy
+   * it after the error was sent; a page read after a batch was not filed
+   * cannot be filed either. Batches still queued are counted, never sent.
+   */
+  let halted = false;
   // Batches are sent one at a time, in order, whatever the workers are doing.
   let sending: Promise<void> = Promise.resolve();
 
   const sendBatch = async (batch: readonly ListingReading[]): Promise<void> => {
-    if (gone) {
+    if (gone || halted) {
       undelivered += batch.length;
       return;
     }
@@ -712,8 +720,10 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
       log(`stopping: ${outcome.detail}`);
       return;
     }
+    halted = true;
     log(
-      `${batch.length} reading(s) not filed (${outcome.kind}: ${outcome.detail})`,
+      `${batch.length} reading(s) not filed (${outcome.kind}: ` +
+        `${outcome.detail}); reading no more listings`,
     );
   };
 
@@ -785,13 +795,6 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
     let rereads = 0;
     /** Category pages taken, against `MAX_CATEGORY_PAGES_PER_JOB`. */
     let categoryPages = 0;
-    /**
-     * 🔴 **Set on the first worker's crash, so the others buy nothing more.**
-     * `Promise.all` rejects at once while the rest carry on, and a worker
-     * waiting out a re-read would otherwise buy it after the error was sent.
-     * Apart from `gone`, which also stops the sending of readings.
-     */
-    let halted = false;
     let capLogged = false;
 
     /** Categories not yet started, by their place in the job. */

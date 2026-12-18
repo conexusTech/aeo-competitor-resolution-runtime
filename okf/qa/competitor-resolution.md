@@ -2867,7 +2867,7 @@ Answer every attempt 429 `Retry-After: 0`; separately 503 with no wait named; `R
 
 **Expect**
 
-6 requests then `unreachable`; 6 requests with waits of 5, 15, 30, 60 and 120 s (about 3 min 50 s, inside the bound); 3 requests (two 120 s waits, a third would pass 5 minutes); 1 request and no wait at all; the job fetch throws after 6. A `Retry-After` dated before 1970 is read as none named. 🔴 Mutations: one attempt too many, no wait bound, the old doubling backoff, and accepting a pre-1970 date each redden a named test.
+6 requests then `unreachable`; 6 requests with waits of 5, 15, 30, 60 and 120 s (about 3 min 50 s, inside the bound); 3 requests (two 120 s waits, a third would pass 5 minutes); 1 request and no wait at all; the job fetch throws after 6. A `Retry-After` that is neither whole seconds nor a readable date — `1.5`, `-1`, or one dated before 1970 — is read as none named, so the backoff's 5 s applies. 🔴 Mutations: one attempt too many, no wait bound, the old doubling backoff, accepting a pre-1970 date, and reading `1.5` as a date each redden a named test.
 
 ---
 

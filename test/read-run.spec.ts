@@ -29,6 +29,7 @@ import type {
 import type { CategoryReport } from "../src/category-walk.js";
 import { LIVE_DEFAULTS, LiveFetcher } from "../src/fetcher/live.js";
 import { ReplayFetcher } from "../src/fetcher/replay.js";
+import { settle } from "./fake-clock.js";
 import {
   readFetcherFromEnv,
   REPLAY_CORPUS_ENV,
@@ -1175,6 +1176,81 @@ describe("a read job", () => {
     expect(fetcher.calls.length).toBeLessThan(many.length);
     // Not a completion, and not an error: the gateway already knows.
     expect(port.sent.some((s) => s.type !== "readings")).toBe(false);
+  });
+
+  it("🔴 stops buying pages once a batch cannot be filed, and sends no further batch", async () => {
+    const outcomes: ReportOutcome[] = [
+      { kind: "refused", status: 400, detail: "bad shape" },
+      { kind: "unreachable", detail: "gave up after 6 attempts" },
+    ];
+    for (const outcome of outcomes) {
+      const many = Array.from({ length: 10 }, (_, i) => ({
+        itemId: `item-${i}`,
+        url: `https://www.newegg.com/p/item-${i}`,
+      }));
+      const pages = new Map(many.map((l) => [l.url, PAGES.barcode12]));
+      const clock = new Clock();
+      const fetcher = new ScriptedFetcher(pages, clock);
+      const port = new RecordingPort(neweggJob(many));
+      port.answerReadings = () => outcome;
+      const result = await runReadJob({
+        client: port,
+        readerFor: readers,
+        fetcher,
+        now: clock.now,
+        concurrency: 1,
+        flushAt: 2,
+        log: quiet,
+      });
+      expect(fetcher.calls.length).toBeLessThan(many.length);
+      expect(port.sent.filter((s) => s.type === "readings")).toHaveLength(1);
+      // Every reading made is unfiled, the queued ones counted, never sent.
+      expect(result.undelivered).toBe(result.readings.length);
+      expect(port.sent.map((s) => s.type)).not.toContain("completed");
+      expect(port.sent.at(-1)?.type).toBe("error");
+    }
+  });
+
+  it("🔴 sends none of the batches queued behind one the gateway did not take", async () => {
+    // Four workers keep reading while the first batch is out, so batches
+    // queue behind it; once it is refused, none of them may be sent.
+    const many = Array.from({ length: 10 }, (_, i) => ({
+      itemId: `item-${i}`,
+      url: `https://www.newegg.com/p/item-${i}`,
+    }));
+    const pages = new Map(many.map((l) => [l.url, PAGES.barcode12]));
+    const clock = new Clock();
+    let release: (outcome: ReportOutcome) => void = () => undefined;
+    const held = new Promise<ReportOutcome>((resolve) => {
+      release = resolve;
+    });
+    class HeldPort extends RecordingPort {
+      override async reportReadings(
+        readings: readonly ListingReading[],
+        requestsSpent: number,
+      ): Promise<ReportOutcome> {
+        const first = this.sent.length === 0;
+        const answer = await super.reportReadings(readings, requestsSpent);
+        return first ? held : answer;
+      }
+    }
+    const port = new HeldPort(neweggJob(many));
+    const running = runReadJob({
+      client: port,
+      readerFor: readers,
+      fetcher: new ScriptedFetcher(pages, clock),
+      now: clock.now,
+      concurrency: 4,
+      flushAt: 1,
+      log: quiet,
+    });
+    await settle();
+    release({ kind: "refused", status: 400, detail: "bad shape" });
+    const result = await running;
+    expect(result.readings.length).toBeGreaterThan(1);
+    expect(port.sent.filter((s) => s.type === "readings")).toHaveLength(1);
+    expect(result.undelivered).toBe(result.readings.length);
+    expect(port.sent.at(-1)?.type).toBe("error");
   });
 
   it("ends in error, not completed, when readings could not be delivered", async () => {
