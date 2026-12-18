@@ -109,7 +109,7 @@ describe("a refused batch is sent again after the wait the gateway names", () =>
     await expect(client.reportCompleted(1)).resolves.toEqual({
       kind: "applied",
     });
-    expect(waits).toEqual([1_000, 2_000]);
+    expect(waits).toEqual([5_000, 15_000]);
   });
 
   it("resends a job fetch the gateway answered 429", async () => {
@@ -158,7 +158,10 @@ describe("the resend is bounded", () => {
     const { client, at, waits } = recording([answer(503)]);
     expect((await client.reportCompleted(1)).kind).toBe("unreachable");
     expect(at).toHaveLength(6);
-    expect(waits).toEqual([1_000, 2_000, 4_000, 8_000, 16_000]);
+    // 🔑 About 3 min 50 s in all: long enough to outlast a gateway restart,
+    // inside the 5-minute bound.
+    expect(waits).toEqual([5_000, 15_000, 30_000, 60_000, 120_000]);
+    expect(waits.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(MAX_WAIT_MS);
   });
 
   it("🔴 waits at most five minutes in all, then gives up", async () => {
@@ -221,6 +224,8 @@ describe("reading Retry-After", () => {
     expect(retryAfterMs("soon", now)).toBeNull();
     expect(retryAfterMs(null, now)).toBeNull();
     expect(retryAfterMs("9".repeat(65), now)).toBeNull();
+    // A date before 1970 is no time the gateway could mean: the backoff.
+    expect(retryAfterMs("Thu, 01 Jan 1960 00:00:00 GMT", now)).toBeNull();
   });
 
   it("gives up rather than wait past the bound", () => {

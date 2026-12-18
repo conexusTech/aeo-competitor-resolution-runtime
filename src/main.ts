@@ -213,6 +213,9 @@ async function readFromQueue(
     fetcher,
     stop,
   });
+  // A read run a person cancelled is gone, not failed: like a resolution
+  // run the gateway says is gone, nothing is left to file.
+  if (result.stoppedEarly) return 0;
   return result.undelivered + (result.categoriesLost ? 1 : 0);
 }
 
@@ -347,11 +350,13 @@ async function main(): Promise<void> {
   if (stop.askedAt !== null) {
     // 🔴 **Leave now, inside the grace period.** An item abandoned in flight
     // is still running, and left alone it would go on fetching after the
-    // hand-back (the sealed reporter sends nothing for it). Exit 0 says the
-    // shutdown ran its steps and nothing made went unfiled — NOT that `yielded` reached the gateway: a
-    // hand-back the gateway did not answer was abandoned at 27 s and still
-    // ends here. The backstop's exit 1 at 28.5 s is only for a wait nothing
-    // else bounds, such as the job fetch.
+    // hand-back (the sealed reporter sends nothing for it). Exit 1 when
+    // anything made went unfiled — a batch still waiting out a resend when
+    // the closing steps gave up at 27 s included. Exit 0 says every finding
+    // was filed, NOT that `yielded` reached the gateway: a hand-back the
+    // gateway did not answer was abandoned at 27 s and still ends here. The
+    // backstop's exit 1 at 28.5 s is only for a wait nothing else bounds,
+    // such as the job fetch.
     process.exit(code);
   }
   if (code !== 0) process.exitCode = code;

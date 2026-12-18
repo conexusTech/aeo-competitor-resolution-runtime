@@ -684,6 +684,13 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
   const readings: ListingReading[] = [];
   const buffer: ListingReading[] = [];
   let undelivered = 0;
+  /**
+   * Readings handed to a send that has not answered yet — one mid-resend
+   * when the shutdown gives up on it is not filed either.
+   */
+  let inFlight = 0;
+  /** Every reading not filed: refused, in flight, or never sent. */
+  const notFiled = (): number => undelivered + inFlight + buffer.length;
   let gone = false;
   // Batches are sent one at a time, in order, whatever the workers are doing.
   let sending: Promise<void> = Promise.resolve();
@@ -713,7 +720,12 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
   const flush = (all: boolean): Promise<void> => {
     while (buffer.length >= (all ? 1 : flushAt)) {
       const batch = buffer.splice(0, flushAt);
-      sending = sending.then(() => sendBatch(batch));
+      inFlight += batch.length;
+      sending = sending
+        .then(() => sendBatch(batch))
+        .finally(() => {
+          inFlight -= batch.length;
+        });
     }
     return sending;
   };
@@ -1004,13 +1016,16 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
         `sent, ${delivered()} page(s) delivered`,
     );
 
+    // 🔴 Taken once the closing flush is done or given up on: a batch still
+    // waiting out a `Retry-After` then is unfiled, and the run must say so.
+    const unfiled = notFiled();
     let categoriesLost: string | null = null;
     const ended = (stoppedEarly: boolean, stopped: boolean): ReadRunResult => ({
       readings,
       liveRequests: spent(),
       pagesDelivered: delivered(),
       stoppedEarly,
-      undelivered,
+      undelivered: unfiled,
       categoriesLost: categoriesLost !== null,
       rereads,
       stopped,
@@ -1036,8 +1051,8 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
         );
       }
       const lost =
-        undelivered > 0
-          ? `; ${undelivered} reading(s) were not accepted by the gateway`
+        unfiled > 0
+          ? `; ${unfiled} reading(s) were not accepted by the gateway`
           : "";
       await closing(
         deps.client.reportError(
@@ -1070,11 +1085,12 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
       }
     }
 
-    if (undelivered > 0 || categoriesLost !== null) {
+    // 🔴 Never `completed` while a reading is unfiled.
+    if (unfiled > 0 || categoriesLost !== null) {
       const problems = [
-        ...(undelivered > 0
+        ...(unfiled > 0
           ? [
-              `${undelivered} of ${readings.length} reading(s) were not ` +
+              `${unfiled} of ${readings.length} reading(s) were not ` +
                 `accepted by the gateway`,
             ]
           : []),

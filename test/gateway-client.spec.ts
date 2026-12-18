@@ -113,7 +113,7 @@ const client = (
 ) => {
   const { impl, calls } = stubFetch(answers);
   return {
-    // No real waiting: the backoff is 31 seconds across six attempts,
+    // No real waiting: the backoff is about 3 min 50 s across six attempts,
     // and a suite that pays that per retry case is a suite nobody runs.
     client: new GatewayClient(CREDS, IDENTITY, {
       fetch: impl,

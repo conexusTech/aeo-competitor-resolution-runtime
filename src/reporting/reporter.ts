@@ -27,11 +27,16 @@
  * **At-least-once delivery to an idempotent receiver is the only pair that
  * cannot lose data**, and the gateway was built to be that receiver.
  *
- * ── Reporting never kills a run ────────────────────────────────────────
- * ⚠️ A resolution run spends real money over hours. A gateway outage must not
- * throw that away: the findings are on disk, so a failed report is logged and
- * the run continues. The one exception is the gateway saying the **run itself is
- * gone** — then continuing to spend is pure waste, and the reporter says so.
+ * ── When the gateway does not take a batch ─────────────────────────────
+ * ⚠️ A resolution run spends real money over hours, so a gateway that is slow
+ * or restarting must not throw that away: the client resends a refused batch
+ * for up to 6 attempts and 5 minutes, and the batch stays here until it is
+ * accepted. **Past that, or on a refusal no resend fixes, reporting stops**:
+ * the run takes no new item (a page bought then could not be filed), sends no
+ * `completed` or `yielded`, and the container exits 1, so the gateway ends
+ * the leg and the next one serves the unfiled items. The gateway saying the
+ * **run itself is gone** stops the run too — then continuing to spend is pure
+ * waste — but is no failure of this container.
  */
 
 import { appendFile, mkdir, readFile } from "node:fs/promises";
@@ -246,12 +251,18 @@ export class GatewayReporter {
   }
 
   /**
-   * Findings this container made that the gateway never accepted because
-   * reporting stopped — a refusal, or filing that failed. Zero while
-   * reporting is on, and when the run is gone (nobody will accept them).
+   * Findings this container made that the gateway has not accepted: still in
+   * the buffer — waiting, refused, or caught mid-resend when the shutdown
+   * gave up on it — or offered after reporting stopped. Zero when the run is
+   * gone: nobody will accept them, and that is not this container's failure.
+   *
+   * 🔴 **Read after the run's end, never gated on `isReporting`.** A SIGTERM
+   * that ends the closing steps while a batch waits out a `Retry-After`
+   * leaves reporting on and the batch unfiled; gated, that read as 0 and the
+   * container exited 0 with its findings lost.
    */
   get unfiledCount(): number {
-    if (this.isReporting || this.runGone) return 0;
+    if (this.runGone) return 0;
     return this.buffer.length + this.droppedAfterStop;
   }
 

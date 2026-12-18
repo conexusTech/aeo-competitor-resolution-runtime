@@ -12,7 +12,13 @@ import {
 } from "../src/reporting/reporter.js";
 import type { Resolution } from "../src/resolve.js";
 import { RUN_DEFAULTS, runList } from "../src/run.js";
-import { filed, gatewayDouble, record, typesOf } from "./gateway-double.js";
+import {
+  filed,
+  gatewayDouble,
+  record,
+  typesOf,
+  type Answer,
+} from "./gateway-double.js";
 import {
   ADAPTER,
   DISPATCH,
@@ -185,27 +191,33 @@ describe("a resolution run that cannot file its findings never reports success",
   });
 
   function run(
-    answer: (n: number) => "apply" | "throttle",
-    options: { items?: number; crash?: boolean } = {},
+    answer: (n: number) => Answer,
+    options: { items?: number; crash?: boolean; capture?: boolean } = {},
   ) {
     const items = options.items ?? 4;
     // Its own directory each time: a second run over the first's journal
     // would resume rather than buy.
     const runDir = path.join(root, `run-${++fresh}`);
     let batches = 0;
-    const { client, events, answered } = gatewayDouble(
+    const { client, events, answered, captures } = gatewayDouble(
       {
         retailerSlug: "fake",
         items: Array.from({ length: items }, (_, i) => ({
           barcode: barcodeOf(i),
           clientSku: `SKU-${i}`,
+          capture: options.capture === true,
         })),
         pagesAtOnce: 1,
+        ...(options.capture === true
+          ? { capture: { enabled: true, budget: 10, format: "page_html" } }
+          : {}),
       },
       (event) =>
         event["type"] === "resolutions" ? answer(++batches) : "apply",
     );
-    const fetcher = new ScriptedFetcher();
+    const fetcher = new ScriptedFetcher({
+      distinctListings: options.capture === true,
+    });
     const reporter = new GatewayReporter(client, {
       runDir,
       flushAt: 1,
@@ -226,7 +238,7 @@ describe("a resolution run that cannot file its findings never reports success",
       baseOptions: { ...RUN_DEFAULTS, runDir },
       log: (m) => lines.push(m),
     };
-    return { deps, events, answered, fetcher, lines };
+    return { deps, events, answered, captures, fetcher, lines };
   }
 
   it("🔴 sends neither `completed`, `yielded` nor `error`, and says how many were not filed", async () => {
@@ -249,6 +261,32 @@ describe("a resolution run that cannot file its findings never reports success",
 
     expect(result.resolutions.length).toBeLessThan(4);
     expect(fetcher.fetches).toBeLessThan(whole.fetcher.fetches);
+  });
+
+  it("🔴 a refusal no resend fixes also stops the run taking items, so no page is bought that cannot be filed", async () => {
+    const whole = run(() => "apply");
+    await runDispatchedJob(whole.deps);
+    const { deps, fetcher, events } = run(() => "refuse");
+    const result = await runDispatchedJob(deps);
+
+    expect(result.resolutions.length).toBeLessThan(4);
+    expect(fetcher.fetches).toBeLessThan(whole.fetcher.fetches);
+    expect(result.unfiled).toBe(result.resolutions.length);
+    expect(typesOf(events)).toEqual(["resolutions"]);
+  });
+
+  it("🔴 uploads no evidence once filing has stopped", async () => {
+    for (const answer of ["refuse", "throttle"] as const) {
+      const { deps, captures } = run(() => answer, { capture: true });
+      await runDispatchedJob(deps);
+      expect(captures).toEqual([]);
+    }
+  });
+
+  it("CONTROL: evidence is uploaded while filing works", async () => {
+    const { deps, captures } = run(() => "apply", { capture: true });
+    await runDispatchedJob(deps);
+    expect(captures).toHaveLength(4);
   });
 
   it("files the findings it could, and counts only the rest", async () => {
@@ -292,12 +330,26 @@ describe("the container's exit code", () => {
   let base = "";
   let dir = "";
   let payload: Record<string, unknown> = {};
-  let refuseFilings = true;
+  /**
+   * How a findings or readings batch is answered. `signal-then-*` sends this
+   * process SIGTERM as the first batch arrives — the cluster stopping the
+   * container mid-filing — and then holds it in a 60 s resend, or accepts it.
+   */
+  let filings:
+    "refuse" | "accept" | "gone" | "signal-then-wait" | "signal-then-accept" =
+    "refuse";
+  let signalled = false;
+  let signalSent: () => void = () => undefined;
+  let signal = Promise.resolve();
   const posted: Record<string, unknown>[] = [];
 
   beforeEach(async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), "unfiled-main-"));
     posted.length = 0;
+    signalled = false;
+    signal = new Promise<void>((resolve) => {
+      signalSent = resolve;
+    });
     server = createServer((req, res) => {
       const url = req.url ?? "";
       let body = "";
@@ -341,13 +393,29 @@ describe("the container's exit code", () => {
           posted.push(event);
           const filing =
             event["type"] === "resolutions" || event["type"] === "readings";
-          return refuseFilings && filing
-            ? send(
+          if (!filing || filings === "accept") {
+            return send(200, { applied: 1 });
+          }
+          if (filings === "refuse") {
+            return send(
+              429,
+              { message: "Too Many Requests" },
+              { "Retry-After": "0" },
+            );
+          }
+          if (filings === "gone") return send(404, { message: "ended" });
+          if (!signalled) {
+            signalled = true;
+            process.emit("SIGTERM", "SIGTERM");
+            signalSent();
+          }
+          return filings === "signal-then-accept"
+            ? send(200, { applied: 1 })
+            : send(
                 429,
                 { message: "Too Many Requests" },
-                { "Retry-After": "0" },
-              )
-            : send(200, { applied: 1 });
+                { "Retry-After": "60" },
+              );
         }
         return send(404, {});
       });
@@ -403,6 +471,96 @@ describe("the container's exit code", () => {
   const types = (): unknown[] =>
     posted.map((e) => e["type"]).filter((t) => t !== "progress");
 
+  /** `process.exit`, as the stopped container calls it. */
+  class Exited extends Error {
+    constructor(readonly code: number) {
+      super(`exit ${code}`);
+    }
+  }
+
+  /**
+   * Run the container until the cluster's SIGTERM ends it, moving time
+   * `afterSignalMs` past the signal; the code it exits with.
+   *
+   * ⚠️ Fake timers that still advance with real time, so the loopback
+   * requests go on while the shutdown's waits are measured on the fake clock
+   * — and the 28.5 s backstop, never reached, is dropped with them.
+   */
+  async function stoppedContainer(afterSignalMs: number): Promise<number> {
+    vi.useFakeTimers({
+      shouldAdvanceTime: true,
+      toFake: ["setTimeout", "clearTimeout", "Date"],
+    });
+    try {
+      vi.spyOn(process, "exit").mockImplementation((code) => {
+        throw new Exited(Number(code ?? 0));
+      });
+      vi.resetModules();
+      const running = import("../src/main.js").then(
+        () => null,
+        (error: unknown) => error,
+      );
+      await signal;
+      await vi.advanceTimersByTimeAsync(afterSignalMs);
+      const outcome = await running;
+      if (!(outcome instanceof Exited)) {
+        throw new Error(`the container did not exit: ${String(outcome)}`);
+      }
+      return outcome.code;
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  const RESOLUTION_PAYLOAD = {
+    resolution_run_id: RESOLUTION_RUN_ID,
+    tenant_id: DISPATCH.tenantId,
+    organization_id: DISPATCH.organizationId,
+    watchlist_id: DISPATCH.watchlistId,
+    retailer_slug: "newegg",
+  };
+
+  it("🔴 a resolution run stopped while a batch waits out a 60 s Retry-After exits 1, sending nothing terminal", async () => {
+    payload = RESOLUTION_PAYLOAD;
+    filings = "signal-then-wait";
+    // The closing steps give up 27 s after the signal, the batch unfiled.
+    expect(await stoppedContainer(27_100)).toBe(1);
+    expect(types()).toEqual(["resolutions"]);
+  });
+
+  it("🔴 a read run stopped while a batch waits out a 60 s Retry-After sends `error` with the count and exits 1", async () => {
+    payload = { listing_read_run_id: READ_RUN_ID };
+    filings = "signal-then-wait";
+    expect(await stoppedContainer(27_100)).toBe(1);
+    expect(types()).toEqual(["readings", "error"]);
+    expect(String(posted.at(-1)?.["message"])).toMatch(
+      /1 of 1 reading\(s\) were not accepted/,
+    );
+  });
+
+  it("CONTROL: a stopped container whose every batch was filed exits 0", async () => {
+    payload = RESOLUTION_PAYLOAD;
+    filings = "signal-then-accept";
+    expect(await stoppedContainer(0)).toBe(0);
+    expect(types()).toEqual(["resolutions", "completed"]);
+
+    posted.length = 0;
+    signalled = false;
+    signal = new Promise<void>((resolve) => {
+      signalSent = resolve;
+    });
+    payload = { listing_read_run_id: READ_RUN_ID };
+    expect(await stoppedContainer(0)).toBe(0);
+    expect(types()).toEqual(["readings", "completed"]);
+  });
+
+  it("🔴 a read run a person cancelled (the gateway says it is gone) exits 0", async () => {
+    payload = { listing_read_run_id: READ_RUN_ID };
+    filings = "gone";
+    expect(await container()).toBe(0);
+    expect(types()).toEqual(["readings"]);
+  });
+
   it("🔴 a resolution run that cannot file exits 1 and sends nothing terminal", async () => {
     payload = {
       resolution_run_id: RESOLUTION_RUN_ID,
@@ -411,7 +569,7 @@ describe("the container's exit code", () => {
       watchlist_id: DISPATCH.watchlistId,
       retailer_slug: "newegg",
     };
-    refuseFilings = true;
+    filings = "refuse";
     expect(await container()).toBe(1);
     expect(types().filter((t) => t !== "resolutions")).toEqual([]);
     expect(
@@ -421,7 +579,7 @@ describe("the container's exit code", () => {
 
   it("🔴 a read run that cannot file sends `error` naming the count, and exits 1", async () => {
     payload = { listing_read_run_id: READ_RUN_ID };
-    refuseFilings = true;
+    filings = "refuse";
     expect(await container()).toBe(1);
     expect(types()).toEqual([...Array<string>(6).fill("readings"), "error"]);
     expect(String(posted.at(-1)?.["message"])).toMatch(
@@ -430,7 +588,7 @@ describe("the container's exit code", () => {
   });
 
   it("CONTROL: both run kinds exit 0 and report success when every batch is filed", async () => {
-    refuseFilings = false;
+    filings = "accept";
     payload = { listing_read_run_id: READ_RUN_ID };
     expect(await container()).toBe(0);
     expect(types()).toEqual(["readings", "completed"]);

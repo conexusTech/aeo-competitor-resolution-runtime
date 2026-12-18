@@ -26,7 +26,7 @@
  * | 401/403 | the credential is wrong | stop reporting, keep running |
  * | 404 | the run is not visible, or has ended | **stop the run** |
  * | 429 | the run's callback ceiling, or a blocked address | resend after `Retry-After` |
- * | 5xx / network | transient | resend after `Retry-After`, else back off |
+ * | 5xx / network | transient | resend after `Retry-After`, else after 5, 15, 30, 60, 120 s |
  *
  * 🔴 **A 429 was read as final until `resolution-runtime-retries-a-refused-batch`.**
  * The gateway holds each run to a per-minute ceiling and names the wait, so a
@@ -114,7 +114,15 @@ export const ATTEMPTS = 6;
  * would take it past this is not waited out: the request gives up at once.
  */
 export const MAX_WAIT_MS = 5 * 60_000;
-const BACKOFF_BASE_MS = 500;
+/**
+ * The waits between attempts when the gateway names none: 5, 15, 30, 60 and
+ * 120 s, about 3 min 50 s in all.
+ *
+ * 🔑 **Sized to outlast a gateway restart**, inside `MAX_WAIT_MS`. A
+ * doubling from half a second gave up after 31 s — before a restarting
+ * gateway answers — and a batch it gives up on is a failed leg.
+ */
+const BACKOFF_MS = [5_000, 15_000, 30_000, 60_000, 120_000] as const;
 const REQUEST_TIMEOUT_MS = 30_000;
 
 /** One item of the client's list, as the gateway serves it. */
@@ -380,8 +388,8 @@ export interface RunIdentity {
 /**
  * Seams a test needs, and one of them is not optional in practice.
  *
- * ⚠️ **`sleep` is injectable because the backoff is real.** Six attempts at
- * 500ms doubling is 31 seconds of genuine waiting, and a suite that pays
+ * ⚠️ **`sleep` is injectable because the backoff is real.** Six attempts
+ * with no wait named is about 3 min 50 s of genuine waiting, and a suite that pays
  * that per retry case is a suite nobody runs — so the retry policy would end up
  * untested, which is the one part of this file that must not be.
  */
@@ -897,7 +905,9 @@ export function nextWait(
 ): number | null {
   if (attemptsMade >= ATTEMPTS) return null;
   const wait =
-    retryAfterMs(retryAfter, nowMs) ?? BACKOFF_BASE_MS * 2 ** attemptsMade;
+    retryAfterMs(retryAfter, nowMs) ??
+    BACKOFF_MS[attemptsMade - 1] ??
+    BACKOFF_MS[4];
   return waitedMs + wait > MAX_WAIT_MS ? null : wait;
 }
 
@@ -912,9 +922,13 @@ export function retryAfterMs(
   // Bounded before it is parsed: the value is the network's.
   if (header === null || header.length > 64) return null;
   const text = header.trim();
-  if (/^\d+$/.test(text)) return Number(text) * 1000;
+  if (/^\d+$/.test(text)) {
+    const ms = Number(text) * 1000;
+    return Number.isFinite(ms) ? ms : null;
+  }
   const at = Date.parse(text);
-  return Number.isNaN(at) ? null : Math.max(0, at - nowMs);
+  // A date before 1970 is no time the gateway could mean.
+  return Number.isFinite(at) && at > 0 ? Math.max(0, at - nowMs) : null;
 }
 
 /**

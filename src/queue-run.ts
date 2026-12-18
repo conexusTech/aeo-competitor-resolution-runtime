@@ -274,27 +274,25 @@ export async function runDispatchedJob(
           // calling this only after the resolution is on disk.
           await deps.reporter.offer(resolution);
           // Never throws — see `Capturer`. A run must not lose a paid finding
-          // because a page could not be stored.
-          await capturer.offer(resolution);
+          // because a page could not be stored. 🔴 Not once filing has
+          // stopped: evidence no filed finding points at is an orphan,
+          // charged to the organization's allowance.
+          if (deps.reporter.isReporting) await capturer.offer(resolution);
           finishedHere.push(resolution);
         },
-        // Four things stop a run early. The gateway saying the run is gone,
-        // or a batch it would not take within the resend bound: buying pages
-        // for findings that will not be filed is pure waste. The time budget,
-        // and the cluster's SIGTERM: past either, the rest belongs to the
-        // next container.
+        // Three things stop a run early. Reporting stopping — the run gone,
+        // a refusal no resend fixes, or a batch not taken within the resend
+        // bound: buying pages for findings that will not be filed is pure
+        // waste. The time budget, and the cluster's SIGTERM: past either, the
+        // rest belongs to the next container.
         shouldContinue: () =>
-          !deps.reporter.isRunGone &&
-          !deps.reporter.filingFailed &&
-          !budgetSpent() &&
-          !stopAsked(),
+          deps.reporter.isReporting && !budgetSpent() && !stopAsked(),
         // The retry of this container's own held-back items outlives a spent
         // budget by `RETRY_PAST_BUDGET_MS` — but never a stop, which leaves
         // no time for it, nor a run the gateway has ended. What it does not
         // reach is filed with its first attempt.
         shouldRetry: () =>
-          !deps.reporter.isRunGone &&
-          !deps.reporter.filingFailed &&
+          deps.reporter.isReporting &&
           !stopAsked() &&
           (budgetMs === null ||
             clock.now() - startedAt < budgetMs + RETRY_PAST_BUDGET_MS),
