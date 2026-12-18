@@ -399,3 +399,11 @@ and T-9 (filing). The runtime is built against them.
 **Checked by:** listing-read-stop-files-nothing-after-the-end
 **Checked by:** listing-read-stop-never-outlasts-the-grace
 **Checked by:** listing-read-stop-after-the-last-completes
+
+#### Scenario: A read run that cannot file its readings never reports success
+- GIVEN the gateway refuses a read run's batches until the runtime's attempts are used up
+- WHEN the runtime gives up
+- THEN it sends an error naming how many listings were not filed and exits non-zero
+- AND the read run is recorded failed, never completed
+
+**Checked by:** runtime-fails-loudly-read

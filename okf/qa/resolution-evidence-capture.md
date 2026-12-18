@@ -594,13 +594,14 @@ an error would make a correct idempotent retry look like a fault.
 
 **Do**
 
-Answer with a 429.
+Answer with a 429 naming no wait, as the gateway answers a spent quota.
 
 **Expect**
 
 `refused`, one attempt. A full quota does not improve by asking again, and a
 retry loop against one would spend the run's wall clock on evidence it cannot
-store. **Mutation-tested** by retrying it.
+store. **Mutation-tested** by retrying it. A 429 that names a wait is the run's
+ceiling instead: see `capture-resent-at-the-run-ceiling`.
 
 ### Check: capture-does-not-retry-a-refusal
 
@@ -642,8 +643,8 @@ Make every attempt throw at the transport.
 
 **Expect**
 
-`unreachable` after four attempts. ⚠️ The sleep is injected, because four
-attempts of real backoff is seven seconds and a suite that pays that per case is
+`unreachable` after six attempts. ⚠️ The sleep is injected, because six
+attempts of real backoff is 31 seconds and a suite that pays that per case is
 a suite nobody runs.
 
 ### Check: capture-refuses-an-answer-with-no-key
@@ -680,3 +681,17 @@ page. Tally.
 
 Two kept, one off, none over budget — and one capture spent, because the shared
 page cost nothing the second time.
+
+### Check: capture-resent-at-the-run-ceiling
+
+**Requirement:** A page of evidence refused at the run's ceiling is sent again; a spent allowance is not
+**Surface:** `GatewayClient.postCapture`
+**Automated:** `test/refused-batch-is-resent.spec.ts`
+
+**Do**
+
+Answer a capture 429 with `Retry-After: 2` and a body that is not the quota's, then stored; separately a 429 carrying `INSIGHTS_CAPTURE_QUOTA_EXHAUSTED` and `Retry-After: 2`; a 429 naming no wait; a ceiling that never clears.
+
+**Expect**
+
+`stored` after two requests and one 2 s wait; `refused` after one request; `refused` after one request; `unreachable` after six. 🔴 Mutations: never resending the ceiling, ignoring the quota code, and resending a 429 that names no wait each redden a named test.

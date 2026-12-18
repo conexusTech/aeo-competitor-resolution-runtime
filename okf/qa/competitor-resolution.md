@@ -2833,3 +2833,124 @@ npx vitest run test/replays-unchanged.spec.ts test/unanswered-probes.spec.ts tes
 
 All pass. 11 rows of `newegg-53` lose a brand and the queries built on it, named in the change log; no outcome or listing changes, except 812348012993, which now stops at a corpus gap (the phrase its plan reaches was never recorded; answered empty off-corpus it proposes the same listing). It is the only exemption in the unanswered-probes comparison, which asserts there is exactly one and fails if the row resolves again.
 
+---
+
+### Check: runtime-honours-retry-after
+
+**Requirement:** A refused batch is sent again after the wait the gateway names
+**Surface:** `GatewayClient` / `ReadRunClient` (every event, the job fetch)
+**Automated:** `test/refused-batch-is-resent.spec.ts`
+
+**Do**
+
+```bash
+npx vitest run test/refused-batch-is-resent.spec.ts
+```
+
+Under fake timers, answer an event 429 with `Retry-After: 7`, then 200; separately 503 with an HTTP-date 12 s ahead, then 200; a job fetch and a read run's event 429 then 200.
+
+**Expect**
+
+All pass. No second request at 6.999 s, the second at 7 s, and the event applied once; the HTTP-date is waited out to 12 s; the job fetch and the read event are resent after their named waits. 🔴 Mutations: ignoring `Retry-After` reddens the 7-second test; not reading an HTTP-date reddens the HTTP-date test.
+
+---
+
+### Check: runtime-resend-is-bounded
+
+**Requirement:** A refused batch is sent again after the wait the gateway names
+**Surface:** `nextWait`, `retryAfterMs`
+**Automated:** `test/refused-batch-is-resent.spec.ts`
+
+**Do**
+
+Answer every attempt 429 `Retry-After: 0`; separately 503 with no wait named; `Retry-After: 120`; `Retry-After: 301`; a job fetch at 429 forever.
+
+**Expect**
+
+6 requests then `unreachable`; 6 requests with waits of 1, 2, 4, 8 and 16 s; 3 requests (two 120 s waits, a third would pass 5 minutes); 1 request and no wait at all; the job fetch throws after 6. 🔴 Mutations: one attempt too many and no wait bound each redden a named test.
+
+---
+
+### Check: runtime-never-resends-another-4xx
+
+**Requirement:** A refused batch is sent again after the wait the gateway names
+**Surface:** `postWithRetries`
+**Automated:** `test/refused-batch-is-resent.spec.ts`, `test/gateway-client.spec.ts`
+
+**Do**
+
+Answer an event 400, 401, 403, 405, 409, 413 and 422, each naming `Retry-After: 1`; separately 404.
+
+**Expect**
+
+One request each: `refused` with the status, and `run-gone` for the 404. 🔴 Mutation: resending every 4xx reddens it.
+
+---
+
+### Check: runtime-fails-loudly-resolution
+
+**Requirement:** A resolution run that cannot file its findings never reports success
+**Surface:** `GatewayReporter`, `runDispatchedJob`, the container's exit code
+**Automated:** `test/unfiled-run-fails-loudly.spec.ts`, `test/reporting-reporter.spec.ts`
+
+**Do**
+
+```bash
+npx vitest run test/unfiled-run-fails-loudly.spec.ts test/reporting-reporter.spec.ts
+```
+
+Refuse every findings batch 429 until the client gives up: through the reporter, through a dispatched run (batches of one, four items; and a run that crashes afterwards), and through the container entry point against a gateway and queue on the loopback with a replayed corpus.
+
+**Expect**
+
+All pass. No `completed`, `yielded` or `error` is sent, in each case; the batch is kept and counted (`unfiled` equals the findings made); the log line reads "N finding(s) could not be filed"; the run takes no new item after the failure and buys fewer pages than a run that files; the crash is rethrown with no `error`; the container exits 1. A control whose batches clear inside the bound sends `completed` and exits 0; a 400 refusal still lets `error` through. 🔴 Mutations: splicing a batch before it is sent, sending `completed` after the failure, sending `error` after it, exit 0, and taking new items after it each redden a named test.
+
+---
+
+### Check: runtime-failure-not-rerun-by-kubernetes
+
+**Requirement:** A resolution run that cannot file its findings never reports success
+**Surface:** runtime + queue + gateway, local
+**Automated:** Manual (the catalogue-size rehearsal)
+
+**Do**
+
+Stop the local 3010 gateway for longer than the 5-minute resend window during a leg, then start it again.
+
+**Expect**
+
+The container exits 1; one pod for the task; the leg ends failed; the next leg serves only the unfiled items, and its request count equals the unfiled count.
+
+---
+
+### Check: runtime-resend-files-once
+
+**Requirement:** A resent batch is filed once
+**Surface:** runtime + gateway, local
+**Automated:** Manual (the catalogue-size rehearsal, with `RESOLUTION_REPLAY_DROP_ANSWER_EVERY`)
+
+**Do**
+
+Replay a run with the answer to every Nth findings batch discarded, so each such batch is sent again.
+
+**Expect**
+
+One match and one observation per item of every resent batch.
+
+---
+
+### Check: runtime-rehearsal-hooks-stay-in-replay
+
+**Requirement:** A resent batch is filed once
+**Surface:** `fetcherFromEnv`, `replayDropAnswerEvery`, `GatewayReporter`
+**Automated:** `test/replay-rehearsal-hooks.spec.ts`
+
+**Do**
+
+```bash
+npx vitest run test/replay-rehearsal-hooks.spec.ts
+```
+
+**Expect**
+
+All pass. `RESOLUTION_REPLAY_PAGE_DELAY_MS` is never read on the live path (the environment records no read of it); in a replay each page is served after the delay and not before. `RESOLUTION_REPLAY_DROP_ANSWER_EVERY` set on a live run is refused at start-up; in a replay, every second batch is sent twice and the acknowledgement journal holds each finding once. 🔴 Mutations: reading the delay before the replay check, and not refusing the hook on a live run, each redden a named test.

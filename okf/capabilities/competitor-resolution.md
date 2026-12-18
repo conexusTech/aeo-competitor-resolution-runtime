@@ -702,3 +702,36 @@ the largest, about 3 MB.
 
 **Checked by:** resolution-derived-brand-needs-agreement, resolution-derived-brand-replays-unchanged-but-named
 
+## Filing when the gateway refuses
+
+Since `resolution-runtime-retries-a-refused-batch` (2026-12-18). A batch the gateway refuses with 429,
+or answers 5xx, is sent again after the gateway's `Retry-After` (delay-seconds or an HTTP-date), else
+after a doubling backoff from one second; at most 6 attempts and 5 minutes of waiting per batch, and no
+other 4xx is ever resent. A batch leaves the buffer only once the gateway has accepted it.
+
+🔴 **The release depends on the queue never re-running a failed Job.** A run that cannot file exits 1,
+and the queue's catalog entry for this image carries `retry.attempts` 0 (read 2026-12-18), so Kubernetes
+starts no second pod: the gateway ends the leg and its next leg serves the unfiled items. With retries on,
+the same leg would be re-run over every item and buy them all again. Read the entry back before a release.
+
+#### Scenario: A refused batch is sent again after the wait the gateway names
+- GIVEN the gateway answers a findings batch 429 with Retry-After: 7
+- WHEN the runtime files the batch
+- THEN it sends it again no sooner than 7 seconds later and the batch is filed once
+
+**Checked by:** runtime-honours-retry-after, runtime-resend-is-bounded, runtime-never-resends-another-4xx
+
+#### Scenario: A resolution run that cannot file its findings never reports success
+- GIVEN the gateway refuses a resolution run's findings batches until the runtime's attempts are used up
+- WHEN the runtime gives up
+- THEN it sends no completed, yielded or error event and exits non-zero
+- AND the gateway ends only that leg, and the next leg serves exactly the items whose findings were not filed
+
+**Checked by:** runtime-fails-loudly-resolution, runtime-failure-not-rerun-by-kubernetes
+
+#### Scenario: A resent batch is filed once
+- GIVEN a findings batch that reached the gateway but whose answer was lost
+- WHEN the runtime sends it again
+- THEN the gateway holds one match and one observation per item of it
+
+**Checked by:** runtime-resend-files-once, runtime-rehearsal-hooks-stay-in-replay

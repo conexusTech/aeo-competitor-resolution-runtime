@@ -316,7 +316,7 @@ Make the gateway unreachable mid-run, then keep offering findings. Separately, m
 
 **Expect**
 
-The run continues and keeps trying, and a throw from the client is swallowed rather than propagated. A resolution run spends real money over hours; a reporting problem must not throw that away when the findings are safely on disk.
+A throw from the client is swallowed rather than propagated. A resolution run spends real money over hours; a reporting problem must not throw that away when the findings are safely on disk. ⚠️ Since `resolution-runtime-retries-a-refused-batch`, "unreachable" means the client already resent for up to 6 attempts and 5 minutes: the reporter then stops filing, keeps and counts what it could not file (`unfiledCount`), and the run never reports success — `runtime-fails-loudly-resolution`.
 
 ### Check: dispatch-transient-is-retried
 
@@ -330,7 +330,7 @@ Answer with a 5xx twice, then a 200. Separately, throw a transport error once.
 
 **Expect**
 
-Retried with backoff and applied on the later attempt; four attempts before giving up as unreachable, with a message saying the findings stay journalled. ⚠️ The backoff is injectable precisely so this case is tested — seven real seconds per retry case is a suite nobody runs, so the retry policy would end up the one untested part of the file.
+Retried with backoff and applied on the later attempt; six attempts before giving up as unreachable, with one message saying the container will not report success. A 429 is resent the same way, after its `Retry-After` — `runtime-honours-retry-after`. ⚠️ The backoff is injectable precisely so this case is tested — seven real seconds per retry case is a suite nobody runs, so the retry policy would end up the one untested part of the file.
 
 ### Check: dispatch-refusal-is-not-retried
 

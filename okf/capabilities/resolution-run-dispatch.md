@@ -108,11 +108,17 @@ Module map and the traps: [service.md](/service.md).
 
 - GIVEN a gateway that cannot be reached, or that refuses what it is sent
 - WHEN a run is under way
-- THEN the run continues and keeps journalling its findings
+- THEN the run continues and keeps journalling its findings, for as long as a transient failure stays inside the resend bound
 - AND a transient failure is retried while a refusal is not
 - AND a lost progress report costs nothing but a stale number
 
 **Checked by:** dispatch-outage-does-not-end-the-run, dispatch-transient-is-retried, dispatch-refusal-is-not-retried, dispatch-lost-progress-is-harmless
+
+⚠️ **Narrowed 2026-12-18 by `resolution-runtime-retries-a-refused-batch`.** A transient failure is
+resent for up to 6 attempts and 5 minutes; past that the run stops taking items and never reports
+success, so the next leg serves the unfiled items — see the last scenarios of
+[competitor-resolution](/capabilities/competitor-resolution.md). A refusal no resend fixes keeps the
+behaviour above, and the run now exits 1 at its end.
 
 #### Scenario: A run the gateway says is gone stops rather than spending more
 

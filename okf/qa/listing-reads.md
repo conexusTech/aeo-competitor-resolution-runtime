@@ -1323,3 +1323,17 @@ With batches of one, ask for the stop as the third page is fetched and hold that
 **Expect**
 
 `readings`, `readings`, `error`, and nothing after: the late page is not recorded, so it cannot be sent after the event that ended the batch. 🔴 Mutation: recording after the seal turns this red.
+
+### Check: runtime-fails-loudly-read
+
+**Requirement:** A read run that cannot file its readings never reports success
+**Surface:** `runReadJob`, `ReadRunClient`, the container's exit code
+**Automated:** test/unfiled-run-fails-loudly.spec.ts
+
+**Do**
+
+Start the container as the queue does, for a one-listing read run, against a gateway on the loopback that answers every readings batch 429 `Retry-After: 0`, with a replayed corpus.
+
+**Expect**
+
+Six `readings` requests, then `error` whose message names "1 of 1 reading(s) were not accepted"; no `completed`; exit code 1. A control whose gateway accepts sends `readings`, `completed` and exits 0. 🔴 Mutation: exit 0 for a read run reddens it.

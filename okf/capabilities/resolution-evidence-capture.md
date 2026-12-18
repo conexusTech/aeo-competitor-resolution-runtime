@@ -203,6 +203,14 @@ raise a budget that was never the reason.
 
 **Checked by:** capture-tallies-by-state
 
+#### Scenario: A page of evidence refused at the run's ceiling is sent again; a spent allowance is not
+- GIVEN a capture the gateway refuses as too many requests
+- WHEN the refusal names a wait and is not the organization's spent allowance
+- THEN the capture is sent again after that wait, within the same bound as a findings batch
+- AND a refusal for a spent allowance, or one naming no wait, is never sent again
+
+**Checked by:** capture-resent-at-the-run-ceiling
+
 ## What this capability does NOT claim
 
 🔑 **It produces an image, and the sentence here said the opposite until
