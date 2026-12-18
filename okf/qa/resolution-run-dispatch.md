@@ -330,7 +330,7 @@ Answer with a 5xx twice, then a 200. Separately, throw a transport error once.
 
 **Expect**
 
-Retried with backoff and applied on the later attempt; six attempts before giving up as unreachable, with one message saying the container will not report success. A 429 is resent the same way, after its `Retry-After` — `runtime-honours-retry-after`. ⚠️ The backoff is injectable precisely so this case is tested — seven real seconds per retry case is a suite nobody runs, so the retry policy would end up the one untested part of the file.
+Retried with backoff and applied on the later attempt; six attempts before giving up as unreachable, with one message saying the container will not report success. A 429 is resent the same way, after its `Retry-After` — `runtime-honours-retry-after`. ⚠️ The backoff is injectable precisely so this case is tested — with no wait named it is 5, 15, 30, 60 and 120 s, about 3 min 50 s of real waiting per retry case, and a suite that pays that is a suite nobody runs, so the retry policy would end up the one untested part of the file.
 
 ### Check: dispatch-refusal-is-not-retried
 

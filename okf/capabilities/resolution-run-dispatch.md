@@ -110,15 +110,18 @@ Module map and the traps: [service.md](/service.md).
 - WHEN a run is under way
 - THEN the run continues and keeps journalling its findings, for as long as a transient failure stays inside the resend bound
 - AND a transient failure is retried while a refusal is not
+- AND a refusal, or a transient failure past the bound, stops the run taking items, so no page is bought that cannot be filed
 - AND a lost progress report costs nothing but a stale number
 
 **Checked by:** dispatch-outage-does-not-end-the-run, dispatch-transient-is-retried, dispatch-refusal-is-not-retried, dispatch-lost-progress-is-harmless
 
-⚠️ **Narrowed 2026-12-18 by `resolution-runtime-retries-a-refused-batch`.** A transient failure is
-resent for up to 6 attempts and 5 minutes; past that the run stops taking items and never reports
-success, so the next leg serves the unfiled items — see the last scenarios of
-[competitor-resolution](/capabilities/competitor-resolution.md). A refusal no resend fixes keeps the
-behaviour above, and the run now exits 1 at its end.
+⚠️ **Narrowed 2026-12-18 by `resolution-runtime-retries-a-refused-batch`.** A transient failure (429,
+5xx, the network) is resent after the gateway's `Retry-After`, else after 5, 15, 30, 60 and 120 s — up
+to 6 attempts and 5 minutes. Past that, **or on a refusal no resend fixes** (400, 401, 403), the run
+stops taking items and uploads no more evidence, sends no `completed` or `yielded`, and the container
+exits 1; the next leg serves the unfiled items — see the last scenarios of
+[competitor-resolution](/capabilities/competitor-resolution.md). A refusal still lets an `error` through
+on a crash; a transient failure past the bound does not.
 
 #### Scenario: A run the gateway says is gone stops rather than spending more
 

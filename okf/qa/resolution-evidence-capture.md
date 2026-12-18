@@ -644,7 +644,7 @@ Make every attempt throw at the transport.
 **Expect**
 
 `unreachable` after six attempts. ⚠️ The sleep is injected, because six
-attempts of real backoff is 31 seconds and a suite that pays that per case is
+attempts of real backoff is about 3 min 50 s and a suite that pays that per case is
 a suite nobody runs.
 
 ### Check: capture-refuses-an-answer-with-no-key

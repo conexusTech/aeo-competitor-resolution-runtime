@@ -1336,4 +1336,4 @@ Start the container as the queue does, for a one-listing read run, against a gat
 
 **Expect**
 
-Six `readings` requests, then `error` whose message names "1 of 1 reading(s) were not accepted"; no `completed`; exit code 1. A control whose gateway accepts sends `readings`, `completed` and exits 0. 🔴 Mutation: exit 0 for a read run reddens it.
+Six `readings` requests, then `error` whose message names "1 of 1 reading(s) were not accepted"; no `completed`; exit code 1. Sent SIGTERM as its batch arrives and answered 429 `Retry-After: 60` (fake timers, 27.1 s past the signal): `readings`, then `error` naming "1 of 1", exit 1. A control whose gateway accepts sends `readings`, `completed` and exits 0, stopped or not; a read run the gateway says is gone (a person cancelled it) exits 0. 🔴 Mutations: exit 0 for a read run, not counting a batch still in flight when the shutdown gives up, and exit 1 for a gone read run each redden a named test.

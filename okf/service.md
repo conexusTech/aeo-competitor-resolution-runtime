@@ -115,8 +115,8 @@ Full behaviour: the last three scenarios of
 | Ending | What the runtime does |
 |---|---|
 | **The job's time limit** (`stopTakingItemsAfterSec`) is spent | takes no new item, finishes the one in flight, still retries the items it held back after a failed first attempt — for up to 30 minutes past the limit, filing any not reached with their first attempt — files every finding, sends `yielded` |
-| **SIGTERM** — eviction, the queue's deadline, a cancel, a node drain | takes no new item; items in flight get 20 s; held-back items are not retried but filed with their first attempt, if the first pass ends inside those 20 s; every closing step ends 27 s after the signal; exit 0 (1 if a finding went unfiled) |
-| **A batch the gateway would not take** within 6 attempts and 5 minutes of `Retry-After` waits | takes no new item, sends no terminal event, logs "N finding(s) could not be filed", exit 1 — the next leg serves the unfiled items (a read run sends `error` with the count, exit 1) |
+| **SIGTERM** — eviction, the queue's deadline, a cancel, a node drain | takes no new item; items in flight get 20 s; held-back items are not retried but filed with their first attempt, if the first pass ends inside those 20 s; every closing step ends 27 s after the signal; exit 0 if every finding was filed, else 1 — a batch still waiting out a resend at 27 s is unfiled |
+| **A batch the gateway would not take** within 6 attempts and 5 minutes (its `Retry-After`, else 5, 15, 30, 60, 120 s), or refused with a 400/401/403 | takes no new item and uploads no more evidence, sends no `completed` or `yielded`, logs "N finding(s) could not be filed", exit 1 — the next leg serves the unfiled items (a read run sends `error` with the count, exit 1; a read run the gateway says is gone exits 0) |
 
 🔴 **What `yielded` leaves unfinished is only what this container never took**
 (the lead, 2026-11-11, from the architecture review). Held-back items used to
@@ -146,9 +146,9 @@ bought. Evidence uploads and read runs carry no leg id.
 🔴 **Nothing may outlast Kubernetes' 30-second grace.** Once the run is under
 way, every wait after the signal is bounded from the signal itself: items in
 flight at 20 s, the last findings and `yielded` at 27 s. A gateway that never
-answers the hand-back is abandoned at 27 s and the process still **exits 0** —
-so exit 0 says the shutdown ran its steps, never that `yielded` reached the
-gateway. The **backstop** (exit 1 at 28.5 s) catches only waits nothing else
+answers the hand-back is abandoned at 27 s and the process still **exits 0**
+if every finding was filed (1 if any was not) — so exit 0 says the shutdown
+ran its steps with nothing unfiled, never that `yielded` reached the gateway. The **backstop** (exit 1 at 28.5 s) catches only waits nothing else
 bounds: the task record and the job fetch before the run starts, and the
 journal loads. A second SIGTERM is ignored. The limits live in `SHUTDOWN`. The
 real-process proof is `node scripts/sigterm-smoke.mjs`.

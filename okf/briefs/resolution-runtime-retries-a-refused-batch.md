@@ -26,7 +26,10 @@ pass that silently misses part of the catalogue; for Meriwether it is spend with
 
 **What will be different.**
 - A batch refused as too many, or not taken for a moment, is sent again after the wait the gateway
-  names, a bounded number of times. A batch is kept until the gateway has accepted it.
+  names — or, when it names none, after waits long enough to outlast a gateway restart — a bounded
+  number of times. A batch is kept until the gateway has accepted it.
+- A run the cluster stops while a batch is still waiting to be sent again ends as failed, never as
+  succeeded. No evidence is kept once the run has stopped filing.
 - If it still cannot file, the run never reports success.
   - A **resolution run** stops taking new items, sends no ending of its own and ends as failed. The
     queue marks it failed, the gateway ends only that turn, and the next turn serves only the items
@@ -45,8 +48,8 @@ that one which could not file is visible as a failure.
 
 **What is deliberately not included.**
 - Retrying a request to a retailer. CI-7.1's one request per match is unchanged.
-- Any change to a refusal no resend can fix (a malformed batch, a wrong credential): those still stop
-  the filing at once; a run they stop now also ends as failed rather than succeeded.
+- Resending a refusal no resend can fix (a malformed batch, a wrong credential): those still stop the
+  filing at once. A run they stop now also takes no new item and ends as failed rather than succeeded.
 - **Test tooling, not a product setting:** two settings that exist only for a replayed rehearsal — a
   delay on each replayed page, so a rehearsal runs at a retailer's pace, and the discarding of every Nth
   answer, so a rehearsal can prove a resent batch is filed once. A paid run never reads the first and

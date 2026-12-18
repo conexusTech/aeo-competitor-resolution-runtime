@@ -2867,7 +2867,7 @@ Answer every attempt 429 `Retry-After: 0`; separately 503 with no wait named; `R
 
 **Expect**
 
-6 requests then `unreachable`; 6 requests with waits of 1, 2, 4, 8 and 16 s; 3 requests (two 120 s waits, a third would pass 5 minutes); 1 request and no wait at all; the job fetch throws after 6. 🔴 Mutations: one attempt too many and no wait bound each redden a named test.
+6 requests then `unreachable`; 6 requests with waits of 5, 15, 30, 60 and 120 s (about 3 min 50 s, inside the bound); 3 requests (two 120 s waits, a third would pass 5 minutes); 1 request and no wait at all; the job fetch throws after 6. A `Retry-After` dated before 1970 is read as none named. 🔴 Mutations: one attempt too many, no wait bound, the old doubling backoff, and accepting a pre-1970 date each redden a named test.
 
 ---
 
@@ -2899,11 +2899,11 @@ One request each: `refused` with the status, and `run-gone` for the 404. 🔴 Mu
 npx vitest run test/unfiled-run-fails-loudly.spec.ts test/reporting-reporter.spec.ts
 ```
 
-Refuse every findings batch 429 until the client gives up: through the reporter, through a dispatched run (batches of one, four items; and a run that crashes afterwards), and through the container entry point against a gateway and queue on the loopback with a replayed corpus.
+Refuse every findings batch 429 until the client gives up: through the reporter, through a dispatched run (batches of one, four items; with evidence capture on; and a run that crashes afterwards), and through the container entry point against a gateway and queue on the loopback with a replayed corpus. Separately: refuse with a 400; and send the container SIGTERM as its first batch arrives, answering that batch 429 `Retry-After: 60` (fake timers, 27.1 s past the signal), and as a control accepting it.
 
 **Expect**
 
-All pass. No `completed`, `yielded` or `error` is sent, in each case; the batch is kept and counted (`unfiled` equals the findings made); the log line reads "N finding(s) could not be filed"; the run takes no new item after the failure and buys fewer pages than a run that files; the crash is rethrown with no `error`; the container exits 1. A control whose batches clear inside the bound sends `completed` and exits 0; a 400 refusal still lets `error` through. 🔴 Mutations: splicing a batch before it is sent, sending `completed` after the failure, sending `error` after it, exit 0, and taking new items after it each redden a named test.
+All pass. No `completed`, `yielded` or `error` is sent, in each case; the batch is kept and counted (`unfiled` equals the findings made); the log line reads "N finding(s) could not be filed"; the run takes no new item after the failure — after a 400 as well — and buys fewer pages than a run that files; no evidence is uploaded once filing has stopped (four pages when it works); the crash is rethrown with no `error`; the container exits 1. Stopped mid-resend, the container gives up at 27 s, has sent only the batch, and exits 1; the control sends `completed` and exits 0. A control whose batches clear inside the bound sends `completed` and exits 0; a 400 refusal still lets `error` through. 🔴 Mutations: splicing a batch before it is sent, sending `completed` after the failure, sending `error` after it, exit 0, taking new items after it, taking new items after a 400, uploading evidence after filing stopped, and counting nothing unfiled while reporting is still on (the SIGTERM case) each redden a named test.
 
 ---
 
