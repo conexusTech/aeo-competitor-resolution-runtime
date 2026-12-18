@@ -113,7 +113,7 @@ const client = (
 ) => {
   const { impl, calls } = stubFetch(answers);
   return {
-    // No real waiting: the backoff is seven seconds across four attempts,
+    // No real waiting: the backoff is 31 seconds across six attempts,
     // and a suite that pays that per retry case is a suite nobody runs.
     client: new GatewayClient(CREDS, IDENTITY, {
       fetch: impl,
@@ -447,10 +447,11 @@ describe("the retry policy", () => {
     const { client: c, calls } = client([status(500)], (m) => lines.push(m));
     const outcome = await c.reportCompleted(1);
     expect(outcome.kind).toBe("unreachable");
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(6);
     // ⚠️ Not acknowledged, and the message says what happens next — the
-    // findings stay journalled and a resumed run re-sends them.
-    expect(lines.join(" ")).toMatch(/stay journalled/);
+    // container will not report success.
+    expect(lines).toHaveLength(1);
+    expect(lines.join(" ")).toMatch(/will not report success/);
   });
 
   it("carries the gateway's own detail on a refusal, for diagnosis", async () => {
@@ -682,9 +683,11 @@ describe("posting a capture", () => {
 
   /**
    * 🔑 A full quota does not improve by asking again, and a retry loop against
-   * one would spend the run's wall clock on evidence it cannot store.
+   * one would spend the run's wall clock on evidence it cannot store. The
+   * quota's 429 names no wait; the run's ceiling, which does, is resent —
+   * see `refused-batch-is-resent.spec.ts`.
    */
-  it("refuses a 429 rather than retrying it", async () => {
+  it("refuses a 429 that names no wait rather than retrying it", async () => {
     const { send, calls } = post([status(429, "quota exhausted")]);
     const outcome = await send();
 
@@ -718,7 +721,7 @@ describe("posting a capture", () => {
     const outcome = await send();
 
     expect(outcome.kind).toBe("unreachable");
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(6);
   });
 
   /**

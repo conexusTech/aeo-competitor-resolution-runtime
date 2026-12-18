@@ -25,7 +25,15 @@
  * | 400 | malformed — this build and that build disagree | stop reporting, keep running |
  * | 401/403 | the credential is wrong | stop reporting, keep running |
  * | 404 | the run is not visible, or has ended | **stop the run** |
- * | 5xx / network | transient | retry with backoff |
+ * | 429 | the run's callback ceiling, or a blocked address | resend after `Retry-After` |
+ * | 5xx / network | transient | resend after `Retry-After`, else back off |
+ *
+ * 🔴 **A 429 was read as final until `resolution-runtime-retries-a-refused-batch`.**
+ * The gateway holds each run to a per-minute ceiling and names the wait, so a
+ * fast run was refused, stopped filing, and exited 0 with its findings lost.
+ * Every resend is bounded — `ATTEMPTS` and `MAX_WAIT_MS` per request — so a
+ * gateway that never takes the batch ends in `unreachable`, which the caller
+ * turns into a run that never reports success.
  */
 
 import {
@@ -100,7 +108,12 @@ export function optionalItemText(
 }
 
 /** Attempts per request, including the first. */
-const ATTEMPTS = 4;
+export const ATTEMPTS = 6;
+/**
+ * The most one request may wait across its resends. A `Retry-After` that
+ * would take it past this is not waited out: the request gives up at once.
+ */
+export const MAX_WAIT_MS = 5 * 60_000;
 const BACKOFF_BASE_MS = 500;
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -288,7 +301,10 @@ export type ReportOutcome =
    * to spend on it is waste, so the caller stops.
    */
   | { readonly kind: "run-gone"; readonly detail: string }
-  /** Still failing after every attempt. Not acknowledged; a resume re-sends. */
+  /**
+   * Still failing — 429, 5xx or the network — when the attempts or the
+   * waiting ran out. Not acknowledged; the run cannot file it.
+   */
   | { readonly kind: "unreachable"; readonly detail: string };
 
 /**
@@ -364,8 +380,8 @@ export interface RunIdentity {
 /**
  * Seams a test needs, and one of them is not optional in practice.
  *
- * ⚠️ **`sleep` is injectable because the backoff is real.** Four attempts at
- * 500ms doubling is seven seconds of genuine waiting, and a suite that pays
+ * ⚠️ **`sleep` is injectable because the backoff is real.** Six attempts at
+ * 500ms doubling is 31 seconds of genuine waiting, and a suite that pays
  * that per retry case is a suite nobody runs — so the retry policy would end up
  * untested, which is the one part of this file that must not be.
  */
@@ -544,10 +560,12 @@ export class GatewayClient {
    * the property the whole reporting design rests on; reading it as an error
    * would make a correct retry look like a fault.
    *
-   * 🔑 **A 429 is refused rather than retried.** It means the organization's
-   * quota is spent, which asking again does not change — and a retry loop
-   * against a full quota would spend the run's wall clock on evidence it cannot
-   * store.
+   * 🔑 **A spent quota is refused rather than retried.** Its 429 carries
+   * `CAPTURE_QUOTA_EXHAUSTED` and no `Retry-After`; asking again does not
+   * change it, and a retry loop against a full quota would spend the run's
+   * wall clock on evidence it cannot store. ⚠️ **Any other 429 is the run's
+   * per-minute ceiling**, which names its wait and is resent like a findings
+   * batch.
    */
   async postCapture(args: {
     readonly clientSku: string;
@@ -568,12 +586,10 @@ export class GatewayClient {
       content_base64: args.artifact.contentBase64,
     });
 
-    let lastDetail = "no attempt was made";
-    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      if (attempt > 0) await this.sleep(BACKOFF_BASE_MS * 2 ** attempt);
-      let response: Response;
-      try {
-        response = await this.fetchImpl(`${this.runUrl}/captures`, {
+    const sent = await withRetries(
+      this.sleep,
+      () =>
+        this.fetchImpl(`${this.runUrl}/captures`, {
           method: "POST",
           headers: {
             Authorization: this.authHeader,
@@ -581,38 +597,42 @@ export class GatewayClient {
           },
           body,
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        });
-      } catch (error) {
-        lastDetail = error instanceof Error ? error.message : String(error);
-        continue;
-      }
-
-      if (response.ok || response.status === 409) {
-        const key = await storageKeyOf(response);
-        if (key !== null) return { kind: "stored", storageKey: key };
-        // 🔴 A 2xx with no key is the gateway and this build disagreeing about
-        // the response shape. Reported as refused rather than invented, because
-        // a fabricated key would put an unopenable link on a reviewer's screen.
-        return {
-          kind: "refused",
-          detail:
-            `the gateway accepted the capture with status ${response.status} ` +
-            `and returned no storage key`,
-        };
-      }
-
-      if (response.status < 500) {
-        const detail = await safeText(response);
-        return {
-          kind: "refused",
-          detail: `status ${response.status}: ${detail}`,
-        };
-      }
-
-      lastDetail = `status ${response.status}: ${await safeText(response)}`;
-    }
-
-    return { kind: "unreachable", detail: lastDetail };
+        }),
+      async (response): Promise<Verdict<CaptureUpload>> => {
+        if (response.ok || response.status === 409) {
+          const key = await storageKeyOf(response);
+          if (key !== null)
+            return { done: { kind: "stored", storageKey: key } };
+          // 🔴 A 2xx with no key is the gateway and this build disagreeing
+          // about the response shape. Reported as refused rather than
+          // invented, because a fabricated key would put an unopenable link on
+          // a reviewer's screen.
+          return {
+            done: {
+              kind: "refused",
+              detail:
+                `the gateway accepted the capture with status ` +
+                `${response.status} and returned no storage key`,
+            },
+          };
+        }
+        const detail = `status ${response.status}: ${await safeText(response)}`;
+        const retryAfter = response.headers.get("retry-after");
+        // 🔑 A 429 is resent only when it is the run's ceiling: it names a
+        // wait, and it is not the spent quota.
+        const ceiling =
+          response.status === 429 &&
+          retryAfter !== null &&
+          !detail.includes(CAPTURE_QUOTA_EXHAUSTED);
+        if (response.status >= 500 || ceiling) {
+          return { again: detail, retryAfter };
+        }
+        return { done: { kind: "refused", detail } };
+      },
+    );
+    return "done" in sent
+      ? sent.done
+      : { kind: "unreachable", detail: sent.gaveUp };
   }
 
   async reportCompleted(
@@ -698,8 +718,9 @@ export class GatewayClient {
     );
     if (outcome.kind === "unreachable") {
       this.log(
-        `gateway unreachable after ${ATTEMPTS} attempts (${outcome.detail}) — the ` +
-          `findings stay journalled and a resumed run will re-send them`,
+        `the gateway did not take an event within ${ATTEMPTS} attempts and ` +
+          `${MAX_WAIT_MS / 1000}s of waiting (${outcome.detail}) — it is not ` +
+          `filed, and this container will not report success`,
       );
     }
     return outcome;
@@ -760,12 +781,10 @@ async function postWithRetries(
   body: string,
   goneDetail: string,
 ): Promise<ReportOutcome> {
-  let lastDetail = "no attempt was made";
-  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-    if (attempt > 0) await transport.sleep(BACKOFF_BASE_MS * 2 ** attempt);
-    let response: Response;
-    try {
-      response = await transport.fetch(url, {
+  const sent = await withRetries(
+    transport.sleep,
+    () =>
+      transport.fetch(url, {
         method: "POST",
         headers: {
           Authorization: transport.auth,
@@ -773,56 +792,129 @@ async function postWithRetries(
         },
         body,
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
-    } catch (error) {
-      // A transport failure is the case retrying exists for.
-      lastDetail = error instanceof Error ? error.message : String(error);
-      continue;
-    }
-
-    if (response.ok) return { kind: "applied" };
-
-    if (response.status === 404) {
-      return { kind: "run-gone", detail: goneDetail };
-    }
-
-    if (response.status < 500) {
+      }),
+    async (response): Promise<Verdict<ReportOutcome>> => {
+      if (response.ok) return { done: { kind: "applied" } };
+      if (response.status === 404) {
+        return { done: { kind: "run-gone", detail: goneDetail } };
+      }
+      const detail = await safeText(response);
+      if (resendable(response)) {
+        return {
+          again: `status ${response.status}: ${detail}`,
+          retryAfter: response.headers.get("retry-after"),
+        };
+      }
       // 🔴 Non-retryable by contract. A 400 means the shapes disagree and a
       // 401/403 means the credential is wrong; neither improves by asking
       // again, and a retry loop against either is the failure mode the
       // gateway's own docblock warns about.
-      const detail = await safeText(response);
-      return { kind: "refused", status: response.status, detail };
-    }
-
-    lastDetail = `status ${response.status}: ${await safeText(response)}`;
-  }
-  return { kind: "unreachable", detail: lastDetail };
+      return { done: { kind: "refused", status: response.status, detail } };
+    },
+  );
+  return "done" in sent
+    ? sent.done
+    : { kind: "unreachable", detail: sent.gaveUp };
 }
 
-/** A GET, retried on a 5xx or a transport failure; anything else is the answer. */
+/** A GET, resent on a 429, a 5xx or a transport failure; anything else is the answer. */
 async function getWithRetries(
   sleepFor: (ms: number) => Promise<void>,
   send: () => Promise<Response>,
   what: string,
 ): Promise<Response> {
-  let lastError: unknown = null;
-  for (let i = 0; i < ATTEMPTS; i++) {
-    if (i > 0) await sleepFor(BACKOFF_BASE_MS * 2 ** i);
-    try {
-      const response = await send();
-      // A 5xx is worth another try; anything else is the answer.
-      if (response.status < 500) return response;
-      lastError = new Error(`status ${response.status}`);
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw new Error(
-    `could not ${what} after ${ATTEMPTS} attempts: ${
-      lastError instanceof Error ? lastError.message : String(lastError)
-    }`,
+  const sent = await withRetries(sleepFor, send, (response) =>
+    Promise.resolve<Verdict<Response>>(
+      resendable(response)
+        ? {
+            again: `status ${response.status}`,
+            retryAfter: response.headers.get("retry-after"),
+          }
+        : { done: response },
+    ),
   );
+  if ("done" in sent) return sent.done;
+  throw new Error(`could not ${what} after every attempt: ${sent.gaveUp}`);
+}
+
+/** The gateway's code for a spent capture quota: final, never resent. */
+export const CAPTURE_QUOTA_EXHAUSTED = "INSIGHTS_CAPTURE_QUOTA_EXHAUSTED";
+
+/** A 429 (the run's ceiling, or a blocked address) or a 5xx: worth sending again. */
+const resendable = (response: Response): boolean =>
+  response.status === 429 || response.status >= 500;
+
+/** What one answer means: final, or a reason to send again and the wait it named. */
+type Verdict<T> =
+  | { readonly done: T }
+  | { readonly again: string; readonly retryAfter: string | null };
+
+/**
+ * Send until the answer is final, or the attempts or the waiting run out.
+ *
+ * 🔑 **The one place the resend policy lives**, for every request this
+ * runtime makes to the gateway: a second copy is where a route would come to
+ * retry a 400 or give up on a 429.
+ */
+async function withRetries<T>(
+  sleepFor: (ms: number) => Promise<void>,
+  send: () => Promise<Response>,
+  judge: (response: Response) => Promise<Verdict<T>>,
+): Promise<{ readonly done: T } | { readonly gaveUp: string }> {
+  let waited = 0;
+  for (let attempt = 1; ; attempt++) {
+    let verdict: Verdict<T>;
+    try {
+      verdict = await judge(await send());
+    } catch (error) {
+      // A transport failure is the case retrying exists for.
+      verdict = {
+        again: error instanceof Error ? error.message : String(error),
+        retryAfter: null,
+      };
+    }
+    if ("done" in verdict) return verdict;
+    const wait = nextWait(attempt, waited, verdict.retryAfter, Date.now());
+    if (wait === null) return { gaveUp: verdict.again };
+    await sleepFor(wait);
+    waited += wait;
+  }
+}
+
+/**
+ * How long to wait before the next attempt, or `null` when the request has
+ * had its `ATTEMPTS` or a wait would take it past `MAX_WAIT_MS`.
+ *
+ * 🔑 **The gateway's `Retry-After` wins over the backoff.** Sending sooner is
+ * refused again, and waiting less than it names is how a resend loop uses up
+ * its attempts inside one refusal.
+ */
+export function nextWait(
+  attemptsMade: number,
+  waitedMs: number,
+  retryAfter: string | null,
+  nowMs: number,
+): number | null {
+  if (attemptsMade >= ATTEMPTS) return null;
+  const wait =
+    retryAfterMs(retryAfter, nowMs) ?? BACKOFF_BASE_MS * 2 ** attemptsMade;
+  return waitedMs + wait > MAX_WAIT_MS ? null : wait;
+}
+
+/**
+ * A `Retry-After` in milliseconds — delay-seconds or an HTTP-date — or `null`
+ * when there is none or it cannot be read, which means the backoff.
+ */
+export function retryAfterMs(
+  header: string | null,
+  nowMs: number,
+): number | null {
+  // Bounded before it is parsed: the value is the network's.
+  if (header === null || header.length > 64) return null;
+  const text = header.trim();
+  if (/^\d+$/.test(text)) return Number(text) * 1000;
+  const at = Date.parse(text);
+  return Number.isNaN(at) ? null : Math.max(0, at - nowMs);
 }
 
 /**
@@ -1205,8 +1297,8 @@ export class ReadRunClient {
     );
     if (outcome.kind === "unreachable") {
       this.log(
-        `gateway unreachable after ${ATTEMPTS} attempts (${outcome.detail}) — ` +
-          `these readings are not filed`,
+        `the gateway did not take an event within ${ATTEMPTS} attempts and ` +
+          `${MAX_WAIT_MS / 1000}s of waiting (${outcome.detail}) — it is not filed`,
       );
     }
     return outcome;
