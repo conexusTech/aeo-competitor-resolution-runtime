@@ -432,6 +432,15 @@ const SEE_ALL_BUYING_OPTIONS = 'id="buybox-see-all-buying-choices"';
 const OUT_OF_STOCK =
   /id="outOfStock"[^>]*>[\s\S]{0,400}?>\s*Currently unavailable/;
 
+/**
+ * ⚠️ **Either state above is a buy box with NOTHING else to buy from.** A
+ * price, an Add to Cart button or a Buy Now button beside it means the offer's
+ * markup moved, and reading that as "no price" would be a claim about the
+ * retailer — so any of these makes the offer unreadable instead. None is in
+ * the buy box of any captured page of either state.
+ */
+const OFFER_EVIDENCE = /a-offscreen|class="a-price|add-to-cart|buy-now/;
+
 const DIV_TAG = /<div\b|<\/div\s*>/g;
 
 /**
@@ -498,7 +507,10 @@ function offerPriceCents(offer: string): number | null {
  */
 function offerInStock(offer: string): boolean | null {
   const text = AVAILABILITY.exec(offer)?.[1];
-  if (text === undefined) return OUT_OF_STOCK.test(offer) ? false : null;
+  if (text === undefined)
+    return OUT_OF_STOCK.test(offer) && !OFFER_EVIDENCE.test(offer)
+      ? false
+      : null;
   const said = textOf(text).toLowerCase();
   if (/out of stock|unavailable|in stock soon|in stock on\b/.test(said)) {
     return false;
@@ -536,7 +548,7 @@ export function readListingPage(html: string): ListingPageResult {
     priceCents === null &&
     inStock === null &&
     !NO_FEATURED_OFFER.test(html) &&
-    !offer?.includes(SEE_ALL_BUYING_OPTIONS)
+    !(offer?.includes(SEE_ALL_BUYING_OPTIONS) && !OFFER_EVIDENCE.test(offer))
   ) {
     return {
       kind: "unreadable-offer",

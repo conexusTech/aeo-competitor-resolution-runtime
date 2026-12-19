@@ -160,6 +160,51 @@ describe("a buy box saying 'Currently unavailable'", () => {
   });
 });
 
+describe("🔴 a button beside offer evidence is a buy box that moved, not no offer", () => {
+  const ADD_TO_CART =
+    '<input type="submit" id="add-to-cart-button" name="submit.add-to-cart" value="Add to Cart">';
+  const MOVED_PRICE =
+    '<span class="a-price"><span class="a-offscreen">$199.99</span></span>';
+  const BUY_NOW = '<input type="submit" id="buy-now-button">';
+  const inBox = (inner: string): string =>
+    pageWith(`<div id="buybox"><div>${SEE_ALL_BUTTON}${inner}</div></div>`);
+  const inRow = (inner: string): string =>
+    pageWith(
+      `<div id="buybox"><div data-a-accordion-row-name="x">${SEE_ALL_BUTTON}${inner}</div></div>`,
+    );
+
+  it.each([
+    ["moved price markup", MOVED_PRICE],
+    ["an Add to Cart button", ADD_TO_CART],
+    ["a Buy Now button", BUY_NOW],
+  ])(
+    "the button beside %s is unreadable, with or without rows",
+    (_n, inner) => {
+      expect(readListingPage(inBox(inner)).kind).toBe("unreadable-offer");
+      expect(readListingPage(inRow(inner)).kind).toBe("unreadable-offer");
+    },
+  );
+
+  it("CONTROL: the button alone is a reading, with or without rows", () => {
+    expect(readListingPage(inBox("")).kind).toBe("page");
+    expect(readListingPage(inRow("")).kind).toBe("page");
+  });
+
+  it("'Currently unavailable' beside offer evidence is unreadable too", () => {
+    const unavailable =
+      '<div id="outOfStock"><span>Currently unavailable.</span></div>';
+    expect(
+      readListingPage(
+        pageWith(`<div id="buybox">${unavailable}${ADD_TO_CART}</div>`),
+      ).kind,
+    ).toBe("unreadable-offer");
+    // CONTROL: the box alone is out of stock.
+    expect(
+      readListingPage(pageWith(`<div id="buybox">${unavailable}</div>`)),
+    ).toMatchObject({ kind: "page", page: { inStock: false } });
+  });
+});
+
 describe("what still fails", () => {
   it("an in-stock offer with no readable price", () => {
     const page = pageWith(

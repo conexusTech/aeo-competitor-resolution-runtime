@@ -371,7 +371,7 @@ A page: `inStock: false`, `priceCents: null`.
 
 **Do**
 
-Read the two captured pages whose buy box holds only the See All Buying Options button (B089FWWN62, B0GKR64NY8); then read a hand-built page with the button outside the buy box.
+Read the two captured pages whose buy box holds only the See All Buying Options button (B089FWWN62, B0GKR64NY8); then read hand-built pages with the button outside the buy box, and with the button beside moved price markup, an Add to Cart button and a Buy Now button.
 
 **Expect**
 

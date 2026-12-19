@@ -179,6 +179,7 @@ and T-9 (filing). The runtime is built against them.
 - WHEN it is read
 - THEN the reading is a page with no price and no stock figure, and its barcode and item id as on the page
 - AND the same button anywhere outside the buy box does not make an unreadable offer a page
+- AND the button beside a price, an Add to Cart button or a Buy Now button is still an unreadable offer, as is "Currently unavailable" beside any of them
 
 **Checked by:** listing-read-amazon-see-all-buying-options
 
