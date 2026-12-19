@@ -14,7 +14,7 @@ pages from `test/raw`, hand-built variants of them where a case has no capture,
 and a stubbed vendor for the live fetcher. No credential, no network, no queue.
 
 ```bash
-npx vitest run test/read-run.spec.ts test/queue-task-record.spec.ts test/exit-criterion-53-rows.spec.ts
+npx vitest run test/read-run.spec.ts test/queue-task-record.spec.ts test/exit-criterion-53-rows.spec.ts test/amazon-reads-unavailable-and-unfeatured-offers.spec.ts
 ```
 
 ⚠️ **The one Manual check is the live half of "page not found"**: whether the
@@ -362,6 +362,34 @@ Remove the first option's price and make it say "Currently unavailable."
 **Expect**
 
 A page: `inStock: false`, `priceCents: null`.
+
+### Check: listing-read-amazon-see-all-buying-options
+
+**Requirement:** An Amazon page offering only "See All Buying Options" is read as having no price
+**Surface:** `readListingPage` (Amazon)
+**Automated:** test/amazon-reads-unavailable-and-unfeatured-offers.spec.ts
+
+**Do**
+
+Read the two captured pages whose buy box holds only the See All Buying Options button (B089FWWN62, B0GKR64NY8); then read a hand-built page with the button outside the buy box.
+
+**Expect**
+
+A page with `priceCents: null`, `inStock: null`, the page's own barcode and item id; the hand-built page is `unreadable-offer`.
+
+### Check: listing-read-amazon-currently-unavailable
+
+**Requirement:** An Amazon page whose buy box says "Currently unavailable" is read as out of stock
+**Surface:** `readListingPage` (Amazon)
+**Automated:** test/amazon-reads-unavailable-and-unfeatured-offers.spec.ts
+
+**Do**
+
+Read the captured page whose buy box says Currently unavailable (B0D2V4VH2C); read a hand-built page with the phrase outside the buy box; read an in-stock offer with no price and an offer with neither figure.
+
+**Expect**
+
+A page with `inStock: false`, `priceCents: null` and the page's own barcode; the other three are `unreadable-offer`.
 
 ### Check: listing-read-failed-fetch-is-a-failure
 

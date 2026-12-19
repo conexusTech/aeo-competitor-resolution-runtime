@@ -935,6 +935,51 @@
         "distilled": "Distilled by scripts/distil-category.mjs: only the results container, each result cell (its ASIN, title, image, offered price and any Currently unavailable), the no-results widget and the shown page are kept, and the category reader at pages 1, 2 and 3, the search parse and both product-page parses were proven to give identical output on the raw capture and on this file. The raw page carried the proxy session id and anti-CSRF tokens; none survives by construction, and test/category-reads.spec.ts checks for every marker known."
       },
       "gzBytes": 1611
+    },
+    {
+      "name": "amazon-pdp-no-featured-offer-see-all-buying-options-b089fwwn62",
+      "why": "Amazon has no featured offer for the GIGABYTE B550I AORUS PRO AX: the buy box holds only a See All Buying Options button, with no price and no availability line, and nowhere does the page say 'No featured offers available' — production read this page as unreadable-offer",
+      "facts": {
+        "url": "https://www.amazon.com/dp/B089FWWN62",
+        "asin": "B089FWWN62",
+        "barcode": "889523022986",
+        "priceCents": null,
+        "inStock": null,
+        "capturedOn": "2026-12-19",
+        "capturedThrough": "the vendor, one request each, from Micro Center's Amazon list that production could not price",
+        "distilled": "Distilled by scripts/distil-category.mjs (amazon-product): only the product title, the ASIN, the breadcrumb's browse-node links, what the buy box holds (the See All Buying Options button) and every row of the product-details table are kept. The adapter's search parse, product-page parse (barcode and model), listing reading and category reader were proven to give identical output on the raw capture and on this file. The raw page carried the proxy session id, the visitor's delivery location and anti-CSRF tokens; none survives by construction, and test/amazon-reads-unavailable-and-unfeatured-offers.spec.ts checks for every marker known."
+      },
+      "gzBytes": 1177
+    },
+    {
+      "name": "amazon-pdp-no-featured-offer-see-all-buying-options-b0gkr64ny8",
+      "why": "the same state on a second listing, the ROG Crosshair X870E Glacial: a buy box with only a See All Buying Options button",
+      "facts": {
+        "url": "https://www.amazon.com/dp/B0GKR64NY8",
+        "asin": "B0GKR64NY8",
+        "barcode": "199291392045",
+        "priceCents": null,
+        "inStock": null,
+        "capturedOn": "2026-12-19",
+        "capturedThrough": "the vendor, one request each, from Micro Center's Amazon list that production could not price",
+        "distilled": "Distilled by scripts/distil-category.mjs (amazon-product): only the product title, the ASIN, the breadcrumb's browse-node links, what the buy box holds (the See All Buying Options button) and every row of the product-details table are kept. The adapter's search parse, product-page parse (barcode and model), listing reading and category reader were proven to give identical output on the raw capture and on this file. The raw page carried the proxy session id, the visitor's delivery location and anti-CSRF tokens; none survives by construction, and test/amazon-reads-unavailable-and-unfeatured-offers.spec.ts checks for every marker known."
+      },
+      "gzBytes": 1181
+    },
+    {
+      "name": "amazon-pdp-currently-unavailable-b0d2v4vh2c",
+      "why": "an out-of-stock listing, the GIGABYTE B650M GAMING PLUS WIFI: the buy box reads 'Currently unavailable. We don't know when or if this item will be back in stock.' in an outOfStock box, with no primary-availability-message line — production read this page as unreadable-offer",
+      "facts": {
+        "url": "https://www.amazon.com/dp/B0D2V4VH2C",
+        "asin": "B0D2V4VH2C",
+        "barcode": "889523042793",
+        "priceCents": null,
+        "inStock": false,
+        "capturedOn": "2026-12-19",
+        "capturedThrough": "the vendor, one request each, from Micro Center's Amazon list that production could not price",
+        "distilled": "Distilled by scripts/distil-category.mjs (amazon-product): only the product title, the ASIN, the breadcrumb's browse-node links, what the buy box holds (the out-of-stock box) and every row of the product-details table are kept. The adapter's search parse, product-page parse (barcode and model), listing reading and category reader were proven to give identical output on the raw capture and on this file. The raw page carried the proxy session id, the visitor's delivery location and anti-CSRF tokens; none survives by construction, and test/amazon-reads-unavailable-and-unfeatured-offers.spec.ts checks for every marker known."
+      },
+      "gzBytes": 1162
     }
   ]
 }

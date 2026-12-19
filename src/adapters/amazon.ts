@@ -411,8 +411,26 @@ const AVAILABILITY = /primary-availability-message[^>]*>([^<]*)</;
  * ships to every product page; only a text node between tags is Amazon telling
  * this visitor so. No captured page shows it, so this is the wording Amazon
  * uses rather than a calibration.
+ *
+ * 🔴 **It is not the usual way Amazon says it.** Three pages captured
+ * 2026-12-19 have no featured offer and never use this wording: their buy box
+ * holds only a "See All Buying Options" button (`SEE_ALL_BUYING_OPTIONS`).
  */
 const NO_FEATURED_OFFER = />\s*No featured offers available\s*</i;
+
+/**
+ * The buy box's only content when Amazon has no featured offer to show: a
+ * button to the list of sellers. ⚠️ Looked for inside the featured offer
+ * element only — the page carries seller-list links elsewhere.
+ */
+const SEE_ALL_BUYING_OPTIONS = 'id="buybox-see-all-buying-choices"';
+
+/**
+ * The out-of-stock buy box: an `outOfStock` box whose visible text opens
+ * "Currently unavailable." It has no `primary-availability-message` line.
+ */
+const OUT_OF_STOCK =
+  /id="outOfStock"[^>]*>[\s\S]{0,400}?>\s*Currently unavailable/;
 
 const DIV_TAG = /<div\b|<\/div\s*>/g;
 
@@ -480,7 +498,7 @@ function offerPriceCents(offer: string): number | null {
  */
 function offerInStock(offer: string): boolean | null {
   const text = AVAILABILITY.exec(offer)?.[1];
-  if (text === undefined) return null;
+  if (text === undefined) return OUT_OF_STOCK.test(offer) ? false : null;
   const said = textOf(text).toLowerCase();
   if (/out of stock|unavailable|in stock soon|in stock on\b/.test(said)) {
     return false;
@@ -517,7 +535,8 @@ export function readListingPage(html: string): ListingPageResult {
   if (
     priceCents === null &&
     inStock === null &&
-    !NO_FEATURED_OFFER.test(html)
+    !NO_FEATURED_OFFER.test(html) &&
+    !offer?.includes(SEE_ALL_BUYING_OPTIONS)
   ) {
     return {
       kind: "unreadable-offer",

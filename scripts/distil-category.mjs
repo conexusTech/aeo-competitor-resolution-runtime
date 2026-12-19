@@ -162,6 +162,22 @@ const PRICE_TO_PAY = /class="a-price\b[^"]*\bapex-pricetopay-value\b[^"]*"/;
 const OFFSCREEN = /<span class="a-offscreen">([^<]*)</;
 const AVAILABILITY = /primary-availability-message[^>]*>([^<]*)</;
 const NO_FEATURED_OFFER = />\s*No featured offers available\s*</i;
+const SEE_ALL_BUYING_CHOICES = 'id="buybox-see-all-buying-choices"';
+const OUT_OF_STOCK =
+  /id="outOfStock"[^>]*>[\s\S]{0,400}?>\s*Currently unavailable/;
+const DIV_TAG = /<div\b|<\/div\s*>/g;
+
+/** The element opening at `open`, by balancing `<div>` tags. */
+function divAt(html, open) {
+  let depth = 0;
+  DIV_TAG.lastIndex = open;
+  let tag;
+  while ((tag = DIV_TAG.exec(html)) !== null) {
+    depth += tag[0].startsWith("</") ? -1 : 1;
+    if (depth === 0) return html.slice(open, DIV_TAG.lastIndex);
+  }
+  return html.slice(open);
+}
 const DETAIL_ROW =
   /prodDetSectionEntry"[^>]*>([\s\S]{0,160}?)<\/th>[\s\S]{0,240}?prodDetAttrValue"[^>]*>([\s\S]{0,160}?)</g;
 const BREADCRUMB_MARKER = "wayfinding-breadcrumbs_feature_div";
@@ -179,20 +195,34 @@ function distilAmazonProduct(html) {
   const box = html.indexOf(BUYBOX);
   let offer = "";
   if (box >= 0) {
-    const tail = html.slice(box);
-    const at = tail.search(PRICE_TO_PAY);
+    // Read from inside the buy box only, as the adapter does: the page
+    // repeats availability lines further down that are not the featured one.
+    const buybox = divAt(html, html.lastIndexOf("<div", box));
+    const at = buybox.search(PRICE_TO_PAY);
     const price =
-      at < 0 ? undefined : OFFSCREEN.exec(tail.slice(at, at + 1200))?.[1];
-    const availability = AVAILABILITY.exec(tail)?.[1];
-    offer =
-      `<div id="buybox"><div data-a-accordion-row-name="featured">` +
-      (price === undefined
+      at < 0 ? undefined : OFFSCREEN.exec(buybox.slice(at, at + 1200))?.[1];
+    const availability = AVAILABILITY.exec(buybox)?.[1];
+    // Two states a buy box can be in with no featured offer: a lone "See All
+    // Buying Options" button, and the out-of-stock box ("Currently
+    // unavailable").
+    const seeAll = buybox.includes(SEE_ALL_BUYING_CHOICES)
+      ? `<span ${SEE_ALL_BUYING_CHOICES}><a href="/gp/offer-listing/${asin}" title="See All Buying Options">See All Buying Options</a></span>`
+      : "";
+    const unavailable = OUT_OF_STOCK.test(buybox)
+      ? `<div id="outOfStock"><span>Currently unavailable.</span> We don't know when or if this item will be back in stock.</div>`
+      : "";
+    const row =
+      price === undefined && availability === undefined
         ? ""
-        : `<span class="a-price apex-pricetopay-value"><span class="a-offscreen">${price}</span></span>`) +
-      (availability === undefined
-        ? ""
-        : `<span class="primary-availability-message">${availability}</span>`) +
-      "</div></div>";
+        : `<div data-a-accordion-row-name="featured">` +
+          (price === undefined
+            ? ""
+            : `<span class="a-price apex-pricetopay-value"><span class="a-offscreen">${price}</span></span>`) +
+          (availability === undefined
+            ? ""
+            : `<span class="primary-availability-message">${availability}</span>`) +
+          "</div>";
+    offer = `<div id="buybox">${row}${seeAll}${unavailable}</div>`;
   }
 
   const crumbsAt = html.indexOf(BREADCRUMB_MARKER);

@@ -174,6 +174,23 @@ and T-9 (filing). The runtime is built against them.
 **Checked by:** listing-read-amazon-back-order-is-not-stock
 **Checked by:** listing-read-amazon-out-of-stock-page
 
+#### Scenario: An Amazon page offering only "See All Buying Options" is read as having no price
+- GIVEN an Amazon product page whose buy box holds only a "See All Buying Options" button
+- WHEN it is read
+- THEN the reading is a page with no price and no stock figure, and its barcode and item id as on the page
+- AND the same button anywhere outside the buy box does not make an unreadable offer a page
+
+**Checked by:** listing-read-amazon-see-all-buying-options
+
+#### Scenario: An Amazon page whose buy box says "Currently unavailable" is read as out of stock
+- GIVEN an Amazon product page whose buy box says "Currently unavailable" and carries no availability line
+- WHEN it is read
+- THEN the reading is a page, out of stock, with no price
+- AND the phrase anywhere outside the buy box does not make an unreadable offer a page
+- AND an in-stock offer with no readable price, and an offer with neither figure and nothing saying there is no offer, are still unreadable
+
+**Checked by:** listing-read-amazon-currently-unavailable
+
 #### Scenario: A page nobody could read is a failed reading, never a finding
 - GIVEN a listing whose page could not be fetched, came back as something other than a product page, or shows an offer that cannot be read
 - WHEN it is read
