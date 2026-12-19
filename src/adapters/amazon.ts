@@ -438,6 +438,10 @@ const OUT_OF_STOCK =
  * markup moved, and reading that as "no price" would be a claim about the
  * retailer — so any of these makes the offer unreadable instead. None is in
  * the buy box of any captured page of either state.
+ *
+ * 🔴 **Case-sensitive on purpose.** Every real buy box carries an
+ * `id="addToCart"` form and an "Add-to-Cart" comment even with no offer; an
+ * `i` flag would match them and fail every genuine no-offer page.
  */
 const OFFER_EVIDENCE = /a-offscreen|class="a-price|add-to-cart|buy-now/;
 

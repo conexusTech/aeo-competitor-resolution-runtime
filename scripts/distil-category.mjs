@@ -23,7 +23,8 @@
  * a lone "See All Buying Options" button, or the out-of-stock box), the
  * breadcrumb's browse-node links and every row of the product-details table,
  * and is proven by the same parses: the listing reading and the product parse
- * (barcode and model) must come out identical. *
+ * (barcode and model) must come out identical.
+ *
  * Usage (build first: `npm run build`):
  *   node scripts/distil-category.mjs newegg <raw.html> <out.html.gz>
  *   node scripts/distil-category.mjs amazon <raw.html> <out.html.gz>
