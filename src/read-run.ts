@@ -82,7 +82,9 @@ import {
 /** The stable reason a reading failed. A failure string starts with one. */
 export const READ_FAILURE = {
   /**
-   * The vendor relayed a 404 or 410 for the page: the listing is gone.
+   * The vendor relayed a 404 or 410 for the page, or the retailer's own page
+   * says it no longer sells the listing (`ListingPageResult` `gone`, B&H's
+   * discontinued-item page since 2026-12-21): the listing is gone.
    *
    * ⚠️ **The only failure that says something about the retailer**, and so
    * the only one with `pageFound: false`. Whether the proxy relays a
@@ -192,7 +194,8 @@ export interface CategoryPageReading extends ReadingBase {
 }
 
 /**
- * The vendor said the page is gone (404 or 410).
+ * The vendor said the page is gone (404 or 410), or the retailer's own page
+ * says the listing is no longer sold.
  *
  * `pageFound: false` and a `not-found:` reason. Every finding field is `null`:
  * a page that is not there has no price and no stock to report.
@@ -377,6 +380,11 @@ function readBody(
   readAt: Date,
 ): ListingReading {
   const result = reader.readListingPage(body);
+  // The retailer's own page saying it no longer sells the listing: filed as a
+  // relayed 404 is, so the gateway hears the page is gone, not unread.
+  if (result.kind === "gone") {
+    return gone(listing, readAt, `${listing.url}: ${result.detail}`);
+  }
   if (result.kind === "not-a-product-page") {
     return failed(
       listing,

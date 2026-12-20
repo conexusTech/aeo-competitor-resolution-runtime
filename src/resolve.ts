@@ -617,6 +617,17 @@ async function resolveCounted(
    */
   let unfetched = 0;
   let notAResultsPage = 0;
+  /**
+   * Listings whose own page said the retailer no longer sells them, by url
+   * (`RetailerAdapter.isNoLongerSoldPage`).
+   *
+   * 🔴 **Ruled out, not unread**: out of the pool, never probed again, never
+   * the best, an alternative, a proposal or a price — and never counted as a
+   * probe nobody answered, so an item with nothing else is a clean miss.
+   */
+  const noLongerSold = new Set<string>();
+  const stillSold = (entry: { candidate: ParsedCandidate }): boolean =>
+    !noLongerSold.has(entry.candidate.url);
 
   /**
    * Add a found listing to the pool, the first finding of it winning.
@@ -630,6 +641,8 @@ async function resolveCounted(
    */
   const admit = (candidate: ParsedCandidate): void => {
     if (!isOwnHostUrl(candidate.url, adapter.hosts)) return;
+    // A listing its own page said is no longer sold is not found again.
+    if (noLongerSold.has(candidate.url)) return;
     if (!pool.has(candidate.itemId)) pool.set(candidate.itemId, candidate);
   };
 
@@ -679,7 +692,8 @@ async function resolveCounted(
   const probeOutcomes = new Map<string, ProbeOutcome>();
   /**
    * Every url probed for this item, and every barcode it published — `null`
-   * where the page could not be had, or was not a product page. 🔑 So a listing the barcode stage
+   * where the page could not be had, was not a product page, or said the
+   * listing is no longer sold. 🔑 So a listing the barcode stage
    * already opened is never bought again by the probes after identity.
    */
   const probed = new Map<string, readonly string[] | null>();
@@ -709,6 +723,14 @@ async function resolveCounted(
     }
 
     const product = adapter.parseProductPage(body);
+    // 🔑 The retailer's own page saying it no longer sells the listing
+    // answers the probe: the listing is ruled out. See `noLongerSold`.
+    if (product === null && adapter.isNoLongerSoldPage?.(body) === true) {
+      noLongerSold.add(candidate.url);
+      pool.delete(candidate.itemId);
+      probed.set(candidate.url, null);
+      return null;
+    }
     // 🔴 Not a product page: an unanswered probe, as a failed fetch is —
     // never "publishes no barcode". Nothing is remembered, because nothing
     // was learned about the listing.
@@ -827,7 +849,7 @@ async function resolveCounted(
           "verified",
         ),
         alternatives: alternativesFor({
-          ranked: stageRanked,
+          ranked: stageRanked.filter(stillSold),
           chosen: entry.candidate,
           probed: probedSoFar,
           scoreInput: stageInput,
@@ -1299,7 +1321,7 @@ async function resolveCounted(
       "verified",
     ),
     alternatives: alternativesFor({
-      ranked,
+      ranked: ranked.filter(stillSold),
       chosen: entry.candidate,
       probed: probeOutcomes,
       scoreInput: rankInput,
@@ -1331,7 +1353,10 @@ async function resolveCounted(
     modelStated = stronger(modelStated, statedOnPage(entry, published));
   }
 
-  const best = ranked[0];
+  // 🔴 Without the listings the loop found no longer sold: such a listing is
+  // never the best, never re-read as the best, never offered or proposed.
+  const live = ranked.filter(stillSold);
+  const best = live[0];
   if (best === undefined) {
     return {
       ...counted,
@@ -1480,7 +1505,7 @@ async function resolveCounted(
         "unverifiable",
       ),
       alternatives: alternativesFor({
-        ranked,
+        ranked: live,
         chosen: unverifiable.candidate,
         probed: probeOutcomes,
         scoreInput: rankInput,
@@ -1518,7 +1543,7 @@ async function resolveCounted(
       ? best
       : !lastAttempt
         ? null
-        : (ranked.slice(1).find((entry) => {
+        : (live.slice(1).find((entry) => {
             const read = probed.get(entry.candidate.url);
             return (
               read !== undefined &&
@@ -1582,7 +1607,7 @@ async function resolveCounted(
       "unconfirmed",
     ),
     alternatives: alternativesFor({
-      ranked,
+      ranked: live,
       chosen: proposal.candidate,
       probed: probeOutcomes,
       scoreInput: rankInput,

@@ -1896,7 +1896,9 @@ npx vitest run test/product-page-not-a-product.spec.ts test/adapter-bh.spec.ts -
 Five pass. A probed page that parses to `null` never makes the item
 `unverifiable`, is recorded as nothing learned, leaves the run's memory of
 listings untouched, and still counts as the probe it cost. B&H's real
-replacement page is such a page.
+replacement page as distilled on 2026-11-10, which kept no discontinued-item
+block, is such a page; with its block, it rules its listing out instead (see
+`resolution-bh-no-longer-sold-is-not-carried`).
 
 ---
 
@@ -2396,6 +2398,58 @@ npx vitest run test/barcode-stage-allowance.spec.ts -t "barcode answered with lo
 Two pass. A barcode B&H answers only with look-alikes, followed by an MFR #
 search that finds the discontinued item, still ends `unverifiable` with the
 discontinued reason; the look-alikes never take its place.
+
+---
+
+### Check: resolution-bh-no-longer-sold-is-not-carried
+
+**Requirement:** An item B&H no longer sells is not carried, never an error
+**Surface:** the B&H adapter's `parseSearchResults` and `isNoLongerSoldPage`, and `resolveItem`
+**Automated:** `test/bh-reads-discontinued-items.spec.ts` — "a search answered with it is answered, with no candidates", "a product url answered with it says its listing is no longer sold", "CONTROL: a body with only one of the two markers is read as today", "CONTROL: refusals, empty bodies and the old replacement page stay unanswered", "CONTROL: ordinary results, no-results and product pages are read as today", "a part-number search landing on the discontinued page is answered: not carried, no error", "the item's own listing serving the discontinued page rules it out: not carried, no error, no proposal"
+
+**Do**
+
+```bash
+npx vitest run test/bh-reads-discontinued-items.spec.ts -t "adapter|resolving an item B&H no longer sells"
+```
+
+**Expect**
+
+Nine pass, on B&H's real pages (2026-12-21 captures, distilled). The search
+for `SDSQUAB-128G-AN` that B&H answered with its discontinued-item page parses
+as `[]`, and resolving that item ends `not-found` with `failure` `null` and no
+search counted as unanswered. Resolving the Crucial T705 (`CT2000T705SSD5`),
+whose own listing `1810944` now serves that page, ends `not-found` with
+`failure` `null`, `probesUnanswered` 0, no match and no alternatives, the page
+bought once. The same page with either its block marker or its "No Longer
+Available" status removed is still `null` and still not a product page; a
+refusal, an empty body and the old replacement page are unchanged; the
+ordinary results page still lists its 7 cards, the discontinued T705 first
+with no price; the Z623, a discontinued item whose page still carries its
+product, still goes to a person with its reason.
+
+---
+
+### Check: resolution-no-longer-sold-listing-is-ruled-out
+
+**Requirement:** An item B&H no longer sells is not carried, never an error
+**Surface:** `resolveItem`'s probes, through the seam's `isNoLongerSoldPage`
+**Automated:** `test/bh-reads-discontinued-items.spec.ts` — "rules out the only candidate: not carried, no failure, never unverifiable", "is never offered as an alternative to the listing that verifies", "found by the barcode search, it is never bought again by the searches after", "CONTROL: a real page publishing no barcode beside it still goes to a person"
+
+**Do**
+
+```bash
+npx vitest run test/bh-reads-discontinued-items.spec.ts -t "a probe answered by a page saying the listing is no longer sold"
+```
+
+**Expect**
+
+Four pass, with a retailer double. A lone candidate whose page says it is no
+longer sold ends `not-found` with `failure` `null` and `probesUnanswered` 0,
+its page bought once. Beside a listing that verifies, it is not among the
+alternatives. Found by the barcode search and found again by the searches
+after, it is never bought a second time. Beside a real page publishing no
+barcode, the item is still `unverifiable` on that page.
 
 ---
 

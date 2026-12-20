@@ -1039,6 +1039,28 @@ stock; a sold-out listing still shows its price; an empty UPC field stays `""`.
 In stock with no readable price is `unreadable-offer`, not a free item. A
 search page, an empty body and a refusal are `not-a-product-page`.
 
+### Check: listing-reads-bh-discontinued-page-is-gone
+
+**Requirement:** A watched B&H listing B&H has discontinued is a page that is gone (B&H)
+**Surface:** the B&H adapter's `readListingPage`, and `readListing`
+**Automated:** `test/bh-reads-discontinued-items.spec.ts` — "a watched listing whose page is now it is gone", "is the page gone, never a failed reading", "CONTROL: a body with only one of the two markers is read as today"
+
+**Do**
+
+```bash
+npx vitest run test/bh-reads-discontinued-items.spec.ts -t "watched listing whose page is now it is gone|is the page gone, never a failed reading|only one of the two markers"
+```
+
+**Expect**
+
+Three pass. The T705's real page (`1810944`, 2026-12-21, distilled) reads as
+`gone` with the detail "B&H's discontinued-item page: No Longer Available",
+and the reading the gateway receives has `pageFound` `false`, a failure
+starting `not-found: `, and no listing id, barcode, price or stock. The same
+page with either marking removed is still `not-a-product-page`.
+
+---
+
 ### Check: listing-reads-bh-reads-its-page
 
 **Requirement:** A Best Buy, B&H or Costco listing page is read for what it says

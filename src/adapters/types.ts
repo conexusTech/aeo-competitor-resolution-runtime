@@ -526,6 +526,11 @@ export interface RetailerAdapter {
    * ⚠️ Each adapter recognises its own results page by STRUCTURE the retailer
    * always emits for one, calibrated on a real no-results page; never by the
    * absence of results, which is the very thing the two answers differ on.
+   *
+   * 🔑 **A page saying the retailer no longer sells the item is `[]`**, where
+   * the retailer answers a search with one (B&H, for an exact part number):
+   * it answered, and it sells nothing matching. The item it names, and any
+   * replacement it suggests, is never a candidate — see `isNoLongerSoldPage`.
    */
   parseSearchResults(html: string): ParsedCandidate[] | null;
 
@@ -533,14 +538,38 @@ export interface RetailerAdapter {
    * Raw product-page body -> the fields resolution needs, or `null` when the
    * body is not a product page at all. Pure.
    *
-   * 🔴 **`null` is not "publishes no barcode".** A product shell, a
-   * replacement page or a page with no product payload says nothing about
-   * the listing; the pipeline counts it as a probe nobody answered — exactly
-   * as it counts a page that could not be fetched — never as a listing that
-   * publishes no barcode, which would make the item `unverifiable` on the
-   * strength of a page that was never the product's.
+   * 🔴 **`null` is not "publishes no barcode".** A product shell or a page
+   * with no product payload says nothing about the listing; the pipeline
+   * counts it as a probe nobody answered — exactly as it counts a page that
+   * could not be fetched — never as a listing that publishes no barcode,
+   * which would make the item `unverifiable` on the strength of a page that
+   * was never the product's. The one `null` that does say something is a
+   * page saying the listing is no longer sold: see `isNoLongerSoldPage`.
    */
   parseProductPage(html: string): ParsedProduct | null;
+
+  /**
+   * Whether a body `parseProductPage` read as no product page is instead the
+   * retailer's own page saying it no longer sells the listing. Pure.
+   *
+   * 🔴 **Such a page answers the probe: the listing is ruled out.** It is not
+   * a probe nobody answered, not a listing that publishes no barcode, never a
+   * proposal and never a price — and an item with nothing else is not
+   * carried, with no failure. Measured at B&H on 2026-12-21: its
+   * discontinued-item page ("No Longer Available", beside a suggested
+   * replacement) served at the item's own url made about 7% of its items
+   * `error`, retried every run, on a page that says in as many words that
+   * B&H no longer sells it. Until then this contract called it a replacement
+   * page that "says nothing about the listing".
+   *
+   * ⚠️ **Narrow by construction: only a page the retailer marks explicitly,
+   * recognised by STRUCTURE calibrated on real captures** — never "a page
+   * with no product", which is what a block or a truncated body is too.
+   *
+   * Optional: absent where the retailer serves no such page, which is every
+   * retailer but B&H so far.
+   */
+  isNoLongerSoldPage?(html: string): boolean;
 }
 
 /**
@@ -601,8 +630,11 @@ export interface ListingPageReading {
 /**
  * What a reader made of a body.
  *
- * Three answers, because the caller files three different things:
+ * Four answers, because the caller files four different things:
  * - `page`: a product page, and what it says;
+ * - `gone`: the retailer's own page saying it no longer sells the listing —
+ *   filed exactly as a relayed 404 or 410 is, the page not found (see
+ *   `RetailerAdapter.isNoLongerSoldPage` for why, and how narrowly);
  * - `not-a-product-page`: a robot check, an error page, a search page, a body
  *   cut short — nothing about the listing at all;
  * - `unreadable-offer`: a product page whose offer this build cannot read —
@@ -614,6 +646,7 @@ export interface ListingPageReading {
  */
 export type ListingPageResult =
   | { readonly kind: "page"; readonly page: ListingPageReading }
+  | { readonly kind: "gone"; readonly detail: string }
   | { readonly kind: "not-a-product-page"; readonly detail: string }
   | { readonly kind: "unreadable-offer"; readonly detail: string };
 

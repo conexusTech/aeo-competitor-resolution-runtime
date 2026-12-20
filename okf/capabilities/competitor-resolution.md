@@ -483,7 +483,7 @@ answer as data, and nothing above the seam names it.
 **Checked by:** resolution-pages-at-once-per-competitor, resolution-pages-at-once-job-wins, resolution-pages-at-once-never-above-four
 
 #### Scenario: A product page that is not one is not a listing without a barcode
-- GIVEN a probed page that is not a product page: an empty product shell, a replacement page, a page with no product data
+- GIVEN a probed page that is not a product page: an empty product shell, a replacement page, a page with no product data — never a page saying the retailer no longer sells the listing, which answers the probe (B&H's discontinued-item page, since `bh-reads-discontinued-items`, 2026-12-21; see the B&H scenarios)
 - WHEN the item is resolved
 - THEN the probe counts as one nobody answered
 - AND the item is never unverifiable on the strength of it
@@ -595,6 +595,16 @@ belongs to another brand's product there.
 - AND it is never verified and never filed as not carried
 
 **Checked by:** resolution-bh-discontinued-goes-to-review, resolution-bh-discontinued-after-a-lookalike-barcode-answer
+
+#### Scenario: An item B&H no longer sells is not carried, never an error
+- GIVEN an item B&H has stopped selling, so that an exact part-number search for it, or its own listing's page, answers with B&H's page saying it is No Longer Available beside a suggested replacement
+- WHEN a run resolves the item
+- THEN that search counts as answered, with nothing found, and the replacement is never a candidate
+- AND that listing is ruled out: never a probe nobody answered, never a listing for a person, never proposed and never priced
+- AND with no other listing for it the item is not carried, with no failure
+- AND a page with only part of that page's markings, a refusal or an empty body is still a search or a probe nobody answered
+
+**Checked by:** resolution-bh-no-longer-sold-is-not-carried, resolution-no-longer-sold-listing-is-ruled-out
 
 #### Scenario: A B&H kit's component barcodes are never the kit's
 - GIVEN a B&H kit whose page lists the barcodes of the products it contains

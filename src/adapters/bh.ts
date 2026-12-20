@@ -26,7 +26,9 @@ import { safeImageUrl } from "./types.js";
  * `ListingStore.state.response.data`; a product page's item is the one
  * `ServerStateStore.state.entries` entry that queried exactly one item key. A
  * discontinued item's url can instead serve a replacement page, whose entry
- * carries `replacementInfo` and no item.
+ * carries `replacementInfo` and no item — and whose markup carries B&H's
+ * discontinued-item block, which says the item is no longer sold (see
+ * `isDiscontinuedItemPage`).
  *
  * ⚠️ **No search card carries a UPC.** Only a product page does, in up to four
  * places — the overview and specification entries, the JSON-LD Product's
@@ -265,6 +267,46 @@ function isPartialSearch(data: Json): boolean {
   );
 }
 
+const DISCONTINUED_BLOCK = 'data-selenium="discontinuedItem"';
+const STOCK_STATUS = 'data-selenium="stockStatus"';
+const NO_LONGER_AVAILABLE = "No Longer Available";
+/**
+ * How far into the discontinued-item block its status line may sit. Measured
+ * at 811 and 798 characters on the two captures, the image and its link
+ * between them; anything further is not the block's own line.
+ */
+const DISCONTINUED_STATUS_WITHIN = 2_000;
+
+/**
+ * Whether the body is B&H's discontinued-item page: "No Longer Available",
+ * the item, and "See similar items below" — what B&H serves when it stops
+ * selling an item, at the item's own url and for an exact part-number search
+ * alike.
+ *
+ * 🔴 **Both markers, by structure**: the block (`data-selenium=
+ * "discontinuedItem"`, exactly — its children's markers carry longer names)
+ * AND, within it, the stock status `No Longer Available`. Calibrated on two
+ * live captures (2026-12-21: a search for `SDSQUAB-128G-AN` and the T705's
+ * product url); a results page shows the same status on a discontinued card
+ * and has no block, and the block alone, saying anything else, is not this.
+ *
+ * ⚠️ `indexOf`, not a pattern: the body is a competitor's, of any length.
+ */
+function isDiscontinuedItemPage(html: string): boolean {
+  const block = html.indexOf(DISCONTINUED_BLOCK);
+  if (block === -1) return false;
+  const status = html.indexOf(STOCK_STATUS, block);
+  if (status === -1 || status - block > DISCONTINUED_STATUS_WITHIN) {
+    return false;
+  }
+  const open = html.indexOf(">", status);
+  if (open === -1) return false;
+  const close = html.indexOf("<", open);
+  return (
+    close !== -1 && html.slice(open + 1, close).trim() === NO_LONGER_AVAILABLE
+  );
+}
+
 /** The listing response of a search or category page, or `null`. */
 function listingData(html: string): Json | null {
   const pre = extractPreloadedData(html);
@@ -287,10 +329,16 @@ function listingData(html: string): Json | null {
  * kits. They are kept for the pipeline to judge — a look-alike has neither the
  * item's MFR # nor its brand, and at B&H a candidate needs both — because a
  * partial page can also hold the item itself.
+ *
+ * 🔴 **An exact part-number search B&H answers with its discontinued-item
+ * page is `[]`**: B&H answered, and it sells nothing matching. Neither the
+ * item it names nor the replacement it suggests is a candidate — a
+ * replacement carries another barcode and is never this item. Until
+ * 2026-12-21 it was `null`, a search nobody answered, and the item an error.
  */
 export function parseSearchResults(html: string): ParsedCandidate[] | null {
   const data = listingData(html);
-  if (data === null) return null;
+  if (data === null) return isDiscontinuedItemPage(html) ? [] : null;
 
   const items = arr(data, "items");
   const partial = isPartialSearch(data);
@@ -480,6 +528,7 @@ function pageItem(html: string): PageItem | null {
 /**
  * Raw product-page body -> what resolution reads, or `null` when it is not a
  * product page: a replacement page, an empty body, a refusal, a search page.
+ * Of those, `isNoLongerSoldPage` tells B&H's discontinued-item page apart.
  *
  * 🔑 Every UPC the page states for its own item is published — the first as
  * `barcode`, the rest as `additionalBarcodes` — and a kit's component UPCs are
@@ -528,16 +577,36 @@ export function noBarcodeReason(html: string): string | null {
   return parseProductPage(html)?.unverifiableReason ?? null;
 }
 
+/**
+ * Whether a body with no product item is B&H's discontinued-item page: the
+ * listing is no longer sold, and resolution rules it out.
+ *
+ * 🔑 **A page that still carries its item is never this**, whatever its
+ * markup: a discontinued item whose page holds its product (the Z623) is
+ * read as that product and goes to a person with `DISCONTINUED_NO_UPC`.
+ */
+export function isNoLongerSoldPage(html: string): boolean {
+  return pageItem(html) === null && isDiscontinuedItemPage(html);
+}
+
 /** What a listing's own page says, for a read run. */
 export function readListingPage(html: string): ListingPageResult {
   const page = pageItem(html);
+  // 🔴 The listing's own url now says B&H no longer sells it: the page is
+  // gone, as a relayed 404 is — never three failed reads and "kept failing".
+  if (page === null && isDiscontinuedItemPage(html)) {
+    return {
+      kind: "gone",
+      detail: `B&H's discontinued-item page: ${NO_LONGER_AVAILABLE}`,
+    };
+  }
   if (page === null) {
     return {
       kind: "not-a-product-page",
       detail:
         extractPreloadedData(html) === null
           ? "no preloaded state"
-          : "no product item: a search page, or a discontinued item's replacement page",
+          : "no product item: a search page, or a replacement page with no discontinued-item block",
     };
   }
   // 🔴 A price B&H shows and this build cannot read is markup that moved. A
@@ -816,6 +885,7 @@ export const bhAdapter: RetailerAdapter & ListingReader & CategoryReading = {
     `${BH_ORIGIN}/c/search?q=${encodeURIComponent(query)}`,
   parseSearchResults,
   parseProductPage,
+  isNoLongerSoldPage,
   hosts: ["www.bhphotovideo.com"],
   readListingPage,
   categoryReader: bhCategoryReader,

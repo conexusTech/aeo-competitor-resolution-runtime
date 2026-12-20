@@ -9,7 +9,8 @@
  *
  * 🔑 **The distillation is PROVEN equivalent, not asserted.** For every page it
  * runs the committed adapter's parsers (`parseSearchResults`,
- * `parseProductPage`, `readListingPage`, `noBarcodeReason`, and the category
+ * `parseProductPage`, `isNoLongerSoldPage`, `readListingPage`,
+ * `noBarcodeReason`, and the category
  * reader at pages 1, 2, 15 and 16) on the raw body
  * AND on the distilled one and requires identical JSON. A page whose parse
  * differs fails the run.
@@ -232,6 +233,29 @@ function distilCanonical(html, isCategory) {
   return `<link rel="canonical" href="${bare}"/>`;
 }
 
+const DISCONTINUED_BLOCK = 'data-selenium="discontinuedItem"';
+const STOCK_STATUS = /data-selenium="stockStatus"[^>]*>([^<]*)</g;
+
+/**
+ * B&H's discontinued-item block, as the adapter reads it: the block's own
+ * marker and the first stock status after it ("No Longer Available" on every
+ * capture). Nothing else of the block is kept — not the item's name, link or
+ * image, and never the replacement B&H suggests beside it.
+ */
+function distilDiscontinued(html) {
+  const at = html.indexOf(DISCONTINUED_BLOCK);
+  if (at === -1) return "";
+  STOCK_STATUS.lastIndex = at;
+  const status = STOCK_STATUS.exec(html);
+  return (
+    `<div ${DISCONTINUED_BLOCK}>` +
+    (status === null
+      ? ""
+      : `<span data-selenium="stockStatus">${(status[1] ?? "").trim()}</span>`) +
+    "</div>"
+  );
+}
+
 export function distil(html) {
   const pre = extractPreloadedData(html);
   const state =
@@ -249,6 +273,7 @@ export function distil(html) {
       pre?.ListingStore?.state?.response?.data?.responseType ===
         "/api/navigation/category",
     ) +
+    distilDiscontinued(html) +
     distilLd(html) +
     distilUpcLines(html) +
     "</body></html>"
@@ -263,6 +288,7 @@ const parses = (body) =>
   JSON.stringify({
     search: bhAdapter.parseSearchResults(body),
     product: bhAdapter.parseProductPage(body),
+    noLongerSold: bhAdapter.isNoLongerSoldPage?.(body) ?? null,
     reading: bhAdapter.readListingPage(body),
     noBarcode: noBarcodeReason(body),
     // A category page as each page number a walk could ask it for.

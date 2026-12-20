@@ -64,7 +64,7 @@ organization or a list:
 | `inStock` | `true` / `false`, or `null` if no availability is stated | `null` | `null` |
 | `failure` | `null` | `not-found: …` | `fetch-failed: …`, `not-a-product-page: …` or `unreadable-offer: …` |
 
-- `not-found` — the vendor relayed a **404 or 410** for the page.
+- `not-found` — the vendor relayed a **404 or 410** for the page, or the retailer's own page says it no longer sells the listing (B&H's discontinued-item page, since `bh-reads-discontinued-items`, 2026-12-21).
 - `fetch-failed` — any other status, or no response at all.
 - `not-a-product-page` — a body arrived and is not a product page: a robot check, an error page, a search page, a body cut short.
 - `unreadable-offer` — a product page whose offer cannot be read: in stock with no readable price, or neither a price nor an availability with nothing saying there is no offer.
@@ -208,7 +208,7 @@ and T-9 (filing). The runtime is built against them.
 - WHEN it is read
 - THEN the reading is a failure with its reason and the vendor's own detail
 - AND it is never reported as out of stock or no price
-- AND only a relayed 404 or 410 is reported as page not found
+- AND only a relayed 404 or 410 is reported as page not found, or a retailer's own page saying it no longer sells the listing (B&H's, since `bh-reads-discontinued-items`, 2026-12-21)
 - AND the other listings in the job are read and the job completes
 
 **Checked by:** listing-read-failed-fetch-is-a-failure
@@ -325,6 +325,15 @@ and T-9 (filing). The runtime is built against them.
 - AND a price B&H shows that this build cannot read is still an unreadable offer
 
 **Checked by:** listing-reads-bh-map-price, listing-reads-bh-shown-price-unread-is-unreadable
+
+#### Scenario: A watched B&H listing B&H has discontinued is a page that is gone (B&H)
+- GIVEN a watched B&H listing whose page now says B&H no longer sells it: No Longer Available, beside a suggested replacement
+- WHEN its listing is read
+- THEN the reading says the page is gone, exactly as a relayed 404 says it
+- AND it is never a failed reading, so the listing is not read and refused again on every later day
+- AND a page with only part of that page's markings is still not a product page
+
+**Checked by:** listing-reads-bh-discontinued-page-is-gone
 
 #### Scenario: A Best Buy, B&H or Costco listing page is read for what it says
 - GIVEN a real Best Buy, B&H or Costco product page
