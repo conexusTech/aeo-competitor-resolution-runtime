@@ -399,11 +399,11 @@ A page with `inStock: false`, `priceCents: null` and the page's own barcode; the
 
 **Do**
 
-Read the two captured used-only pages (B0DFP2Q3TM, sold by the brand and fulfilled by Amazon; B0BHBT5BD3, a third-party seller with a stock count); read a hand-built used box beside a stock line, the same with a new offer's price added, and the used box outside the buy box; parse the captured pages as a product.
+Read the two captured used-only pages (B0DFP2Q3TM, sold by the brand and fulfilled by Amazon; B0BHBT5BD3, a third-party seller with a stock count); read a hand-built used box holding a stock line, the same with a new offer's price added, and the used box outside the buy box; parse the captured pages as a product.
 
 **Expect**
 
-The captured pages and the hand-built used box read as a page with `priceCents: null`, `inStock: null` and the page's own barcode and item id; with a new price beside it, `priceCents` 13999 and `inStock: true`; outside the buy box, `unreadable-offer`; the product parse has `priceCents: null` and `inStock: null`. 🔴 Mutations: dropping the no-new-price condition, reporting the stock line, or not exempting the box from the neither-figure rule each turn it red.
+The captured pages and the hand-built used box read as a page with `priceCents: null`, `inStock: null` and the page's own barcode and item id; with a new price beside it, `priceCents` 13999 and `inStock: true`; outside the buy box, `unreadable-offer`; the product parse (which never takes a price from a product page) has `priceCents: null` and `inStock: null`. 🔴 Mutations: dropping the no-new-price condition, reporting the stock line, or not exempting the box from the neither-figure rule each turn it red.
 
 ### Check: listing-read-failed-fetch-is-a-failure
 

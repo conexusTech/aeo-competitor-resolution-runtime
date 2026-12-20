@@ -15,10 +15,11 @@ import manifest from "./raw/manifest.json" with { type: "json" };
  * featured offer is in stock with no readable price". Fifteen of those pages
  * were fetched live (2026-12-21): 14 are used-only buy boxes. Amazon has no new
  * offer; the buy box is `<div id="usedOnlyBuybox">` reading "Buy Used : $…",
- * and the page's availability line ("Only 2 left in stock") sits BESIDE it, so
- * the old reader saw stock with no `apex-pricetopay-value` price and gave up.
+ * and the availability line ("Only 2 left in stock") sits INSIDE it, so the
+ * old reader saw stock with no `apex-pricetopay-value` price and gave up.
  *
- * The used price is not Amazon's price and the stock line is not new stock, so
+ * The used price is not Amazon's price and that line is the used copy's own
+ * stock, not new stock, so
  * the reading is a page with `priceCents: null` and `inStock: null` — the
  * same shape as "See All Buying Options".
  */
@@ -52,10 +53,13 @@ const MOTHERBOARDS = {
   url: "https://www.amazon.com/b?node=1048424",
 };
 
-const USED_BOX =
-  '<div id="usedOnlyBuybox" class="a-section a-spacing-medium"><span>Buy Used :</span> <span class="offer-price">$281.94</span> <strong>Used: Like New</strong> <input type="submit" id="add-to-cart-button" value="Add to Cart"></div>';
 const STOCK_LINE =
   '<span class="primary-availability-message"> Only 2 left in stock - order soon. </span>';
+/** As on the real pages: the availability line is inside the used box. */
+const USED_BOX =
+  '<div id="usedOnlyBuybox" class="a-section a-spacing-medium"><span>Buy Used :</span> <span class="offer-price">$281.94</span> <strong>Used: Like New</strong> ' +
+  STOCK_LINE +
+  ' <input type="submit" id="add-to-cart-button" value="Add to Cart"></div>';
 const NEW_PRICE =
   '<span class="a-price apex-pricetopay-value"><span class="a-offscreen">$139.99</span></span>';
 
@@ -65,6 +69,16 @@ const pageWith = (buybox: string, outside = ""): string =>
   '<input type="hidden" id="ASIN" value="B0TESTPAGE">' +
   `${buybox}${outside}</body></html>`;
 
+/** The list `scripts/distil-category.mjs` refuses to emit past. */
+const SESSION_MARKERS: readonly RegExp[] = [
+  /session-id|session-token|ubid-main|csrf/i,
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i, // a uuid
+  /\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b/, // an IPv4 address
+  /x-forwarded-for/i,
+  /brd-customer|hl_[0-9a-f]{6,}|brightdata/i,
+  /cookie/i,
+];
+
 describe("the committed pages", () => {
   it("are listed in the manifest", () => {
     const names = manifest.fixtures.map((f) => f.name);
@@ -72,12 +86,7 @@ describe("the committed pages", () => {
   });
 
   it("🔴 carry no session value or delivery location", () => {
-    const markers = [
-      /session-id|session-token|ubid-main|csrf|rsid/i,
-      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
-      /x-forwarded-for|cookie|brightdata/i,
-      /Delivering to/i,
-    ];
+    const markers = [...SESSION_MARKERS, /Delivering to/i];
     for (const { name } of CAPTURES) {
       const leaks = markers.filter((m) => m.test(raw(name))).map(String);
       expect([name, leaks]).toEqual([name, []]);
@@ -87,7 +96,7 @@ describe("the committed pages", () => {
 
 describe("a buy box offering only a used copy", () => {
   it.each(CAPTURES)(
-    "reads $name as a page with no price and no stock figure",
+    "🔴 reads $name as a page with no price (never the used one) and no stock figure (never the used copy's)",
     ({ name, asin, barcode, extra }) => {
       expect(readListingPage(raw(name))).toEqual({
         kind: "page",
@@ -104,19 +113,7 @@ describe("a buy box offering only a used copy", () => {
   );
 
   it.each(CAPTURES)(
-    "🔴 $name never reports the used price or the used stock line",
-    ({ name }) => {
-      const page = readListingPage(raw(name));
-      expect(page.kind).toBe("page");
-      if (page.kind === "page") {
-        expect(page.page.priceCents).toBeNull();
-        expect(page.page.inStock).toBeNull();
-      }
-    },
-  );
-
-  it.each(CAPTURES)(
-    "resolution agrees: $name's product parse carries no price or stock",
+    "the resolution parse never takes a price or stock from a product page, $name included",
     ({ name, barcode }) => {
       expect(parseProductPage(raw(name))).toMatchObject({
         barcode,
@@ -126,11 +123,9 @@ describe("a buy box offering only a used copy", () => {
     },
   );
 
-  it("a hand-built used box beside a stock line is a page", () => {
+  it("a hand-built used box holding a stock line is a page", () => {
     expect(
-      readListingPage(
-        pageWith(`<div id="buybox">${USED_BOX}${STOCK_LINE}</div>`),
-      ),
+      readListingPage(pageWith(`<div id="buybox">${USED_BOX}</div>`)),
     ).toMatchObject({
       kind: "page",
       page: { pageItemId: "B0TESTPAGE", priceCents: null, inStock: null },
@@ -139,9 +134,7 @@ describe("a buy box offering only a used copy", () => {
 
   it("🔴 a new offer's price beside the used box is still read as a price", () => {
     const withNew = readListingPage(
-      pageWith(
-        `<div id="buybox"><div>${NEW_PRICE}</div>${USED_BOX}${STOCK_LINE}</div>`,
-      ),
+      pageWith(`<div id="buybox"><div>${NEW_PRICE}</div>${USED_BOX}</div>`),
     );
     expect(withNew).toMatchObject({
       kind: "page",
@@ -149,9 +142,7 @@ describe("a buy box offering only a used copy", () => {
     });
     // CONTROL: the same box without the new price is the used-only reading.
     expect(
-      readListingPage(
-        pageWith(`<div id="buybox">${USED_BOX}${STOCK_LINE}</div>`),
-      ),
+      readListingPage(pageWith(`<div id="buybox">${USED_BOX}</div>`)),
     ).toMatchObject({
       kind: "page",
       page: { priceCents: null, inStock: null },

@@ -196,10 +196,10 @@ and T-9 (filing). The runtime is built against them.
 - GIVEN an Amazon product page whose buy box is a used-only box ("Buy Used"), with no new offer's price in the featured offer
 - WHEN it is read
 - THEN the reading is a page with no price and no stock figure, and its barcode and item id as on the page
-- AND the used copy's price is never reported as the price, nor the page's stock line beside it as stock
+- AND the used copy's price is never reported as the price, nor its stock line as new stock
 - AND a new offer's price beside the used box is still read as a price
 - AND the same box anywhere outside the buy box does not make an unreadable offer a page
-- AND the resolution parse of the same page reports no price or stock either
+- AND the resolution parse never takes a price or stock from a product page, a used-only one included
 
 **Checked by:** listing-read-amazon-used-only-buy-box
 

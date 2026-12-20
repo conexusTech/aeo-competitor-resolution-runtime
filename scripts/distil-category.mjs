@@ -24,7 +24,7 @@
  * breadcrumb's browse-node links and every row of the product-details table,
  * and is proven by the same parses: the listing reading and the product parse
  * (barcode and model) must come out identical. A used-only buy box (no new
- * offer, a used copy beside the page's availability line) is kept too.
+ * offer, a used copy and the availability line inside it) is kept too.
  *
  * Usage (build first: `npm run build`):
  *   node scripts/distil-category.mjs newegg <raw.html> <out.html.gz>
@@ -219,13 +219,15 @@ function distilAmazonProduct(html) {
       ? `<div id="outOfStock"><span>Currently unavailable.</span> We don't know when or if this item will be back in stock.</div>`
       : "";
     // The used-only buy box: Amazon has no new offer, and the box offers a
-    // used copy (price, condition, seller, an Add to Cart button) with the
-    // page's availability line BESIDE it, not inside. Rebuilt with no option
-    // row, as on the page, so the featured offer is the whole buy box.
+    // used copy (price, condition, seller, an Add to Cart button) and holds the
+    // availability line INSIDE it: that line is the used copy's own stock.
+    // Rebuilt with no option row, as on the page, so the featured offer is
+    // the whole buy box.
     const usedAt = buybox.indexOf(USED_ONLY_BUYBOX);
     const usedBox =
       usedAt < 0 ? "" : divAt(buybox, buybox.lastIndexOf("<div", usedAt));
     const usedOnly = price === undefined && buybox.includes(USED_ONLY_BUYBOX);
+    const usedAvailability = AVAILABILITY.exec(usedBox)?.[1];
     const used = !usedOnly
       ? ""
       : `<div ${USED_ONLY_BUYBOX} class="a-section a-spacing-medium">` +
@@ -233,6 +235,9 @@ function distilAmazonProduct(html) {
         `<span class="offer-price">${USED_PRICE.exec(usedBox)?.[1] ?? ""}</span> ` +
         `<strong>${USED_CONDITION.exec(usedBox)?.[1] ?? ""}</strong> ` +
         `Sold by <a id="sellerProfileTriggerId">${SELLER.exec(usedBox)?.[1] ?? ""}</a> ` +
+        (usedAvailability === undefined
+          ? ""
+          : `<span class="primary-availability-message">${usedAvailability}</span> `) +
         `<input type="submit" id="add-to-cart-button" value="Add to Cart"></div>`;
     const row =
       usedOnly || (price === undefined && availability === undefined)
@@ -245,11 +250,7 @@ function distilAmazonProduct(html) {
             ? ""
             : `<span class="primary-availability-message">${availability}</span>`) +
           "</div>";
-    const usedAvailability =
-      usedOnly && availability !== undefined
-        ? `<span class="primary-availability-message">${availability}</span>`
-        : "";
-    offer = `<div id="buybox">${row}${used}${usedAvailability}${seeAll}${unavailable}</div>`;
+    offer = `<div id="buybox">${row}${used}${seeAll}${unavailable}</div>`;
   }
 
   const crumbsAt = html.indexOf(BREADCRUMB_MARKER);

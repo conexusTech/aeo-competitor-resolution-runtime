@@ -968,7 +968,7 @@
     },
     {
       "name": "amazon-pdp-used-only-buy-box-b0dfp2q3tm",
-      "why": "Amazon has no new offer for the ASRock X870E Taichi: the buy box is a used-only box (Buy Used, Used: Like New, sold by the brand, fulfilled by Amazon) with the page's In Stock line beside it, and no apex-pricetopay price — production read this page as unreadable-offer",
+      "why": "Amazon has no new offer for the ASRock X870E Taichi: the buy box is a used-only box (Buy Used, Used: Like New, sold by the brand, fulfilled by Amazon) with the page's In Stock line inside it, and no apex-pricetopay price — production read this page as unreadable-offer",
       "facts": {
         "url": "https://www.amazon.com/dp/B0DFP2Q3TM",
         "asin": "B0DFP2Q3TM",
@@ -977,13 +977,13 @@
         "inStock": null,
         "capturedOn": "2026-12-21",
         "capturedThrough": "the vendor, one request each, from Micro Center's Amazon list that production could not read (16 of 182 a day)",
-        "distilled": "Distilled by scripts/distil-category.mjs (amazon-product): only the product title, the ASIN, the breadcrumb's browse-node links, what the buy box holds (the used-only buy box's price, condition, seller and Add to Cart button, and the page's availability line beside it) and every row of the product-details table are kept. The adapter's search parse, product-page parse (barcode and model), listing reading and category reader were proven to give identical output on the raw capture and on this file. The raw page carried the proxy session id, the visitor's delivery location and anti-CSRF tokens; none survives by construction, and test/amazon-reads-used-only-offers.spec.ts checks for every marker known."
+        "distilled": "Distilled by scripts/distil-category.mjs (amazon-product): only the product title, the ASIN, the breadcrumb's browse-node links, what the buy box holds (the used-only buy box's price, condition, seller and Add to Cart button, and the availability line inside it) and every row of the product-details table are kept. The adapter's search parse, product-page parse (barcode and model), listing reading and category reader were proven to give identical output on the raw capture and on this file. The raw page carried the proxy session id, the visitor's delivery location and anti-CSRF tokens; none survives by construction, and test/amazon-reads-used-only-offers.spec.ts checks for every marker known."
       },
       "gzBytes": 1216
     },
     {
       "name": "amazon-pdp-used-only-buy-box-b0bhbt5bd3",
-      "why": "the same state on a third-party seller's used copy of the MSI PRO B650-P WiFi, with a stock count (Only 2 left in stock) beside the box",
+      "why": "the same state on a third-party seller's used copy of the MSI PRO B650-P WiFi, with a stock count (Only 2 left in stock) inside the box",
       "facts": {
         "url": "https://www.amazon.com/dp/B0BHBT5BD3",
         "asin": "B0BHBT5BD3",
@@ -992,9 +992,9 @@
         "inStock": null,
         "capturedOn": "2026-12-21",
         "capturedThrough": "the vendor, one request each, from Micro Center's Amazon list that production could not read (16 of 182 a day)",
-        "distilled": "Distilled by scripts/distil-category.mjs (amazon-product): only the product title, the ASIN, the breadcrumb's browse-node links, what the buy box holds (the used-only buy box's price, condition, seller and Add to Cart button, and the page's availability line beside it) and every row of the product-details table are kept. The adapter's search parse, product-page parse (barcode and model), listing reading and category reader were proven to give identical output on the raw capture and on this file. The raw page carried the proxy session id, the visitor's delivery location and anti-CSRF tokens; none survives by construction, and test/amazon-reads-used-only-offers.spec.ts checks for every marker known."
+        "distilled": "Distilled by scripts/distil-category.mjs (amazon-product): only the product title, the ASIN, the breadcrumb's browse-node links, what the buy box holds (the used-only buy box's price, condition, seller and Add to Cart button, and the availability line inside it) and every row of the product-details table are kept. The adapter's search parse, product-page parse (barcode and model), listing reading and category reader were proven to give identical output on the raw capture and on this file. The raw page carried the proxy session id, the visitor's delivery location and anti-CSRF tokens; none survives by construction, and test/amazon-reads-used-only-offers.spec.ts checks for every marker known."
       },
-      "gzBytes": 1398
+      "gzBytes": 1397
     },
     {
       "name": "amazon-pdp-currently-unavailable-b0d2v4vh2c",
