@@ -2405,28 +2405,32 @@ discontinued reason; the look-alikes never take its place.
 
 **Requirement:** An item B&H no longer sells is not carried, never an error
 **Surface:** the B&H adapter's `parseSearchResults` and `isNoLongerSoldPage`, and `resolveItem`
-**Automated:** `test/bh-reads-discontinued-items.spec.ts` — "a search answered with it is answered, with no candidates", "a product url answered with it says its listing is no longer sold", "CONTROL: a body with only one of the two markers is read as today", "CONTROL: refusals, empty bodies and the old replacement page stay unanswered", "CONTROL: ordinary results, no-results and product pages are read as today", "a part-number search landing on the discontinued page is answered: not carried, no error", "the item's own listing serving the discontinued page rules it out: not carried, no error, no proposal"
+**Automated:** `test/bh-reads-discontinued-items.spec.ts` — "the fixtures are what they claim: the block and its status, no product", "a search answered with it is answered, with no candidates", "a product url answered with it says its listing is no longer sold", "CONTROL: a body with only one of the two markers is read as today", "the block's status further than 2,000 characters away is not its own", "a page still carrying its item wins over the marking (SYNTHETIC)", "CONTROL: refusals, empty bodies and the old replacement page stay unanswered", "CONTROL: ordinary results, no-results and product pages are read as today", "a part-number search landing on the discontinued page is answered: not carried, no error", "the item's own listing serving the discontinued page rules it out: not carried, no error, no proposal"
 
 **Do**
 
 ```bash
-npx vitest run test/bh-reads-discontinued-items.spec.ts -t "adapter|resolving an item B&H no longer sells"
+npx vitest run test/bh-reads-discontinued-items.spec.ts -t "fixtures are what they claim|search answered with it|product url answered with it|only one of the two markers|further than 2,000 characters|still carrying its item wins|refusals, empty bodies|ordinary results, no-results|part-number search landing|own listing serving the discontinued page"
 ```
 
 **Expect**
 
-Nine pass, on B&H's real pages (2026-12-21 captures, distilled). The search
-for `SDSQUAB-128G-AN` that B&H answered with its discontinued-item page parses
-as `[]`, and resolving that item ends `not-found` with `failure` `null` and no
-search counted as unanswered. Resolving the Crucial T705 (`CT2000T705SSD5`),
-whose own listing `1810944` now serves that page, ends `not-found` with
-`failure` `null`, `probesUnanswered` 0, no match and no alternatives, the page
-bought once. The same page with either its block marker or its "No Longer
-Available" status removed is still `null` and still not a product page; a
-refusal, an empty body and the old replacement page are unchanged; the
-ordinary results page still lists its 7 cards, the discontinued T705 first
-with no price; the Z623, a discontinued item whose page still carries its
-product, still goes to a person with its reason.
+Ten pass, on B&H's real pages (2026-12-21 captures, distilled). Both
+discontinued fixtures carry the block and its "No Longer Available" status and
+no product. The search for `SDSQUAB-128G-AN` that B&H answered with its
+discontinued-item page parses as `[]`, and resolving that item ends
+`not-found` with `failure` `null` and no search counted as unanswered.
+Resolving the Crucial T705 (`CT2000T705SSD5`), whose own listing `1810944` now
+serves that page, ends `not-found` with `failure` `null`, `probesUnanswered`
+0, no match and no alternatives, the page bought once. The same page with
+either its block marker or its "No Longer Available" status removed, or with
+the status more than 2,000 characters past the block, is still `null` and
+still not a product page. The M310's product page and the T705 results page
+given the whole marking are read exactly as without it: a page at $22.99, and
+the same 7 cards. A refusal, an empty body and the old replacement page are
+unchanged; the ordinary results page still lists its 7 cards, the
+discontinued T705 first with no price; the Z623, a discontinued item whose
+page still carries its product, still goes to a person with its reason.
 
 ---
 

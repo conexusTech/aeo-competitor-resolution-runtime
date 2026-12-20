@@ -57,13 +57,28 @@ const PDP_REPLACEMENT = raw("bh-pdp-replacement");
 const REFUSAL =
   "<html><head><title>Access Denied</title></head><body></body></html>";
 
-/** The discontinued page with only its status line: no block marker. */
+/**
+ * The discontinued page with only its status line, no block marker — the
+ * shape a results page shows on a discontinued card (the raw T705 results
+ * page renders that line; its distilled fixture keeps only the state).
+ */
 const STATUS_ONLY = PDP_DISCONTINUED.replace(
   'data-selenium="discontinuedItem"',
   'data-selenium="productItem"',
 );
 /** The discontinued page with only its block: the status says something else. */
 const BLOCK_ONLY = PDP_DISCONTINUED.replace("No Longer Available", "In Stock");
+/** The discontinued page's whole marking, as it renders. */
+const DISCONTINUED_MARKUP =
+  '<div data-selenium="discontinuedItem"><span data-selenium="stockStatus">No Longer Available</span></div>';
+/** The block and its status, further apart than any capture puts them. */
+const STATUS_FAR_FROM_BLOCK = PDP_DISCONTINUED.replace(
+  '<div data-selenium="discontinuedItem">',
+  `<div data-selenium="discontinuedItem"><span>${"x".repeat(2_100)}</span>`,
+);
+/** A page carrying its own item AND the discontinued marking. */
+const withMarking = (page: string): string =>
+  page.replace("</body>", `${DISCONTINUED_MARKUP}</body>`);
 
 const noLongerSold = (html: string): boolean =>
   bhAdapter.isNoLongerSoldPage?.(html) ?? false;
@@ -105,6 +120,31 @@ describe("B&H's discontinued-item page, read by the adapter", () => {
     }
   });
 
+  it("🔴 the block's status further than 2,000 characters away is not its own", () => {
+    expect(STATUS_FAR_FROM_BLOCK).toContain(DISCONTINUED_MARKUP.slice(0, 32));
+    expect(STATUS_FAR_FROM_BLOCK).toContain("No Longer Available");
+    expect(parseSearchResults(STATUS_FAR_FROM_BLOCK)).toBeNull();
+    expect(noLongerSold(STATUS_FAR_FROM_BLOCK)).toBe(false);
+    expect(readListingPage(STATUS_FAR_FROM_BLOCK).kind).toBe(
+      "not-a-product-page",
+    );
+  });
+
+  it("🔴 a page still carrying its item wins over the marking (SYNTHETIC)", () => {
+    const m310 = withMarking(PDP_M310);
+    expect(m310).toContain(DISCONTINUED_MARKUP);
+    expect(noLongerSold(m310)).toBe(false);
+    expect(readListingPage(m310)).toEqual(readListingPage(PDP_M310));
+    expect(readListingPage(m310)).toMatchObject({
+      kind: "page",
+      page: { pageItemId: "731610", priceCents: 2299 },
+    });
+    const t705 = withMarking(SEARCH_T705);
+    expect(t705).toContain(DISCONTINUED_MARKUP);
+    expect(parseSearchResults(t705)).toEqual(parseSearchResults(SEARCH_T705));
+    expect(parseSearchResults(t705)).toHaveLength(7);
+  });
+
   it("CONTROL: refusals, empty bodies and the old replacement page stay unanswered", () => {
     for (const page of [REFUSAL, "", PDP_REPLACEMENT]) {
       expect(parseSearchResults(page)).toBeNull();
@@ -117,8 +157,8 @@ describe("B&H's discontinued-item page, read by the adapter", () => {
   it("CONTROL: ordinary results, no-results and product pages are read as today", () => {
     expect(parseSearchResults(NO_RESULTS)).toEqual([]);
     expect(parseSearchResults(SEARCH_TEXT_M310)?.length).toBeGreaterThan(0);
-    // A results page whose markup says "No Longer Available" on a card is
-    // still a results page, and the discontinued card is still a card.
+    // A results page whose state lists a discontinued card (NO_LONGER_AVAILABLE)
+    // is still a results page, and that card is still a card.
     const t705 = parseSearchResults(SEARCH_T705);
     expect(t705?.map((c) => c.itemId)).toEqual([
       "1810944",

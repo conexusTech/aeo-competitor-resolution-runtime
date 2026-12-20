@@ -236,11 +236,14 @@ function distilCanonical(html, isCategory) {
 const DISCONTINUED_BLOCK = 'data-selenium="discontinuedItem"';
 const STOCK_STATUS = /data-selenium="stockStatus"[^>]*>([^<]*)</g;
 
+const NO_LONGER_AVAILABLE = "No Longer Available";
+
 /**
  * B&H's discontinued-item block, as the adapter reads it: the block's own
- * marker and the first stock status after it ("No Longer Available" on every
- * capture). Nothing else of the block is kept — not the item's name, link or
- * image, and never the replacement B&H suggests beside it.
+ * marker and, where the first stock status after it is exactly "No Longer
+ * Available", that status. A fixed template: no text from the page is
+ * copied — not the item's name, link or image, never the replacement B&H
+ * suggests beside it, and no other status wording.
  */
 function distilDiscontinued(html) {
   const at = html.indexOf(DISCONTINUED_BLOCK);
@@ -249,9 +252,9 @@ function distilDiscontinued(html) {
   const status = STOCK_STATUS.exec(html);
   return (
     `<div ${DISCONTINUED_BLOCK}>` +
-    (status === null
-      ? ""
-      : `<span data-selenium="stockStatus">${(status[1] ?? "").trim()}</span>`) +
+    ((status?.[1] ?? "").trim() === NO_LONGER_AVAILABLE
+      ? `<span data-selenium="stockStatus">${NO_LONGER_AVAILABLE}</span>`
+      : "") +
     "</div>"
   );
 }

@@ -512,7 +512,7 @@
     },
     {
       "name": "bh-search-mfr-ct2000t705ssd5",
-      "why": "an ordinary results page for a part number whose first card is the discontinued T705 itself (no price, NO_LONGER_AVAILABLE) followed by six other brands' drives; its markup carries a No Longer Available status line but no discontinued-item block",
+      "why": "an ordinary results page for a part number whose first card is the discontinued T705 itself (no price, NO_LONGER_AVAILABLE) followed by six other brands' drives; the raw page renders a No Longer Available status line on that card and has no discontinued-item block — distilled, only the card's state (NO_LONGER_AVAILABLE) is kept",
       "facts": {
         "query": "CT2000T705SSD5",
         "candidates": 7,
