@@ -445,6 +445,21 @@ const OUT_OF_STOCK =
  */
 const OFFER_EVIDENCE = /a-offscreen|class="a-price|add-to-cart|buy-now/;
 
+/**
+ * The buy box Amazon shows when it has no NEW offer and sells only a used
+ * copy ("Buy Used : $281.94 … Used: Like New | Sold by Amazon Resale").
+ *
+ * 🔴 **Its price is not Amazon's price and the page's stock line beside it is
+ * not new stock.** Measured on 14 of the 15 pages production could not read
+ * on 2026-12-21: the box sits in the buy box with no option row, carries an
+ * Add to Cart button (so `OFFER_EVIDENCE` matches it and cannot be the guard),
+ * and has no `apex-pricetopay-value` price. The page's `primary-availability-
+ * message` is a sibling of the box, not inside it. The guard is therefore the
+ * box AND no new price-to-pay in the featured offer: a new offer's price
+ * beside it is read as a price, as before.
+ */
+const USED_ONLY_BUYBOX = 'id="usedOnlyBuybox"';
+
 const DIV_TAG = /<div\b|<\/div\s*>/g;
 
 /**
@@ -537,7 +552,10 @@ export function readListingPage(html: string): ListingPageResult {
 
   const offer = featuredOffer(html);
   const priceCents = offer === null ? null : offerPriceCents(offer);
-  const inStock = offer === null ? null : offerInStock(offer);
+  const usedOnly =
+    offer !== null && priceCents === null && offer.includes(USED_ONLY_BUYBOX);
+  // A used-only box says nothing about new stock: null, not the stock line.
+  const inStock = offer === null || usedOnly ? null : offerInStock(offer);
 
   // 🔴 An offer in stock always has a price. In stock with none readable is a
   // buying option whose markup moved — not a listing with no price.
@@ -551,6 +569,7 @@ export function readListingPage(html: string): ListingPageResult {
   if (
     priceCents === null &&
     inStock === null &&
+    !usedOnly &&
     !NO_FEATURED_OFFER.test(html) &&
     !(offer?.includes(SEE_ALL_BUYING_OPTIONS) && !OFFER_EVIDENCE.test(offer))
   ) {

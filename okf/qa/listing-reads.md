@@ -14,7 +14,7 @@ pages from `test/raw`, hand-built variants of them where a case has no capture,
 and a stubbed vendor for the live fetcher. No credential, no network, no queue.
 
 ```bash
-npx vitest run test/read-run.spec.ts test/queue-task-record.spec.ts test/exit-criterion-53-rows.spec.ts test/amazon-reads-unavailable-and-unfeatured-offers.spec.ts
+npx vitest run test/read-run.spec.ts test/queue-task-record.spec.ts test/exit-criterion-53-rows.spec.ts test/amazon-reads-unavailable-and-unfeatured-offers.spec.ts test/amazon-reads-used-only-offers.spec.ts
 ```
 
 ⚠️ **The one Manual check is the live half of "page not found"**: whether the
@@ -390,6 +390,20 @@ Read the captured page whose buy box says Currently unavailable (B0D2V4VH2C); re
 **Expect**
 
 A page with `inStock: false`, `priceCents: null` and the page's own barcode; the other three are `unreadable-offer`.
+
+### Check: listing-read-amazon-used-only-buy-box
+
+**Requirement:** An Amazon page whose buy box offers only a used copy is read as having no new price or stock
+**Surface:** `readListingPage` and `parseProductPage` (Amazon)
+**Automated:** test/amazon-reads-used-only-offers.spec.ts
+
+**Do**
+
+Read the two captured used-only pages (B0DFP2Q3TM, sold by the brand and fulfilled by Amazon; B0BHBT5BD3, a third-party seller with a stock count); read a hand-built used box beside a stock line, the same with a new offer's price added, and the used box outside the buy box; parse the captured pages as a product.
+
+**Expect**
+
+The captured pages and the hand-built used box read as a page with `priceCents: null`, `inStock: null` and the page's own barcode and item id; with a new price beside it, `priceCents` 13999 and `inStock: true`; outside the buy box, `unreadable-offer`; the product parse has `priceCents: null` and `inStock: null`. 🔴 Mutations: dropping the no-new-price condition, reporting the stock line, or not exempting the box from the neither-figure rule each turn it red.
 
 ### Check: listing-read-failed-fetch-is-a-failure
 
