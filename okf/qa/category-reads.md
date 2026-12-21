@@ -945,3 +945,17 @@ Read a listing from its card and others from their own pages; read one real Newe
 **Expect**
 
 A card's reading is `category_page` with `category: null`; a product page's is `product_page` with its breadcrumb category (Newegg's TV Mounts & Install Accessories, id `sub-696`, on the real page). A failed reading is `product_page` with `category: null`.
+
+### Check: category-read-newegg-bundle-only-last-page
+
+**Requirement:** A last page made only of bundles is read, with no failure
+**Surface:** Newegg's `categoryReader.readCategoryPage`, `runReadJob`
+**Automated:** test/category-reads.spec.ts — "a last page made only of bundles is a page with no cards, not a failure (SYNTHETIC)", "a page whose entries cannot be read is still a failure, bundles or not (SYNTHETIC)"; test/category-monitoring.spec.ts — "a Newegg walk whose last page holds only bundles is read whole, not failed (SYNTHETIC)"
+
+**Do**
+
+Read a Newegg category body as its last page, "Page 6/6", whose Products are all bundles; walk a two-page Newegg category whose page 2 is all bundles; read a body whose entries have no item cell.
+
+**Expect**
+
+The all-bundles page is `page` with no products, count 187 and last page 6; the walk is `valid` with both pages read and its watched listing priced from its card; the body with no readable entries is `not-a-category-page`, "a category page whose products could not be read".

@@ -420,6 +420,49 @@ describe("Newegg: one category page prices every product it lists", () => {
     ).toBe("end");
   });
 
+  it("🔴 a last page made only of bundles is a page with no cards, not a failure (SYNTHETIC)", () => {
+    // Newegg lists bundles at the END of a category: the real Workstation
+    // Motherboards page 6 of 2026-12-21 holds 20 items then 3 bundles, so a
+    // category whose count leaves only bundles for its last page answers a
+    // page of nothing we watch (best-supported cause of the failed walks of
+    // 2026-12-19 and 2026-12-20, whose bodies were not kept).
+    const body = neweggBody(
+      {
+        Products: [
+          card({ Item: "COMBO-1", FinalPrice: 99 }, { IsCombo: true }),
+          card({ Item: "COMBO-2", FinalPrice: 98 }, { IsCombo: true }),
+        ],
+        TotalItemCount: 187,
+        Breadcrumbs: CATEGORY_CRUMBS,
+      },
+      "6<!-- -->/<!-- -->6",
+    );
+    expect(NEWEGG.readCategoryPage(body, 6)).toEqual({
+      kind: "page",
+      page: { products: [], total: 187, lastPage: 6 },
+    });
+  });
+
+  it("🔴 a page whose entries cannot be read is still a failure, bundles or not (SYNTHETIC)", () => {
+    // The markup moved under us: no ItemCell, no Item.
+    const body = neweggBody(
+      {
+        Products: [
+          { Other: 1 },
+          { ItemCell: { FinalPrice: 5 } },
+          card({ Item: "COMBO-1" }, { IsCombo: true }),
+        ],
+        TotalItemCount: 187,
+        Breadcrumbs: CATEGORY_CRUMBS,
+      },
+      "6<!-- -->/<!-- -->6",
+    );
+    expect(NEWEGG.readCategoryPage(body, 6)).toEqual({
+      kind: "not-a-category-page",
+      detail: "a category page whose products could not be read",
+    });
+  });
+
   it("🔴 a page past the last one the category states is the END (SYNTHETIC)", () => {
     // Not captured: what Newegg serves for page 21 of 20. Whatever it serves,
     // a body saying it is page k of 20 for page 21 is past the end.

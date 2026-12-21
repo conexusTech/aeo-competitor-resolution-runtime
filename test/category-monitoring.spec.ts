@@ -1154,6 +1154,71 @@ describe("how far a walk reads", () => {
     expect(port.readings[0]?.priceSource).toBe("product_page");
   });
 
+  it("🔴 a Newegg walk whose last page holds only bundles is read whole, not failed (SYNTHETIC)", async () => {
+    const NE =
+      "https://www.newegg.com/Workstation-Motherboards/SubCategory/ID-355";
+    const crumbs = [
+      { Name: "Motherboards", StoreId: 17, StoreType: 1 },
+      { Name: "Workstation Motherboards", StoreId: 355, StoreType: 2 },
+    ];
+    const page1 = neweggBody(
+      {
+        Breadcrumbs: crumbs,
+        Products: [{ ItemCell: { Item: "13-000-001", FinalPrice: 10 } }],
+        TotalItemCount: 1,
+      },
+      "1/2",
+    );
+    const page2 = neweggBody(
+      {
+        Breadcrumbs: crumbs,
+        Products: [{ IsCombo: true, ItemCell: { Item: "COMBO-1" } }],
+        TotalItemCount: 1,
+      },
+      "2/2",
+    );
+    const port = new Port({
+      readRunId: READ_RUN_ID,
+      retailerSlug: "newegg",
+      listings: [],
+      pagesAtOnce: 2,
+      categories: [
+        {
+          categoryId: uuid(8),
+          url: NE,
+          kind: "walk",
+          lastPage: 2,
+          listings: [
+            {
+              listingId: uuid(81),
+              itemId: "N82E16813000001",
+              url: "https://www.newegg.com/p/N82E16813000001",
+            },
+          ],
+        },
+      ],
+    });
+    const fetcher = new MapFetcher(
+      new Map([
+        [NE, page1],
+        [`${NE}/Page-2`, page2],
+      ]),
+    );
+    await runReadJob({
+      client: port,
+      readerFor: () => neweggAdapter,
+      fetcher,
+      log: () => undefined,
+    });
+    expect(port.categories[0]).toMatchObject({
+      status: "valid",
+      pagesRead: 2,
+      productsSeen: 1,
+      watchedFound: 1,
+    });
+    expect(port.readings[0]?.priceSource).toBe("category_page");
+  });
+
   it("🔴 any reader's end on page 1 fails the walk, never an empty valid category", async () => {
     const answers = new Map<string, Answer>([
       [CAT("switches"), "END"],

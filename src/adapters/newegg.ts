@@ -444,7 +444,8 @@ function isCategoryState(state: Record<string, unknown>): boolean {
  * 🔑 **A card's id is derived exactly as a search derives a listing's** —
  * `ParentItem` when there is one, else `Item`, in its public form — so a card
  * finds the listing the platform already watches. A combo is skipped, as a
- * search skips it: it is not a single product.
+ * search skips it: it is not a single product, and a page of nothing but
+ * combos is a page with no cards.
  *
  * ⚠️ **The end of a category is read off the page's own "Page k/M".** A page
  * past M has not been captured, so what Newegg serves there is unmeasured;
@@ -495,13 +496,16 @@ export function readCategoryPage(html: string, n: number): CategoryPageResult {
   }
   const products: CategoryCard[] = [];
   const seen = new Set<string>();
+  let unreadable = 0;
   for (const entry of raw) {
     const product = asRecord(entry);
-    if (product === null || product["IsCombo"] === true) continue;
-    const cell = asRecord(product["ItemCell"]);
-    if (cell === null) continue;
-    const rawId = str(cell["Item"]);
-    if (rawId === null) continue;
+    if (product !== null && product["IsCombo"] === true) continue;
+    const cell = product === null ? null : asRecord(product["ItemCell"]);
+    const rawId = cell === null ? null : str(cell["Item"]);
+    if (cell === null || rawId === null) {
+      unreadable++;
+      continue;
+    }
     const itemId = toPublicItemId(str(cell["ParentItem"]) ?? rawId);
     if (seen.has(itemId)) continue;
     seen.add(itemId);
@@ -517,8 +521,10 @@ export function readCategoryPage(html: string, n: number): CategoryPageResult {
       inStock: typeof stock === "boolean" ? stock : null,
     });
   }
-  // 🔴 Products and not one readable: the markup moved under us.
-  if (products.length === 0) {
+  // 🔴 Entries and not one readable: the markup moved under us. ⚠️ A page whose
+  // entries were all bundles is a page, not this: Newegg lists bundles at the
+  // END of a category, so a last page can hold nothing but them.
+  if (products.length === 0 && unreadable > 0) {
     return {
       kind: "not-a-category-page",
       detail: "a category page whose products could not be read",
