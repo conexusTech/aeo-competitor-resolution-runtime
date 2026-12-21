@@ -459,8 +459,37 @@ describe("Newegg: one category page prices every product it lists", () => {
     );
     expect(NEWEGG.readCategoryPage(body, 6)).toEqual({
       kind: "not-a-category-page",
-      detail: "a category page whose products could not be read",
+      detail:
+        "a category page whose products could not be read " +
+        "(3 entries, 1 bundles, 2 unreadable)",
     });
+  });
+
+  it("🔴 a page 1 or a middle page made only of bundles is still a failure (SYNTHETIC)", () => {
+    // Only the LAST page may hold nothing but bundles: page 1 with no cards
+    // would be a walk that saw nothing, and a middle page is a page served
+    // short or wrong.
+    const onlyBundles = (shown: string) =>
+      neweggBody(
+        {
+          Products: [
+            card({ Item: "COMBO-1", FinalPrice: 99 }, { IsCombo: true }),
+            card({ Item: "COMBO-2", FinalPrice: 98 }, { IsCombo: true }),
+          ],
+          TotalItemCount: 187,
+          Breadcrumbs: CATEGORY_CRUMBS,
+        },
+        shown,
+      );
+    const failure = {
+      kind: "not-a-category-page",
+      detail:
+        "a category page whose products could not be read " +
+        "(2 entries, 2 bundles, 0 unreadable)",
+    };
+    // A one-page category: page 1 is also the last page.
+    expect(NEWEGG.readCategoryPage(onlyBundles("1/1"), 1)).toEqual(failure);
+    expect(NEWEGG.readCategoryPage(onlyBundles("3/6"), 3)).toEqual(failure);
   });
 
   it("🔴 a page past the last one the category states is the END (SYNTHETIC)", () => {

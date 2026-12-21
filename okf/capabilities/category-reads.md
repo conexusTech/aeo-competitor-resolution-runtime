@@ -125,7 +125,7 @@ to stop part-way says nothing and prices nothing; the gateway plans it again.
 - GIVEN a body that is not the category page asked for — a refusal, a robot check, an empty or short body, a product page, a search page, a hub page, a page cut short, a page naming another page number, or a page 1 listing no products whatever count it states
 - WHEN it is read
 - THEN the reading is not-a-category-page, with why
-- AND never a page whose products could not be read, and never the end of the category
+- AND never a page 1 with no products, and never the end of the category
 
 **Checked by:** category-read-bh-not-a-category
 **Checked by:** category-read-newegg-not-a-category
@@ -137,11 +137,11 @@ to stop part-way says nothing and prices nothing; the gateway plans it again.
 **Checked by:** category-read-empty-page-one-is-a-failure
 
 #### Scenario: A last page made only of bundles is read, with no failure
-- GIVEN a Newegg category whose last page lists nothing but bundles, which Newegg puts at the end of a category and which are not products a listing is named by
+- GIVEN a Newegg category whose LAST page lists nothing but bundles, which Newegg puts at the end of a category and which are not products a listing is named by
 - WHEN that page is read
 - THEN the reading is a page with no products, carrying the category's stated count and last page
-- AND the walk goes on to the end and is judged by the share of the stated products it saw
-- AND a page whose entries could not be read at all is still not-a-category-page
+- AND the walk is judged by the share of the stated products it saw
+- AND page 1 or a middle page of only bundles, or a last page with an entry that could not be read at all, is still not-a-category-page, whose why carries the counts of entries, bundles and unreadable entries
 
 **Checked by:** category-read-newegg-bundle-only-last-page
 

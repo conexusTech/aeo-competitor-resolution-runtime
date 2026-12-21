@@ -497,9 +497,13 @@ export function readCategoryPage(html: string, n: number): CategoryPageResult {
   const products: CategoryCard[] = [];
   const seen = new Set<string>();
   let unreadable = 0;
+  let bundles = 0;
   for (const entry of raw) {
     const product = asRecord(entry);
-    if (product !== null && product["IsCombo"] === true) continue;
+    if (product !== null && product["IsCombo"] === true) {
+      bundles++;
+      continue;
+    }
     const cell = product === null ? null : asRecord(product["ItemCell"]);
     const rawId = cell === null ? null : str(cell["Item"]);
     if (cell === null || rawId === null) {
@@ -521,13 +525,17 @@ export function readCategoryPage(html: string, n: number): CategoryPageResult {
       inStock: typeof stock === "boolean" ? stock : null,
     });
   }
-  // 🔴 Entries and not one readable: the markup moved under us. ⚠️ A page whose
-  // entries were all bundles is a page, not this: Newegg lists bundles at the
-  // END of a category, so a last page can hold nothing but them.
-  if (products.length === 0 && unreadable > 0) {
+  // 🔴 No card, and not the last page made of bundles alone: the markup moved
+  // under us, or a page was served short. ⚠️ Newegg lists bundles at the END
+  // of a category, so only the LAST page may hold nothing but them; page 1 with
+  // no cards would be a walk that saw nothing. The detail is counts only, so
+  // the next failure shows its own cause (the bodies are not kept).
+  if (products.length === 0 && (unreadable > 0 || n === 1 || n < lastPage)) {
     return {
       kind: "not-a-category-page",
-      detail: "a category page whose products could not be read",
+      detail:
+        "a category page whose products could not be read " +
+        `(${raw.length} entries, ${bundles} bundles, ${unreadable} unreadable)`,
     };
   }
   const count = state["TotalItemCount"];

@@ -950,12 +950,12 @@ A card's reading is `category_page` with `category: null`; a product page's is `
 
 **Requirement:** A last page made only of bundles is read, with no failure
 **Surface:** Newegg's `categoryReader.readCategoryPage`, `runReadJob`
-**Automated:** test/category-reads.spec.ts — "a last page made only of bundles is a page with no cards, not a failure (SYNTHETIC)", "a page whose entries cannot be read is still a failure, bundles or not (SYNTHETIC)"; test/category-monitoring.spec.ts — "a Newegg walk whose last page holds only bundles is read whole, not failed (SYNTHETIC)"
+**Automated:** test/category-reads.spec.ts — "a last page made only of bundles is a page with no cards, not a failure (SYNTHETIC)", "a page whose entries cannot be read is still a failure, bundles or not (SYNTHETIC)", "a page 1 or a middle page made only of bundles is still a failure (SYNTHETIC)"; test/category-monitoring.spec.ts — "a Newegg walk whose last page holds only bundles is read whole, not failed (SYNTHETIC)"
 
 **Do**
 
-Read a Newegg category body as its last page, "Page 6/6", whose Products are all bundles; walk a two-page Newegg category whose page 2 is all bundles; read a body whose entries have no item cell.
+Read a Newegg category body as its last page, "Page 6/6", whose Products are all bundles; walk a two-page Newegg category whose page 2 is all bundles; read bodies of only bundles as page 1 of 1 and as page 3 of 6; read a last page whose entries have no item cell.
 
 **Expect**
 
-The all-bundles page is `page` with no products, count 187 and last page 6; the walk is `valid` with both pages read and its watched listing priced from its card; the body with no readable entries is `not-a-category-page`, "a category page whose products could not be read".
+The last all-bundles page is `page` with no products, count 187 and last page 6; the walk is `valid` with both pages read and its watched listing priced from its card; page 1 and page 3 of only bundles, and the page with no readable entries, are `not-a-category-page`, "a category page whose products could not be read (N entries, B bundles, U unreadable)" with the counts.
