@@ -2573,6 +2573,30 @@ the refurbished one.
 
 ---
 
+### Check: resolution-second-hand-waits-for-new
+
+**Requirement:** A refurbished listing is proven only where every new one was read and did not agree
+**Surface:** `newFirst`, `secondHandFailure` and `rememberedAgreement` in `src/resolve.ts`; `runList`
+**Automated:** `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts`
+
+**Do**
+
+```bash
+npx vitest run test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts
+```
+
+**Expect**
+
+All pass, by barcode search and by part-number search. With the new listing's page
+failing, the item is not found with a failure, on the first attempt and on the
+last, and the run's retry proves the new listing once its page answers. A
+refurbished page remembered from an earlier item still has the new listing
+opened. Once the new one disagrees, the refurbished one is proven with no price.
+🔴 Mutations: proving on the remembered page, or ignoring an unread new listing,
+files the refurbished one.
+
+---
+
 ### Check: resolution-bestbuy-lookalike-page-is-not-a-match
 
 **Requirement:** A Best Buy page of look-alikes is not a match

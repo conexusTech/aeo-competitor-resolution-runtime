@@ -479,6 +479,22 @@ async function establishIdentity(
   return { identity: mergeIdentities(found), partNumbers, phrase, fetchFailed };
 }
 
+/**
+ * The same listings, the new ones before the second-hand, else in their order.
+ *
+ * 🔴 Best Buy and Amazon list a refurbished copy under the new product's own
+ * barcode, so the new listing's page is the one to ask first.
+ */
+function newFirst(
+  ranked: readonly { candidate: ParsedCandidate; score: number }[],
+): { candidate: ParsedCandidate; score: number }[] {
+  return [...ranked].sort(
+    (a, b) =>
+      Number(isPreOwned(a.candidate.title)) -
+      Number(isPreOwned(b.candidate.title)),
+  );
+}
+
 export async function resolveItem(
   request: ResolveRequest,
   adapter: RetailerAdapter,
@@ -725,6 +741,27 @@ async function resolveCounted(
    */
   const pages = new Map<string, ParsedProduct>();
 
+  /** The new listings whose page this item asked for and could not read. */
+  const unreadNew = new Set<string>();
+  /** Second-hand by the title of its search result or of the page read. */
+  const isSecondHand = (candidate: ParsedCandidate): boolean =>
+    isPreOwned(candidate.title) ||
+    isPreOwned(pages.get(candidate.url)?.title ?? "");
+  /**
+   * Why a second-hand listing's agreeing barcode proves nothing yet, or `null`
+   * where it stands.
+   *
+   * 🔴 **It is the fallback** (the lead, 2026-12-24): a refurbished copy
+   * carries the new product's barcode, so with a new listing unread the item
+   * is a failure, which the run's retry asks for again.
+   */
+  const secondHandFailure = (candidate: ParsedCandidate): string | null =>
+    isSecondHand(candidate) && unreadNew.size > 0
+      ? `only a second-hand listing's barcode agrees, and a new listing's ` +
+        `page could not be read: ${tally.unanswered} of ${probes} product ` +
+        `pages could not be fetched or were not product pages`
+      : null;
+
   /** Buy one listing's page and read every barcode it publishes. */
   const probe = async (
     candidate: ParsedCandidate,
@@ -739,11 +776,13 @@ async function resolveCounted(
     );
     probes++;
     tally.probes = probes;
-    if (body === null) {
+    const unread = (): null => {
       tally.unanswered++;
       probed.set(candidate.url, null);
+      if (!isPreOwned(candidate.title)) unreadNew.add(candidate.url);
       return null;
-    }
+    };
+    if (body === null) return unread();
 
     const product = adapter.parseProductPage(body);
     // 🔑 The retailer's own page saying it no longer sells the listing
@@ -757,11 +796,7 @@ async function resolveCounted(
     // 🔴 Not a product page: an unanswered probe, as a failed fetch is —
     // never "publishes no barcode". Nothing is remembered, because nothing
     // was learned about the listing.
-    if (product === null) {
-      tally.unanswered++;
-      probed.set(candidate.url, null);
-      return null;
-    }
+    if (product === null) return unread();
     probeOutcomes.set(candidate.url, {
       retailerBarcode: product.barcode,
     });
@@ -842,14 +877,8 @@ async function resolveCounted(
         barcode: request.barcode,
         queryTokens: tokenise(tried),
       };
-      // 🔴 New before second-hand: Best Buy and Amazon list a refurbished copy
-      // under the new product's own barcode, and the first to agree is proven.
-      const stageRanked = probeOrder(
-        rankCandidates([...pool.values()], stageInput),
-      ).sort(
-        (a, b) =>
-          Number(isPreOwned(a.candidate.title)) -
-          Number(isPreOwned(b.candidate.title)),
+      const stageRanked = newFirst(
+        probeOrder(rankCandidates([...pool.values()], stageInput)),
       );
       const counted = {
         ...base,
@@ -862,31 +891,39 @@ async function resolveCounted(
         entry: { candidate: ParsedCandidate; score: number },
         agreeing: string,
         probedSoFar: ReadonlyMap<string, ProbeOutcome>,
-      ): Counted => ({
-        ...counted,
-        outcome: "verified",
-        identity: null,
-        queriesTried: tried,
-        candidatesSeen,
-        probes,
-        requests: fetcher.liveRequestCount,
-        match: evidence(
-          entry.candidate,
-          entry.score,
-          agreeing,
-          pages.get(entry.candidate.url),
-          "verified",
-        ),
-        alternatives: alternativesFor({
-          ranked: stageRanked.filter(stillSold),
-          chosen: entry.candidate,
-          probed: probedSoFar,
-          scoreInput: stageInput,
-        }),
-      });
+      ): Counted => {
+        const found = {
+          ...counted,
+          identity: null,
+          queriesTried: tried,
+          candidatesSeen,
+          probes,
+          requests: fetcher.liveRequestCount,
+        };
+        const failure = secondHandFailure(entry.candidate);
+        if (failure !== null)
+          return { ...found, outcome: "not-found", failure };
+        return {
+          ...found,
+          outcome: "verified",
+          match: evidence(
+            entry.candidate,
+            entry.score,
+            agreeing,
+            pages.get(entry.candidate.url),
+            "verified",
+          ),
+          alternatives: alternativesFor({
+            ranked: stageRanked.filter(stillSold),
+            chosen: entry.candidate,
+            probed: probedSoFar,
+            scoreInput: stageInput,
+          }),
+        };
+      };
 
       const remembered = rememberedAgreement(stageRanked);
-      if (remembered !== null) {
+      if (remembered !== null && !isSecondHand(remembered.entry.candidate)) {
         return proven(
           remembered.entry,
           remembered.known,
@@ -898,18 +935,38 @@ async function resolveCounted(
           ]),
         );
       }
+      /** A second-hand listing that agrees: see `secondHandFailure`. */
+      let fallback = remembered;
       let stageProbes = 0;
       for (const entry of stageRanked) {
         if (stageProbes >= BARCODE_STAGE_PROBES) break;
         // 🔴 A result the retailer marked as a partial or look-alike answer
         // to the barcode is not the barcode's product: never opened here.
         if (entry.candidate.partialMatch) continue;
+        // One is enough: another second-hand listing proves nothing more.
+        if (fallback !== null && isPreOwned(entry.candidate.title)) break;
         stageProbes++;
         const published = await probe(entry.candidate);
         const agreeing = published === null ? null : agreeingIn(published);
-        if (agreeing !== null) return proven(entry, agreeing, probeOutcomes);
+        if (agreeing === null) continue;
+        if (!isSecondHand(entry.candidate))
+          return proven(entry, agreeing, probeOutcomes);
+        fallback ??= { entry, known: agreeing };
       }
-      if (adapter.querySupport.barcodeAnswersMayBeUnrelated === true) {
+      // Where the stage had no page left for a new listing, the searches
+      // below open it first.
+      const everyNewOpened = stageRanked.every(
+        ({ candidate }) =>
+          candidate.partialMatch ||
+          isPreOwned(candidate.title) ||
+          probed.has(candidate.url),
+      );
+      if (fallback !== null && everyNewOpened)
+        return proven(fallback.entry, fallback.known, probeOutcomes);
+      if (
+        fallback === null &&
+        adapter.querySupport.barcodeAnswersMayBeUnrelated === true
+      ) {
         setAside = [...pool.values()];
         pool.clear();
       }
@@ -1314,11 +1371,13 @@ async function resolveCounted(
   // already read that agrees with the client's proves the pairing whatever
   // the brand reads as. Where the brand rule is off, the two lists are one.
   const remembered = rememberedAgreement(
-    adapter.querySupport.partNumberNeedsBrand
-      ? probeOrder(rankCandidates([...pool.values()], rankInput))
-      : ranked,
+    newFirst(
+      adapter.querySupport.partNumberNeedsBrand
+        ? probeOrder(rankCandidates([...pool.values()], rankInput))
+        : ranked,
+    ),
   );
-  if (remembered !== null) {
+  if (remembered !== null && !isSecondHand(remembered.entry.candidate)) {
     return {
       ...counted,
       outcome: "verified",
@@ -1349,38 +1408,48 @@ async function resolveCounted(
     };
   }
 
-  /** A pairing proven by a page this item read. */
+  /** A pairing proven, or the failure a second-hand one is for now. */
   const verifiedOn = (
     entry: { candidate: ParsedCandidate; score: number },
     agreeing: string,
-  ): Counted => ({
-    ...counted,
-    outcome: "verified",
-    identity,
-    queriesTried: tried,
-    candidatesSeen,
-    probes,
-    requests: fetcher.liveRequestCount,
-    // The value that AGREED, not the field's first token — otherwise the
-    // evidence a reviewer reads names a barcode that did not match.
-    match: evidence(
-      entry.candidate,
-      entry.score,
-      agreeing,
-      pages.get(entry.candidate.url),
-      "verified",
-    ),
-    alternatives: alternativesFor({
-      ranked: ranked.filter(stillSold),
-      chosen: entry.candidate,
-      probed: probeOutcomes,
-      scoreInput: rankInput,
-    }),
-  });
+  ): Counted => {
+    const found = {
+      ...counted,
+      identity,
+      queriesTried: tried,
+      candidatesSeen,
+      probes,
+      requests: fetcher.liveRequestCount,
+    };
+    const failure = secondHandFailure(entry.candidate);
+    if (failure !== null) return { ...found, outcome: "not-found", failure };
+    return {
+      ...found,
+      outcome: "verified",
+      // The value that AGREED, not the field's first token — otherwise the
+      // evidence a reviewer reads names a barcode that did not match.
+      match: evidence(
+        entry.candidate,
+        entry.score,
+        agreeing,
+        pages.get(entry.candidate.url),
+        "verified",
+      ),
+      alternatives: alternativesFor({
+        ranked: ranked.filter(stillSold),
+        chosen: entry.candidate,
+        probed: probeOutcomes,
+        scoreInput: rankInput,
+      }),
+    };
+  };
 
+  /** A second-hand listing that agrees: see `secondHandFailure`. */
+  let fallback = remembered;
   /** Probes after identity: the item's `maxProbes`, the barcode stage's apart. */
   let itemProbes = 0;
-  for (const entry of ranked) {
+  for (const entry of newFirst(ranked)) {
+    if (fallback !== null && isPreOwned(entry.candidate.title)) break;
     // 🔑 A listing the barcode stage already opened costs nothing here: its
     // answer is reused, never bought again, and it spends no probe.
     let published = probed.get(entry.candidate.url);
@@ -1392,14 +1461,22 @@ async function resolveCounted(
     if (published === null) continue;
 
     const agreeing = agreeingIn(published);
-    if (agreeing !== null) return verifiedOn(entry, agreeing);
+    if (agreeing === null) continue;
+    if (!isSecondHand(entry.candidate)) return verifiedOn(entry, agreeing);
+    fallback ??= { entry, known: agreeing };
+  }
+  if (fallback !== null) return verifiedOn(fallback.entry, fallback.known);
 
+  // Every page read, best-ranked first: the order proposals are chosen in,
+  // whatever order the pages were opened in.
+  for (const entry of ranked) {
+    const published = probed.get(entry.candidate.url) ?? null;
+    if (published === null) continue;
     // 🔴 No barcode at all is NOT a mismatch. Remember the best such listing:
     // if nothing verifies, this is an `unverifiable`, not an `unconfirmed`.
     if (published.length === 0 && noBarcodeFound === null) {
       noBarcodeFound = entry;
     }
-    // Read in rank order, so among equals the better-ranked listing stays.
     modelStated = stronger(modelStated, statedOnPage(entry, published));
   }
 

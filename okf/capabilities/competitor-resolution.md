@@ -612,9 +612,19 @@ terms forbid this use.
 - GIVEN a barcode search that returns a new listing and a refurbished one, both publishing the barcode
 - WHEN a run resolves the item
 - THEN the new listing is opened first and proven, whatever their order, stock, price or seller
-- AND a refurbished listing is proven where no new one is
+- AND a listing whose own page says it is refurbished counts as one, whatever its search result says
 
 **Checked by:** resolution-new-before-refurbished
+
+#### Scenario: A refurbished listing is proven only where every new one was read and did not agree
+- GIVEN a refurbished listing whose page publishes the client's barcode, read for this item or for an earlier one in the run
+- WHEN a new listing found for the item has not been read
+- THEN the new listing is opened first, by a barcode search and by a part-number search alike
+- AND where its page cannot be read, the item is a failure that the run's retry asks for again, and stays one if it still cannot be read
+- AND where every new listing the item had pages for was read and none agrees, the refurbished listing is proven, with no price
+- AND where neither is proven, the listing sent to a person is chosen as before, whatever order the pages were opened in
+
+**Checked by:** resolution-second-hand-waits-for-new
 
 #### Scenario: A Best Buy page of look-alikes is not a match
 - GIVEN a Best Buy search that answers a part number only with products that resemble it
