@@ -187,6 +187,10 @@ export function isThrottled(error: FetchFailed): boolean {
  * ⚠️ **401 and 402 only.** A suspended account answered every request 401
  * (2026-12-23). A 403 is an ordinary refusal of one page here, and no account
  * refusal has been seen as one, so it never stops a run.
+ *
+ * A plain 401 needs no further guard: a request refused before it is unlocked
+ * gets a real 401, a target's own status comes back inside a 200 — see
+ * `statusOf` (docs.brightdata.com/products/web-unlocker/error-codes).
  */
 export function isAccountRefusal(status: number | null): boolean {
   return status === 401 || status === 402;
@@ -197,18 +201,18 @@ export function isAccountRefusal(status: number | null): boolean {
  *
  * 🔑 Thrown on like any other error that ends a run, so the container reports
  * `error` and exits 1. Its message is stored and shown to a super user, so it
- * names no vendor; the fetcher's log line does.
+ * names no vendor, and gives no counts: a run spans several containers and
+ * this one knows only its own. Both are in the container's log.
  */
 export class AccountRefused extends Error {
   /** Goes with the `error` event: how the gateway tells this end from a crash. */
   readonly context = { reason: "account_refused" } as const;
 
-  /** @param done What was done, e.g. "products were done". */
-  constructor(count: number, total: number, done: string, note = "") {
+  /** @param note Goes on the end, e.g. readings the gateway did not take. */
+  constructor(note = "") {
     super(
       `Our page-reading service refused our account, so this run stopped. ` +
-        `${count.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} ` +
-        `${done}; the rest were not tried${note}.`,
+        `What it had not reached was not tried${note}.`,
     );
     this.name = "AccountRefused";
   }

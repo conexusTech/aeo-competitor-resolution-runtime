@@ -141,6 +141,22 @@ async function boundedBytes(response: Response): Promise<Uint8Array | null> {
   return out;
 }
 
+/**
+ * The status an answer stands for.
+ *
+ * 🔴 **A refusal of our account can arrive as a 200 with no body**, its real
+ * status in the vendor's headers (recorded 2026-11-09), where it reads as a
+ * throttle. The `client_` code is what makes it ours: without one, the status
+ * in the header is the retailer's own answer, relayed.
+ */
+function statusOf(response: Response): number {
+  const carried = response.headers.get("x-brd-status-code") ?? "";
+  const code = response.headers.get("x-brd-err-code") ?? "";
+  return ["401", "402", "407"].includes(carried) && code.startsWith("client_")
+    ? 401
+    : response.status;
+}
+
 /** The body past the ceiling, as the attempt's error. */
 const tooLarge = (status: number): Error =>
   new Error(
@@ -184,15 +200,16 @@ export class LiveFetcher implements Fetcher {
    * account is kept, and logged once — the only place that names the vendor.
    */
   private noteLastAnswer(response: Response, bytes: Uint8Array | null): void {
-    if (this.refusal !== null || !isAccountRefusal(response.status)) return;
-    this.refusal = response.status;
+    const status = statusOf(response);
+    if (this.refusal !== null || !isAccountRefusal(status)) return;
+    this.refusal = status;
     const headers = [...response.headers]
       .filter(([name]) => name.startsWith("x-brd-"))
       .map(([name, value]) => `${name}: ${value}`)
       .join(", ");
     const body = new TextDecoder().decode(bytes ?? new Uint8Array(0));
     console.warn(
-      `Bright Data refused our account (status ${response.status}); nothing ` +
+      `Bright Data refused our account (status ${status}); nothing ` +
         `more is sent. Headers: ${this.withoutCredentials(headers) || "none"}. ` +
         `Body: ${this.withoutCredentials(body).slice(0, 300) || "empty"}`,
     );
@@ -300,22 +317,22 @@ export class LiveFetcher implements Fetcher {
           },
         );
         const read = await boundedBytes(response);
-        status = response.status;
+        status = statusOf(response);
         if (attempt === this.options.attempts - 1) {
           this.noteLastAnswer(response, read);
         }
         if (read === null) {
-          lastError = tooLarge(response.status);
+          lastError = tooLarge(status);
           continue;
         }
         const bytes = read;
-        if (response.status >= 400 || !isPng(bytes)) {
+        if (status >= 400 || !isPng(bytes)) {
           // ⚠️ **Not counted here.** `fetch` counts one failure per URL, on
           // the terminal attempt — counting each retry would report failures
           // for a screenshot that ultimately succeeded, and the run's tally is
           // read by a person deciding whether the vendor is throttling us.
           lastError = new Error(
-            `status=${response.status} bytes=${bytes.length}, not a png`,
+            `status=${status} bytes=${bytes.length}, not a png`,
           );
           continue;
         }
@@ -404,20 +421,20 @@ export class LiveFetcher implements Fetcher {
           },
         );
         const bytes = await boundedBytes(response);
-        status = response.status;
+        status = statusOf(response);
         if (attempt === this.options.attempts - 1) {
           this.noteLastAnswer(response, bytes);
         }
         // 🔴 Past the ceiling: a failed attempt, never a cut page — and not a
         // throttle, which a body too SHORT to be a page is.
-        if (bytes === null) throw tooLarge(response.status);
+        if (bytes === null) throw tooLarge(status);
         const body = new TextDecoder().decode(bytes);
         const fetchedAt = new Date();
 
         // Both conditions. A 200 carrying a 300-byte block notice is a failure
         // that looks like a success, and caching it makes the failure permanent.
         if (
-          response.status >= 400 ||
+          status >= 400 ||
           body.length < (profile?.minBodyBytes ?? this.options.minBodyBytes)
         ) {
           // 🔴 **A short body on a 2xx is a SILENT THROTTLE and the next attempt
@@ -426,8 +443,8 @@ export class LiveFetcher implements Fetcher {
           // under an ordinary run's load, and the same url returns 338 KB after
           // a 15-second wait. Retrying it in one second simply spends again to
           // be told nothing a second time.
-          throttled = response.status < 400;
-          throw new Error(`status=${response.status} bytes=${body.length}`);
+          throttled = status < 400;
+          throw new Error(`status=${status} bytes=${body.length}`);
         }
 
         this.pagesDelivered++;

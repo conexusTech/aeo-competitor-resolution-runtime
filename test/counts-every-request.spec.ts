@@ -79,6 +79,11 @@ const status =
   (code: number, body = ""): (() => Promise<Response>) =>
   () =>
     Promise.resolve(new Response(body, { status: code }));
+/** A 200 with no body, saying what it stands for in the vendor's headers. */
+const wrapped =
+  (headers: Record<string, string>): (() => Promise<Response>) =>
+  () =>
+    Promise.resolve(new Response("", { status: 200, headers }));
 const dropped = (): Promise<Response> =>
   Promise.reject(new TypeError("fetch failed"));
 const png = (): Promise<Response> =>
@@ -240,6 +245,56 @@ describe("an account the vendor refuses is asked for nothing more", () => {
 
     expect(fetcher.accountRefused).toBe(false);
     expect(sent.calls).toBe(4);
+    expect(warned).toEqual([]);
+  });
+
+  it("🔴 a refusal wrapped in an empty 200 is the account's, for a page and for a screenshot", async () => {
+    // The headers recorded for our own account, 2026-11-09, then the other
+    // two statuses a refusal is wrapped with.
+    for (const code of ["401", "402", "407"]) {
+      const refusal = wrapped({
+        "x-brd-status-code": code,
+        "x-brd-err-code": "client_10050",
+        "x-brd-error": "Auth Failed (code: ip_blacklisted)",
+      });
+      for (const ask of ["fetch", "fetchScreenshot"] as const) {
+        const sent = vendor(refusal);
+        const fetcher = new LiveFetcher(opts({ apiKey: KEY }));
+
+        expect(await failure(fetcher[ask]("https://x.test/a"))).toMatchObject({
+          status: 401,
+          attempts: 3,
+        });
+        expect(fetcher.accountRefused).toBe(true);
+        await failure(fetcher.fetch("https://x.test/b"));
+        expect(sent.calls).toBe(3);
+        // Not the empty 200 a throttle is.
+        expect(fetcher.throttleCount).toBe(0);
+      }
+    }
+    expect(warned[0]).toContain("ip_blacklisted");
+  });
+
+  it("🔴 the retailer's own 401, relayed inside a 200, is an ordinary failure of one page", async () => {
+    for (const relayed of [
+      { "x-brd-status-code": "401" },
+      // Refused by the vendor for the request itself, not for our account.
+      { "x-brd-status-code": "400", "x-brd-err-code": "client_10050" },
+    ]) {
+      for (const ask of ["fetch", "fetchScreenshot"] as const) {
+        const sent = vendor(wrapped(relayed));
+        const fetcher = new LiveFetcher(opts());
+
+        // Status 200, as before: an empty answer a listing read tries again.
+        expect(await failure(fetcher[ask]("https://x.test/a"))).toMatchObject({
+          status: 200,
+          attempts: 3,
+        });
+        await failure(fetcher[ask]("https://x.test/b"));
+        expect(fetcher.accountRefused).toBe(false);
+        expect(sent.calls).toBe(6);
+      }
+    }
     expect(warned).toEqual([]);
   });
 

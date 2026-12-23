@@ -61,6 +61,7 @@ type Hold = number | "forever" | "throttled";
 /** Answers each page with its own id; a check can hold or throttle one. */
 class HeldFetcher implements Fetcher {
   liveRequestCount = 0;
+  accountRefused = false;
   fetches = 0;
   get pagesDelivered(): number {
     return this.liveRequestCount;
@@ -261,6 +262,25 @@ describe("a listing read told to stop", () => {
     await clock.advance(1);
     await done;
     expect(clock.now()).toBeLessThan(SHUTDOWN.graceMs);
+  });
+
+  it("🔴 a refused account changes nothing once every listing was read: the stop still ends the batch", async () => {
+    // One listing, read; its batch is never answered, so the wait runs out.
+    const { done, events, fetcher, clock, stopped } = start(
+      1,
+      (_n, stop) => {
+        stop.request();
+        return 0;
+      },
+      true,
+      1,
+    );
+    await stopped();
+    fetcher.accountRefused = true;
+    await clock.advance(SHUTDOWN.finishByMs);
+
+    expect((await done).stopped).toBe(true);
+    expect(events.at(-1)?.message).toMatch(/told to stop.*1 of 1/);
   });
 
   it("completes as usual when told to stop after its last listing was read", async () => {

@@ -1414,7 +1414,7 @@ Read five listings; answer two, then every request 401.
 
 **Expect**
 
-Two readings, then `error`: "2 of 5 listings were read; the rest were not tried.", no vendor name, `context` `{ reason: "account_refused" }`, `requests_spent` 5 and `pages_delivered` 2. No reading for the third listing, and nothing sent for the fourth or fifth. The run throws, so the container exits 1. 🔴 Mutation: recording a failed reading for the cut-off page turns this red.
+Two readings, then `error`: "Our page-reading service refused our account, so this run stopped. What it had not reached was not tried." — no vendor name and no counts; `context` `{ reason: "account_refused" }`, `requests_spent` 5 and `pages_delivered` 2. The log says "2 of 5 listing(s)". No reading for the third listing, and nothing sent for the fourth or fifth. When the gateway refuses the readings too, the message adds how many it did not take. The run throws, so the container exits 1. 🔴 Mutation: recording a failed reading for the cut-off page turns this red.
 
 ### Check: listing-read-refused-account-pages-in-flight
 
@@ -1428,7 +1428,7 @@ Read four listings two at a time: throttle the first so it waits to be read agai
 
 **Expect**
 
-One reading, the second's, then `error` with "1 of 4". The first has no reading and is not read again; the fourth is never asked for.
+One reading, the second's, then `error`. The first has no reading and is not read again; the fourth is never asked for.
 
 ### Check: listing-read-refused-walk-reads-no-listing
 
@@ -1442,7 +1442,7 @@ Walk three categories, with one listing to read besides; answer the first whole,
 
 **Expect**
 
-The first category's prices and its outcome are filed, then `error` with "2 of 6". The second reports nothing, though its page 1 showed a watched listing. No product page and no page of the third category is asked for. 🔴 Mutation: treating the refused page as a failed one reports the second category failed, and turns this red.
+The first category's prices and its outcome are filed, then `error`. The second reports nothing, though its page 1 showed a watched listing. No product page and no page of the third category is asked for. 🔴 Mutation: treating the refused page as a failed one reports the second category failed, and turns this red.
 
 ### Check: listing-read-refused-size-is-not-complete
 
@@ -1456,4 +1456,18 @@ Ask for two categories' sizes and no listing; answer the first and refuse the se
 
 **Expect**
 
-The first category's outcome, then `error` with "1 of 2 categories were read" and the reason; never `completed`. 🔴 Mutation: counting only listings turns this red.
+The first category's outcome, then `error` with the reason, and "1 of 2 categories" in the log; never `completed`. 🔴 Mutation: counting only listings turns this red.
+
+### Check: listing-read-refused-account-nothing-left
+
+**Requirement:** A read whose account is refused files what it read and ends its batch saying so
+**Surface:** `runReadJob`
+**Automated:** test/read-run-sigterm.spec.ts
+
+**Do**
+
+Read a one-listing job with no categories whose readings batch the gateway never answers; ask for the stop as the page is fetched, mark the account refused once it is read, and let the wait run out.
+
+**Expect**
+
+The batch ends as any stopped read does, "told to stop … 1 of 1", and the run does not throw. 🔴 Mutation: ending in the account's refusal with nothing left turns this red.

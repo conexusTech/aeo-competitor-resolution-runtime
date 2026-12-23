@@ -65,7 +65,7 @@ organization or a list:
 | `failure` | `null` | `not-found: …` | `fetch-failed: …`, `not-a-product-page: …` or `unreadable-offer: …` |
 
 - `not-found` — the vendor relayed a **404 or 410** for the page, or the retailer's own page says it no longer sells the listing (B&H's discontinued-item page, since `bh-reads-discontinued-items`, 2026-12-21).
-- `fetch-failed` — any other status, or no response at all. A 401 or a 402 on the last attempt is our account refused: no reading at all, and the batch ends (last scenario).
+- `fetch-failed` — any other status, or no response at all. A 401 or a 402 on the last attempt, or a 200 carrying such a refusal, is our account refused: no reading at all, and the batch ends (last scenario).
 - `not-a-product-page` — a body arrived and is not a product page: a robot check, an error page, a search page, a body cut short.
 - `unreadable-offer` — a product page whose offer cannot be read: in stock with no readable price, or neither a price nor an availability with nothing saying there is no offer.
 
@@ -450,13 +450,13 @@ and T-9 (filing). The runtime is built against them.
 
 #### Scenario: A read whose account is refused files what it read and ends its batch saying so
 
-- GIVEN a read job under way when the page-reading service refuses our account: a page still answered 401 or 402 on its last attempt
+- GIVEN a read job under way when the page-reading service refuses our account: a page still answered 401 or 402 on its last attempt, or an empty 200 whose headers carry such a refusal
 - WHEN that answer arrives
 - THEN no further page is asked for, and a throttled page waiting to be read again is not
 - AND a page the refusal cut off gets no reading, not even a failed one
 - AND a page already being read that still arrives is recorded
 - AND a category walk it cuts off reports no outcome, and its listings are not read one by one
-- AND the readings and the finished categories are filed, then the batch ends in an error that says how many were read and gives the reason `account_refused`
-- AND a job that had read everything completes as usual, but never one whose category size is missing
+- AND the readings and the finished categories are filed, then the batch ends in an error that says our account was refused and gives the reason `account_refused`; how many were read is in the log
+- AND a job that had read everything ends as it would have without the refusal, but one whose category size is missing never completes
 
-**Checked by:** listing-read-refused-account-files-what-it-read, listing-read-refused-account-pages-in-flight, listing-read-refused-walk-reads-no-listing, listing-read-refused-size-is-not-complete
+**Checked by:** listing-read-refused-account-files-what-it-read, listing-read-refused-account-pages-in-flight, listing-read-refused-walk-reads-no-listing, listing-read-refused-size-is-not-complete, listing-read-refused-account-nothing-left

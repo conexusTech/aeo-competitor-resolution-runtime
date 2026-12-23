@@ -367,17 +367,12 @@ export async function runDispatchedJob(
     // container at once, against the same refused account. `error` ends it, by
     // the path a crash takes below.
     if (unfinished && deps.fetcher.accountRefused) {
-      if (heldBack.size > 0) {
-        log(
-          `${heldBack.size} item(s) whose first attempt failed were not ` +
-            `retried and are not filed: the account was refused`,
-        );
-      }
-      throw new AccountRefused(
-        resolutions.length,
-        job.items.length,
-        "products were done",
+      log(
+        `stopping: ${resolutions.length} of ${job.items.length} item(s) ` +
+          `finished when our account was refused; the rest are left untried, ` +
+          `${heldBack.size} item(s) whose first attempt failed among them`,
       );
+      throw new AccountRefused();
     }
 
     if (yielding) {

@@ -39,8 +39,20 @@ const PADDING = "x".repeat(3000);
 const page = (text: string): string => `${text}|${PADDING}`;
 const textOf = (html: string): string => html.slice(0, html.indexOf("|"));
 
-/** A page's text, or the status the vendor answers with. */
-type Answer = string | number;
+/** A page's text, the status the vendor answers with, or its whole answer. */
+type Answer = string | number | Response;
+
+/** A refusal as it was recorded for our account: an empty 200 saying 401. */
+const wrappedRefusal = (): Response =>
+  new Response("", {
+    status: 200,
+    headers: { "x-brd-status-code": "401", "x-brd-err-code": "client_10050" },
+  });
+
+/** 🔑 No counts: a run spans containers, and one knows only its own. */
+const STOPPED =
+  "Our page-reading service refused our account, so this run stopped. " +
+  "What it had not reached was not tried.";
 
 const realSetTimeout = globalThis.setTimeout;
 let dir = "";
@@ -82,6 +94,7 @@ function vendor(
     const url = String(bodyOf(init)["url"]);
     sent.push(url);
     const given = await answer(url, sent.length);
+    if (given instanceof Response) return given;
     return typeof given === "number"
       ? new Response("", { status: given })
       : new Response(page(given), { status: 200 });
@@ -200,14 +213,14 @@ async function resolve(setup: Setup) {
 }
 
 describe("a resolution run whose account is refused", () => {
-  it("🔴 stops at once on a 401 or a 402, files what was proven and says why", async () => {
-    for (const code of [401, 402]) {
+  it("🔴 stops at once on a 401, a 402 or a refusal wrapped in a 200, files what was proven and says why", async () => {
+    for (const refusal of [() => 401, () => 402, wrappedRefusal]) {
       sent = [];
       await rm(dir, { recursive: true, force: true });
       // Two requests an item: items 0 and 1 are proven, item 2 is refused.
-      const { error, events, fetcher } = await resolve({
+      const { error, events, fetcher, logged } = await resolve({
         items: 1200,
-        answer: (url, n) => (n <= 4 ? healthy(url) : code),
+        answer: (url, n) => (n <= 4 ? healthy(url) : refusal()),
       });
 
       expect(sent).toEqual([
@@ -223,14 +236,14 @@ describe("a resolution run whose account is refused", () => {
       expect(filed(events)).toEqual(["SKU-0", "SKU-1"]);
       expect(types(events)).toEqual(["resolutions", "error"]);
       expect(last(events)).toMatchObject({
-        message:
-          "Our page-reading service refused our account, so this run " +
-          "stopped. 2 of 1,200 products were done; the rest were not tried.",
+        message: STOPPED,
         context: { reason: "account_refused" },
         requests_spent: 7,
         pages_delivered: 4,
       });
       expect(fetcher.liveRequestCount).toBe(7);
+      // How far this container got is in its log.
+      expect(logged.join("\n")).toContain("2 of 1200 item(s)");
       // As any run that ends in `error`: thrown on, so the container exits 1.
       expect(error).toBeInstanceOf(Error);
     }
@@ -249,7 +262,7 @@ describe("a resolution run whose account is refused", () => {
       answer: (url, n) => (n <= 2 ? noBarcode(url) : 401),
     });
     expect(types(events)).toEqual(["error"]);
-    expect(last(events)["message"]).toMatch(/0 of 1 products/);
+    expect(last(events)["message"]).toBe(STOPPED);
     // Nothing on disk either: a restarted container finds it untried.
     await expect(
       readFile(path.join(dir, "resolutions.jsonl"), "utf8"),
@@ -283,7 +296,7 @@ describe("a resolution run whose account is refused", () => {
     // Item 0's page was the last it needed; item 2 still needed one.
     expect(filed(events)).toEqual(["SKU-0"]);
     expect(types(events)).toEqual(["resolutions", "error"]);
-    expect(last(events)["message"]).toMatch(/1 of 6 products/);
+    expect(last(events)["message"]).toBe(STOPPED);
     expect([...sent].sort()).toEqual(
       [
         SEARCH(0),
@@ -307,7 +320,7 @@ describe("a resolution run whose account is refused", () => {
     });
     expect(filed(events)).toEqual(["SKU-0"]);
     expect(types(events)).toEqual(["resolutions", "error"]);
-    expect(last(events)["message"]).toMatch(/1 of 2 products/);
+    expect(last(events)["message"]).toBe(STOPPED);
   });
 
   it("completes when the refusal leaves nothing undone: only the last picture was refused", async () => {
@@ -345,7 +358,7 @@ describe("a resolution run whose account is refused", () => {
       });
       expect(filed(events)).toEqual(["SKU-1"]);
       expect(types(events)).toEqual(["resolutions", "error"]);
-      expect(last(events)["message"]).toContain(`1 of ${items} products`);
+      expect(logged.join("\n")).toContain(`1 of ${items} item(s)`);
       // The refused request's three attempts are the last thing sent.
       expect(sent.slice(sent.indexOf(PRODUCT(1)) + 1)).toEqual(
         Array<string>(3).fill(refusedAt),
@@ -447,7 +460,9 @@ const uuid = (n: number): string =>
 async function read(
   job: Record<string, unknown>,
   answer: (url: string, n: number) => Answer | Promise<Answer>,
+  gatewayTakesReadings = true,
 ) {
+  const logged: string[] = [];
   vendor(answer);
   const fetcher = fetcherOf(false);
   const events: Record<string, unknown>[] = [];
@@ -463,8 +478,12 @@ async function read(
             ),
           );
         }
-        events.push(bodyOf(init));
-        return Promise.resolve(new Response("{}"));
+        const event = bodyOf(init);
+        events.push(event);
+        const taken = gatewayTakesReadings || event["type"] !== "readings";
+        return Promise.resolve(
+          new Response("{}", { status: taken ? 200 : 400 }),
+        );
       },
       sleep: () => Promise.resolve(),
       log: () => undefined,
@@ -481,7 +500,7 @@ async function read(
       time += ms;
       return Promise.resolve();
     },
-    log: () => undefined,
+    log: (line) => logged.push(line),
   }).then(
     () => null,
     (thrown: unknown) => thrown,
@@ -489,7 +508,7 @@ async function read(
   const readings = events.flatMap((e) =>
     Array.isArray(e["readings"]) ? e["readings"].map(record) : [],
   );
-  return { error, events, readings, fetcher };
+  return { error, events, readings, logged };
 }
 
 const eventTypes = (events: readonly Record<string, unknown>[]) =>
@@ -499,20 +518,19 @@ const itemIds = (readings: readonly Record<string, unknown>[]) =>
 
 describe("a listing read whose account is refused", () => {
   it("🔴 files the readings it has, none for a page the refusal cut off, and says why", async () => {
-    const { error, events, readings } = await read(
+    const { error, events, readings, logged } = await read(
       { listings: ["A", "B", "C", "D", "E"].map(LISTING) },
       (url, n) => (n <= 2 ? url.slice(-1) : 401),
     );
     expect(itemIds(readings)).toEqual(["A", "B"]);
     expect(eventTypes(events)).toEqual(["readings", "error"]);
     expect(last(events)).toMatchObject({
-      message:
-        "Our page-reading service refused our account, so this run " +
-        "stopped. 2 of 5 listings were read; the rest were not tried.",
+      message: STOPPED,
       context: { reason: "account_refused" },
       requests_spent: 5,
       pages_delivered: 2,
     });
+    expect(logged.join("\n")).toContain("2 of 5 listing(s)");
     expect(sent.slice(2)).toEqual(Array<string>(3).fill("https://r.test/p/C"));
     expect(error).toBeInstanceOf(Error);
   });
@@ -530,7 +548,7 @@ describe("a listing read whose account is refused", () => {
     );
     expect(itemIds(readings)).toEqual(["B"]);
     expect(eventTypes(events)).toEqual(["readings", "error"]);
-    expect(last(events)["message"]).toMatch(/1 of 4 listings/);
+    expect(last(events)["message"]).toBe(STOPPED);
     expect(sent).not.toContain("https://r.test/p/D");
   });
 
@@ -566,7 +584,7 @@ describe("a listing read whose account is refused", () => {
     expect(events[1]?.["categories"]).toMatchObject([
       { categoryId: uuid(1), status: "valid" },
     ]);
-    expect(last(events)["message"]).toMatch(/2 of 6 listings/);
+    expect(last(events)["message"]).toBe(STOPPED);
     // Category 2 stopped on its second page; nothing after it was asked for.
     expect(sent).toEqual([
       "https://r.test/c/1",
@@ -583,14 +601,27 @@ describe("a listing read whose account is refused", () => {
       lastPage: null,
       listings: [],
     });
-    const { events } = await read(
+    const { events, logged } = await read(
       { listings: [], categories: [size(1), size(2)] },
       (url) => (url.endsWith("/c/1") ? "CAT 1 A B" : 401),
     );
     expect(eventTypes(events)).toEqual(["categories", "error"]);
     expect(last(events)).toMatchObject({
-      message: expect.stringContaining("1 of 2 categories were read") as string,
+      message: STOPPED,
       context: { reason: "account_refused" },
     });
+    expect(logged.join("\n")).toContain("1 of 2 categories");
+  });
+
+  it("still names the readings the gateway did not take, as any read run does", async () => {
+    const { events } = await read(
+      { listings: ["A", "B", "C"].map(LISTING) },
+      (url, n) => (n <= 2 ? url.slice(-1) : 401),
+      false,
+    );
+    expect(eventTypes(events)).toEqual(["readings", "error"]);
+    expect(last(events)["message"]).toBe(
+      `${STOPPED.slice(0, -1)}; 2 reading(s) were not accepted by the gateway.`,
+    );
   });
 });

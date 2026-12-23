@@ -144,23 +144,28 @@ on a crash; a transient failure past the bound does not.
 
 #### Scenario: A run whose account is refused stops, and leaves what it did not finish untried
 
-- GIVEN a run under way when the page-reading service refuses our account: a page or a picture still answered 401 or 402 on its last attempt
+- GIVEN a run under way when the page-reading service refuses our account: a page or a picture still answered 401 or 402 on its last attempt, or an empty 200 whose headers carry such a refusal
 - WHEN that answer arrives
 - THEN nothing more is sent, for a page or a picture, and no further item is started
 - AND an item already proven by its barcode is filed, and so is one whose whole look-up was answered
 - AND an item whose look-up the refusal cut short is not filed, neither as failed nor as not carried, so it still counts as untried
 - AND an item whose first look-up had failed is neither tried again nor filed
-- AND after the findings, the run ends in an error that says how many products were done and gives the reason `account_refused`, with what was spent
+- AND after the findings, the run ends in an error that says our account was refused and gives the reason `account_refused`, with what was spent; how many products this container did is in its log only, because a run spans several containers
 - AND it is never handed back, even when its time limit or a stop came too, because that would start another container at once
 - AND a run with nothing left to do reports completion
-- AND a 401 answered on a later attempt, or a 403, stops nothing
+- AND a 401 whose later attempt gets the page, a 403, or a retailer's own 401 relayed inside a 200, stops nothing
 - AND the service is named only in the container's log, once, with no credential
 
-**Checked by:** dispatch-refused-account-sends-nothing-more, dispatch-refused-account-stops-the-run, dispatch-refused-account-leaves-cut-off-items-untried, dispatch-refused-account-items-in-flight, dispatch-refused-account-retries-nothing, dispatch-refused-account-never-yields, dispatch-refused-account-completes-when-nothing-is-left, dispatch-other-refusals-stop-nothing, dispatch-refused-account-log-has-no-credential
+**Checked by:** dispatch-refused-account-sends-nothing-more, dispatch-refused-account-wrapped-in-a-200, dispatch-refused-account-stops-the-run, dispatch-refused-account-leaves-cut-off-items-untried, dispatch-refused-account-items-in-flight, dispatch-refused-account-retries-nothing, dispatch-refused-account-never-yields, dispatch-refused-account-completes-when-nothing-is-left, dispatch-other-refusals-stop-nothing, dispatch-refused-account-log-has-no-credential
 
-⚠️ **Not measured: whether the service ever relays a retailer's own 401 or 402 as
-its answer.** If it does, one such page would stop a run. None has been seen; the
-only 401s on record are the suspended account's (2026-12-23).
+🔑 **Telling our refusal from the retailer's.** The service's documentation
+(docs.brightdata.com/products/web-unlocker/error-codes) says a request refused
+before it is unlocked gets a real 401, while a target's own status comes back
+inside a 200, as `x-brd-status-code`. So a plain 401 is always ours and needs no
+further guard. ⚠️ Our refusal can come inside a 200 too: recorded 2026-11-09 as
+200, 0 bytes, `x-brd-status-code: 401`, `x-brd-err-code: client_10050`
+(`ip_blacklisted`). A carried 401, 402 or 407 is therefore ours only with an
+`x-brd-err-code` that starts `client_`.
 
 #### Scenario: A run can still be driven with no queue and no gateway
 

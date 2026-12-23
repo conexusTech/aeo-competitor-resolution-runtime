@@ -1074,14 +1074,12 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
     // `completed` would say the batch read its listings. The error is what the
     // gateway records from the queue for a killed batch anyway — here it comes
     // at once, after the readings that were made, and says how far it got.
-    const refused = deps.fetcher.accountRefused === true;
     const unread = readings.length < expected;
     // A category read only for its size has no listing to be missing.
-    const unsized = refused && reports.size < categories.length;
-    if (
-      (stopAsked() || refused) &&
-      (ran.kind === "timed-out" || unread || unsized)
-    ) {
+    const cutOff =
+      deps.fetcher.accountRefused === true &&
+      (unread || reports.size < categories.length);
+    if (cutOff || (stopAsked() && (ran.kind === "timed-out" || unread))) {
       // The categories that finished still say what they were; one stopped
       // part-way says nothing, and is planned again next time.
       if (reports.size > 0) {
@@ -1095,20 +1093,13 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
           ? `; ${unfiled} reading(s) were not accepted by the gateway`
           : "";
       // Reported by the path a crash takes below, so the container exits 1.
-      if (refused) {
-        throw unread
-          ? new AccountRefused(
-              readings.length,
-              expected,
-              "listings were read",
-              lost,
-            )
-          : new AccountRefused(
-              reports.size,
-              categories.length,
-              "categories were read",
-              lost,
-            );
+      if (cutOff) {
+        log(
+          `stopping: our account was refused with ${readings.length} of ` +
+            `${expected} listing(s) and ${reports.size} of ` +
+            `${categories.length} categories read`,
+        );
+        throw new AccountRefused(lost);
       }
       await closing(
         deps.client.reportError(

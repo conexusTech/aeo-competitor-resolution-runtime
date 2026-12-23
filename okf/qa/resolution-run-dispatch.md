@@ -935,6 +935,20 @@ Answer a page 401 on all three attempts, then ask for another page and a screens
 
 Three requests sent and counted, none after; each later call fails with 0 attempts. The page between its attempts sends no second one and is charged one. The page on disk is still served. Only the meter whose own call was refused says so, and the meters still sum to what was sent. 🔴 Mutation: sending after the refusal turns this red.
 
+### Check: dispatch-refused-account-wrapped-in-a-200
+
+**Requirement:** A run whose account is refused stops, and leaves what it did not finish untried
+**Surface:** `LiveFetcher.fetch`, `LiveFetcher.fetchScreenshot`
+**Automated:** test/counts-every-request.spec.ts, test/refused-account-stops-the-run.spec.ts
+
+**Do**
+
+Answer a page, and separately a screenshot, with an empty 200 carrying `x-brd-status-code: 401` and `x-brd-err-code: client_10050`; the same with 402 and 407. Then answer with an empty 200 carrying 401 and no error code, and one carrying 400 with a `client_` code.
+
+**Expect**
+
+With the `client_` code and 401, 402 or 407: status 401, account refused, nothing sent after the three attempts, and no throttle counted. Without either half: an ordinary failure with status 200, and the next page is still asked for. 🔴 Mutations: reading only the outer status, and dropping the `client_` condition, each turn a named test red.
+
 ### Check: dispatch-refused-account-stops-the-run
 
 **Requirement:** A run whose account is refused stops, and leaves what it did not finish untried
@@ -943,11 +957,11 @@ Three requests sent and counted, none after; each later call fails with 0 attemp
 
 **Do**
 
-Run 1,200 items at two requests each; answer every request after the fourth 401, then the same with 402. Separately, refuse the account on the last of two items.
+Run 1,200 items at two requests each; answer every request after the fourth 401, then the same with 402 and with a refusal wrapped in a 200. Separately, refuse the account on the last of two items.
 
 **Expect**
 
-Seven requests in all. The two proven items are filed, then `error`: "2 of 1,200 products were done; the rest were not tried.", no vendor name, `context` exactly `{ reason: "account_refused" }`, `requests_spent` 7 and `pages_delivered` 4. The run throws, so the container exits 1. On the last item: one filed, then `error` with "1 of 2". 🔴 Mutation: taking items after the refusal turns this red.
+Seven requests in all. The two proven items are filed, then `error`: "Our page-reading service refused our account, so this run stopped. What it had not reached was not tried." — no vendor name and no counts; `context` exactly `{ reason: "account_refused" }`, `requests_spent` 7 and `pages_delivered` 4. The run throws, so the container exits 1, and the log says "2 of 1200 item(s)". On the last item: one filed, then `error`. 🔴 Mutation: taking items after the refusal turns this red.
 
 ### Check: dispatch-refused-account-leaves-cut-off-items-untried
 
@@ -975,7 +989,7 @@ Work three of six items at once; refuse the second's search while the first wait
 
 **Expect**
 
-Only the first is filed, since that page was the last it needed; then `error` with "1 of 6". Six requests in all: nothing is sent for the third item's product page or for items four to six.
+Only the first is filed, since that page was the last it needed; then `error`. Six requests in all: nothing is sent for the third item's product page or for items four to six.
 
 ### Check: dispatch-refused-account-retries-nothing
 
