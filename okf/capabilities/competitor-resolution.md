@@ -601,11 +601,12 @@ terms forbid this use.
 **Checked by:** resolution-bestbuy-seller-class-recorded, resolution-bestbuy-page-decides-the-seller-class, resolution-bestbuy-first-party-probed-first
 
 #### Scenario: A refurbished listing is proven, and its price is not the new product's
-- GIVEN a listing whose title is marked refurbished, renewed, recertified, reconditioned, open-box, pre-owned or used, as Best Buy and Amazon list one under the new product's own barcode
+- GIVEN a listing whose title is marked refurbished, renewed, recertified, reconditioned, remanufactured, open-box, pre-owned or used, as Best Buy and Amazon list one under the new product's own barcode
 - WHEN a run pairs it by that barcode
 - THEN the pairing is proven, with no price and no stock figure
 - AND neither its page's price nor its search result's is reported in their place
-- AND "used" counts only as a mark, "(Used)", "Used - Like New" or the title's first word, so a new product "used in offices", "most used" or "not refurbished" keeps its price
+- AND "used" counts only as a mark, "(Used)", "- Used", "(Used Very Good)", "Used - Like New" or the title's first word, so a new product "used in offices", "most used" or "not refurbished" keeps its price
+- AND a new product made for a refurbished one, "Case for Refurbished iPhone", keeps its price
 
 **Checked by:** resolution-refurbished-has-no-new-price, resolution-used-for-is-not-second-hand
 

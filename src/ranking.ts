@@ -273,17 +273,22 @@ export function looksLikePartNumber(model: string): boolean {
   );
 }
 
-/** The marks `isPreOwned` looks for. */
+/** The marks `isPreOwned` looks for, in a title whose spaces are single. */
 const NOT_NEW: readonly RegExp[] = [
-  /(?<!\b(?:not|never|non|no)[ -](?:an? )?)\b(?:renewed|refurbished|recertified|reconditioned|open[ -]box|pre[ -]?owned)\b/i,
-  /[([]used\s*[)\],:]/i,
-  /(?<!\b(?:not|never|most|\w+ly)[ -])\bused\s*[-–—:]\s*(?:like new|very good|good|acceptable|fair|excellent)\b/i,
-  /^\s*used\s+(?!(?:in|on|for|with|by|to|as|at|from)\b)/i,
+  // The words that say it alone, unless denied or naming what it is made for.
+  /(?<!\b(?:not|never|non|no|for)[ -](?:an? |\w+ly )?)\b(?:renewed|re[ -]?(?:furbished|certified|conditioned|manufactured)|pre[ -]?owned|open[ -]box(?! end\b))\b/i,
+  // "Used" and its condition: "Used - Like New", "(Used Very Good)".
+  /(?<!\b(?:not|never|most|\w+ly)[ -])\bused ?[-–—:,]? (?:like new|very good|good|acceptable|fair|excellent)\b/i,
+  // "Used" standing apart: "(Used)", "Canon EOS R6 - Used", "Used: Canon EOS R6".
+  /(?:^|[([,:|] ?| [-–—] )used(?=$|[)\],:]| [-–—|])/i,
+  // "Used" first: "Used Canon EOS R6", never "Used in Offices".
+  /^used (?!(?:in|on|for|with|by|to|as|at|from)\b)/i,
 ];
 
 /**
- * Does a listing's title carry a retailer's mark that it is not new — renewed,
- * refurbished, recertified, reconditioned, open-box, pre-owned or used?
+ * Does a listing's title carry a retailer's mark that it is not new: renewed,
+ * refurbished, recertified, reconditioned, remanufactured, open-box, pre-owned
+ * or used?
  *
  * 🔴 **Never proposed on a page's model alone** (the lead, 2026-11-12). The
  * committed Amazon search for `MH304LL/A` lists `B0H7LNKQ37`, "… (Renewed)",
@@ -291,11 +296,12 @@ const NOT_NEW: readonly RegExp[] = [
  * as Amazon's price for the client's product.
  *
  * ⚠️ **"Used" alone says nothing**: "used in offices" or "most used" describes
- * a NEW product. It counts only as a mark: `(Used)`, `Used - Like New`, or the
- * title's first word. A negated mark ("Not Refurbished", "Never Used") does not.
+ * a NEW product. It counts only as a mark: set apart by punctuation, with a
+ * condition, or first. A denied mark ("Not Refurbished", "Never Used") does not.
  */
 export function isPreOwned(title: string): boolean {
-  return NOT_NEW.some((mark) => mark.test(title));
+  const spaced = title.replace(/\s+/g, " ").trim();
+  return NOT_NEW.some((mark) => mark.test(spaced));
 }
 
 /** A signal the scorer can credit. The keys of `WEIGHTS`, and nothing else. */

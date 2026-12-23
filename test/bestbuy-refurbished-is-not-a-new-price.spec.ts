@@ -212,6 +212,22 @@ describe("which titles say a product is not new", () => {
     "iPad Air, Used - Very Good",
     "iPad Air Used – Acceptable",
     "Used Canon EOS R6",
+    "Canon EOS R6 - Used",
+    "Canon EOS R6 | Used",
+    "Canon EOS R6 Mirrorless Camera, Used",
+    "Canon - Used - EOS R6",
+    "Used: Canon EOS R6",
+    "Used, Canon EOS R6",
+    "Canon EOS R6 (Used Very Good)",
+    "Canon EOS R6 (Used Like New)",
+    "Canon EOS R6 [Used Good]",
+    "HP LaserJet Pro M404n, Remanufactured",
+    "Seagate Exos 16TB, Re-Certified",
+    "Open Box: Sony WH-1000XM5",
+    "Apple Watch for iPhone, Refurbished",
+    // Second-hand or a new wrench: no pattern tells it from "Used Canon EOS R6",
+    // and a hidden price is the smaller harm.
+    "Used Oil Filter Wrench",
   ])("🔴 second-hand: %s", (title) => expect(isPreOwned(title)).toBe(true));
 
   it.each([
@@ -236,6 +252,16 @@ describe("which titles say a product is not new", () => {
     "GeForce RTX 4070, Not a Renewed Item",
     "GeForce RTX 4070, Not Open Box",
     "Boxed Open Wrench Set",
+    "Open Box End Wrench Set",
+    "Open-Box End Wrench",
+    "Case for Refurbished iPhone",
+    "Case for a Renewed iPad",
+    "GeForce RTX 4070, Not Previously Refurbished",
+    "Used  in Offices: Chair Mat",
+    "Chair Mat,  Used\u00a0in Offices",
+    "Organizer, Used Daily",
+    "Cable, Used Widely - 2 Pack",
+    "Phone Stand, Commonly-Used",
   ])("🔴 new, whatever its words: %s", (title) =>
     expect(isPreOwned(title)).toBe(false),
   );

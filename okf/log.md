@@ -1,5 +1,7 @@
 # OKF Log
 
+- **Update** — more of the ways a title says it is second-hand are read, and fewer new products are taken for one (2026-12-24, `bestbuy-refurbished-is-not-a-new-price`, after a second review): "- Used", "Used:", "(Used Very Good)", "Remanufactured" and "Re-Certified" count; "Case for Refurbished iPhone", "Open Box End Wrench Set" and "Not Previously Refurbished" do not. Over every title in the committed captures it flags the same ten as before, all Amazon "(Renewed)". Known: a new "Used Oil Filter Wrench" still loses its price.
+
 - **Update** — an Amazon page cut short after its title, and a Newegg block page, are pages nobody read (2026-12-24, `a-retry-asks-again`, after a second review). Both were kept as listings publishing no barcode: Amazon's was filed as not carried, Newegg's was sent to a person. Each is asked for again now, and fails the item if it is never read.
 - **Learning** — ⚠️ **A page holding `</html>` is not a page that ended.** Amazon's scripts carry whole documents, so 87 of 259 raw pages have one before their own title. The test is that one comes after it.
 

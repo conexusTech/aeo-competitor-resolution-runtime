@@ -2570,12 +2570,15 @@ npx vitest run test/bestbuy-refurbished-is-not-a-new-price.spec.ts -t "which tit
 
 **Expect**
 
-All pass. The marks count: refurbished, renewed, recertified, reconditioned,
-"Open-Box" and "Open Box", "Pre-Owned" and "Pre Owned", "(Used)", "Used - Like
-New" and a title starting "Used". "Used in Offices", "Used on CPUs", "Most Used",
-"Widely Used", "Never Used" and "Not Refurbished - Brand New" do not. 🔴
-Mutation: dropping the negation, the preposition or the condition after the dash
-each turns a new product second-hand.
+All pass. The marks count: refurbished, renewed, recertified and "Re-Certified",
+reconditioned, remanufactured, "Open-Box" and "Open Box", "Pre-Owned" and "Pre
+Owned", "(Used)", "- Used", ", Used", "(Used Very Good)", "Used - Like New" and a
+title starting "Used". "Used in Offices" however it is spaced, "Used on CPUs",
+"Most Used", "Widely Used", "Never Used", "Not Refurbished - Brand New", "Not
+Previously Refurbished", "Case for Refurbished iPhone" and "Open Box End Wrench
+Set" do not. ⚠️ "Used Oil Filter Wrench" counts, and is a new product: nothing
+tells it from "Used Canon EOS R6". 🔴 Mutation: dropping any one part of the rule
+turns at least one of these.
 
 ---
 
