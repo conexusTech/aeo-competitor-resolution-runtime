@@ -221,6 +221,13 @@ the barcode search returned, and did not prove, goes to a person only when it
 names the part number, and it never counts toward the limit that ends a
 runaway part-number search.
 
+**The disk cache keeps only what was read** (`a-retry-asks-again`). Each caller of
+`Fetcher.fetch` says whether a body is a page it can read; one it cannot is
+returned, but never cached nor served from the cache, so the retry after the
+run, and the second read of an item's best listing, send a real request. It
+holds for searches, product pages, both identity pages and the product index.
+A page saying a listing is no longer sold was read, so it is kept.
+
 **The product-index seam.** A competitor that cannot be searched states a
 `ProductIndex`: the urls of its index (Costco's sitemap index), the least body
 that list may be, the fewest products and the most files a whole index may

@@ -360,7 +360,17 @@ export class LiveFetcher implements Fetcher {
     return path.join(this.options.cacheDir, `${key}.html`);
   }
 
-  async fetch(url: string, profile?: FetchProfile): Promise<FetchResult> {
+  /**
+   * 🔴 **Only a page the caller could read is cached or served from the cache.**
+   * B&H answered searches with its own home page (2026-12-23), a whole page,
+   * so it was cached — and the retry after the run read it off the disk and
+   * failed for certain: 28 of 300 items. See `readable` on `Fetcher.fetch`.
+   */
+  async fetch(
+    url: string,
+    profile?: FetchProfile,
+    readable: (body: string) => boolean = () => true,
+  ): Promise<FetchResult> {
     const cached = this.cachePath(url);
     // 🔑 Built once, and with the country LAST and only when set, so a fetch
     // with no profile — or the vendor-default one Newegg and Amazon state —
@@ -376,8 +386,10 @@ export class LiveFetcher implements Fetcher {
     if (this.options.serveFromCache) {
       try {
         const body = await readFile(cached, "utf8");
-        this.cacheHitCount++;
-        return { url, body, cached: true, attempts: 0 };
+        if (readable(body)) {
+          this.cacheHitCount++;
+          return { url, body, cached: true, attempts: 0 };
+        }
       } catch {
         // Not cached; fall through and pay for it.
       }
@@ -455,7 +467,9 @@ export class LiveFetcher implements Fetcher {
 
         this.pagesDelivered++;
         // A read never serves the cache, so it does not write one either.
-        if (this.options.serveFromCache) await this.writeCache(cached, body);
+        if (this.options.serveFromCache) {
+          await this.writeCache(cached, body, readable);
+        }
         await this.jitter();
         return { url, body, cached: false, fetchedAt, attempts: sent };
       } catch (error) {
@@ -475,7 +489,8 @@ export class LiveFetcher implements Fetcher {
   }
 
   /**
-   * Keep a page for a later run. Best effort.
+   * Keep a page for a later ask, if it could be read. Best effort: a `readable`
+   * that throws is the caller's to meet when it parses the page itself.
    *
    * 🔴 **A page in hand is never bought again because the disk refused it.**
    * Inside the attempt loop a write failure read as a failed attempt: the
@@ -484,8 +499,13 @@ export class LiveFetcher implements Fetcher {
    * takes for a throttle and re-reads. Losing the cache entry costs a later
    * run one request; losing the page costs this one up to twelve.
    */
-  private async writeCache(file: string, body: string): Promise<void> {
+  private async writeCache(
+    file: string,
+    body: string,
+    readable: (body: string) => boolean,
+  ): Promise<void> {
     try {
+      if (!readable(body)) return;
       await mkdir(this.options.cacheDir, { recursive: true });
       await writeFile(file, body, "utf8");
     } catch {

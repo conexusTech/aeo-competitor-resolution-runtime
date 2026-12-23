@@ -307,6 +307,17 @@ available.
 
 **Checked by:** resolution-failed-item-retried-after-the-run
 
+#### Scenario: A page that could not be read is asked for again, never re-read from the disk
+- GIVEN a retailer that answers a search or a product page with some other page, such as B&H's home page
+- WHEN the item is retried after the run
+- THEN the page is requested again, and a proper answer resolves the item
+- AND the second request is counted like any other
+- AND the same holds for an identity page that said nothing, and for a product list that was not one or was cut short
+- AND a page that was read is kept and never bought twice, one saying the listing is no longer sold included
+- AND the item is still retried only once
+
+**Checked by:** resolution-retry-asks-an-unread-page-again, resolution-cache-keeps-only-read-pages, resolution-index-asked-again-when-unread
+
 #### Scenario: The retry does not recreate the throttle
 - GIVEN several items deferred from one run
 - WHEN they are retried

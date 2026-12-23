@@ -1083,6 +1083,19 @@
         "distilled": "Distilled by scripts/distil-category.mjs (amazon-product): only the product title, the ASIN, the breadcrumb's browse-node links, what the buy box holds and every row of the product-details table are kept. The adapter's search parse, product-page parse (barcode and model), listing reading and category reader were proven to give identical output on the raw capture and on this file; session values do not survive by construction."
       },
       "gzBytes": 1081
+    },
+    {
+      "name": "bh-search-home-page",
+      "why": "B&H answering a search with its own home page: a whole page of 180,114 bytes with no listing response, so not a results page — what 28 of 300 products got on 2026-12-23, and what the disk cache then kept for the retry",
+      "facts": {
+        "query": "872767009554",
+        "title": "B&H Photo Video Digital Cameras, Photography, Computers",
+        "candidates": null,
+        "capturedOn": "2026-12-23",
+        "capturedThrough": "the vendor, country us, by the lead's session (diagnosis of a-retry-asks-again)",
+        "distilled": "Distilled by scripts/distil-bh.mjs: only the fields the adapter reads are kept, which on this page is an empty state. The adapter's parsers and the category reader were proven to give identical output on the raw capture and on this file; session values do not survive by construction, and test/bh-fixtures.spec.ts checks for every marker known."
+      },
+      "gzBytes": 192
     }
   ]
 }

@@ -59,14 +59,20 @@ async function readIndex(
   index: ProductIndex,
   profile: FetchProfile,
   fetcher: Fetcher,
+  /**
+   * Product files an earlier read found too short in all. 🔴 Such a file still
+   * parses, so only its body can say it is not to be read from the cache again.
+   */
+  tooShort: Set<string>,
 ): Promise<IndexRead> {
   /** A body, or the reason none arrived. Anything else is a defect and throws. */
   const get = async (
     url: string,
     asked: FetchProfile,
+    readable: (body: string) => boolean,
   ): Promise<string | { readonly failure: string }> => {
     try {
-      return (await fetcher.fetch(url, asked)).body;
+      return (await fetcher.fetch(url, asked, readable)).body;
     } catch (error) {
       if (!(error instanceof FetchFailed)) throw error;
       return {
@@ -79,10 +85,11 @@ async function readIndex(
 
   const files: string[] = [];
   for (const url of index.urls) {
-    const body = await get(url, {
-      ...profile,
-      minBodyBytes: index.minListBytes,
-    });
+    const body = await get(
+      url,
+      { ...profile, minBodyBytes: index.minListBytes },
+      (list) => index.parseListing(list) !== null,
+    );
     if (typeof body !== "string") return failed(body.failure);
     if (body.length < index.minListBytes) {
       return failed(
@@ -105,9 +112,15 @@ async function readIndex(
   }
 
   const byId = new Map<string, ProductIndexEntry>();
+  const bodies: string[] = [];
   for (const file of files) {
-    const body = await get(file, profile);
+    const body = await get(
+      file,
+      profile,
+      (products) => index.parse(products) !== null && !tooShort.has(products),
+    );
     if (typeof body !== "string") return failed(body.failure);
+    bodies.push(body);
     const entries = index.parse(body);
     if (entries === null) return failed(`${file} is not a product file`);
     for (const entry of entries) {
@@ -115,6 +128,7 @@ async function readIndex(
     }
   }
   if (byId.size < index.minEntries) {
+    for (const body of bodies) tooShort.add(body);
     return failed(
       `the index read ${byId.size} products, fewer than the ` +
         `${index.minEntries} a whole index holds, so it was cut short or ` +
@@ -131,10 +145,11 @@ export function createIndexCache(
 ): IndexCache {
   let pending: Promise<IndexRead> | null = null;
   let settled: IndexRead | null = null;
+  const tooShort = new Set<string>();
   return {
     read(fetcher) {
       if (pending === null) {
-        const started = readIndex(index, profile, fetcher);
+        const started = readIndex(index, profile, fetcher, tooShort);
         pending = started;
         started.then(
           (result) => {

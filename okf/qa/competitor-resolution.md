@@ -1037,6 +1037,69 @@ attempt and answers thereafter.
 
 Every item settles with no failure, and each is reported exactly once.
 
+### Check: resolution-retry-asks-an-unread-page-again
+
+**Requirement:** A page that could not be read is asked for again, never re-read from the disk
+**Surface:** `runList`, `resolveItem` and `LiveFetcher` with a real disk cache
+**Automated:** `test/a-retry-asks-again.spec.ts` — "a search first answered with B&H's home page is sent again, and resolves", "a product page first answered with the home page is sent again, the good search is not", "an identity page that said nothing is sent again, one that did is not", "still retries once only: a page never read is asked twice, and the item fails", "a page saying the item is no longer sold is an answer: kept, not bought again"
+
+**Do**
+
+```bash
+npx vitest run test/a-retry-asks-again.spec.ts -t "asked again by the retry"
+```
+
+**Expect**
+
+Five pass. B&H's real home page answers the first request and its real results
+page the second: the run sends both, charges both to the item, and verifies it.
+Pages that were read are requested once. 🔴 Mutation: caching every body sends
+one request and files the item as an error.
+
+---
+
+### Check: resolution-cache-keeps-only-read-pages
+
+**Requirement:** A page that could not be read is asked for again, never re-read from the disk
+**Surface:** `LiveFetcher.fetch`, `RequestMeter.fetch`
+**Automated:** `test/a-retry-asks-again.spec.ts` — "serves a good page without buying it twice, through a meter too", "returns an unreadable page and asks again next time, each ask metered", "never serves an unreadable page an earlier container left on the disk", "two items asking at once: the unreadable answer never replaces the good one", "a reader that throws costs the cache entry, never a second request"
+
+**Do**
+
+```bash
+npx vitest run test/a-retry-asks-again.spec.ts -t "keeps only a page its caller could read"
+```
+
+**Expect**
+
+Five pass. A good page is bought once; an unreadable one is returned, metered and
+asked for again, even where it was already on the disk; of two answers to one url
+arriving together, the readable one is what the cache holds. 🔴 Mutations:
+writing without the test, serving without it, and a meter that drops the
+argument each redden a named test.
+
+---
+
+### Check: resolution-index-asked-again-when-unread
+
+**Requirement:** A page that could not be read is asked for again, never re-read from the disk
+**Surface:** `createIndexCache` over `LiveFetcher`
+**Automated:** `test/a-retry-asks-again.spec.ts` — "the list came back as another page", "a product file came back as another page", "a product file came back cut short"
+
+**Do**
+
+```bash
+npx vitest run test/a-retry-asks-again.spec.ts -t "product index read badly"
+```
+
+**Expect**
+
+Three pass. After the failure is forgotten, the bad file is requested again and the
+index is read; a file that was good is not bought twice. A file cut short still
+parses, so it is told by the index holding too few products.
+
+---
+
 ### Check: resolution-retry-runs-one-at-a-time
 
 **Requirement:** The retry does not recreate the throttle

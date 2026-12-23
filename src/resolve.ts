@@ -349,10 +349,12 @@ async function tryFetch(
    * client's catalogue or the search engine: a competitor's country and
    * timeout say nothing about how those pages are fetched.
    */
-  profile?: FetchProfile,
+  profile: FetchProfile | undefined,
+  /** Whether the body told its reader anything; see `Fetcher.fetch`. */
+  readable: (body: string) => boolean,
 ): Promise<{ body: string | null; fetchFailed: boolean }> {
   try {
-    const result = await fetcher.fetch(url, profile);
+    const result = await fetcher.fetch(url, profile, readable);
     return { body: result.body, fetchFailed: false };
   } catch (error) {
     if (error instanceof FetchFailed) return { body: null, fetchFailed: true };
@@ -419,14 +421,18 @@ async function establishIdentity(
       "{sku}",
       encodeURIComponent(request.clientSku),
     );
-    const attempt = await tryFetch(fetcher, url);
+    const read = (document: string) =>
+      identityFromStructuredData({ ...request, document });
+    const attempt = await tryFetch(
+      fetcher,
+      url,
+      undefined,
+      (body) => read(body) !== null,
+    );
     if (attempt.fetchFailed) fetchFailed = true;
     const body = attempt.body;
     if (body !== null) {
-      const fromCatalogue = identityFromStructuredData({
-        ...request,
-        document: body,
-      });
+      const fromCatalogue = read(body);
       if (fromCatalogue !== null) {
         found.set("client-catalogue", fromCatalogue);
         if (
@@ -446,14 +452,18 @@ async function establishIdentity(
       "{query}",
       encodeURIComponent(request.barcode),
     );
-    const attempt = await tryFetch(fetcher, url);
+    const read = (document: string) =>
+      identityFromSearchResults({ ...request, document });
+    const attempt = await tryFetch(
+      fetcher,
+      url,
+      undefined,
+      (body) => read(body) !== null,
+    );
     if (attempt.fetchFailed) fetchFailed = true;
     const body = attempt.body;
     if (body !== null) {
-      const inferred = identityFromSearchResults({
-        ...request,
-        document: body,
-      });
+      const inferred = read(body);
       if (inferred !== null) {
         found.set("search-inference", {
           partNumber: inferred.partNumber,
@@ -668,6 +678,7 @@ async function resolveCounted(
       fetcher,
       adapter.buildSearchUrl(query),
       adapter.fetchProfile,
+      (page) => adapter.parseSearchResults(page) !== null,
     );
     if (body === null) {
       unfetched++;
@@ -723,6 +734,9 @@ async function resolveCounted(
       fetcher,
       candidate.url,
       adapter.fetchProfile,
+      (page) =>
+        adapter.parseProductPage(page) !== null ||
+        adapter.isNoLongerSoldPage?.(page) === true,
     );
     probes++;
     tally.probes = probes;

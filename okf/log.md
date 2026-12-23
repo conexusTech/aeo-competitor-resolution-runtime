@@ -1,5 +1,8 @@
 # OKF Log
 
+- **Update** — the retry after a run asks again for a page nobody could read (2026-12-24, `a-retry-asks-again`): the disk cache keeps and serves only pages their caller could read. Searches, product pages, both identity pages and the product index had the same fault. On 2026-12-23 B&H answered 28 of 300 searches with its home page, and every retry read that page back off the disk.
+- **Learning** — 🔴 **A cache of answers must know what an answer is.** The fetcher judged a page by its size and its status, and a retailer's home page passes both. Only the reader knows, so the reader is asked before a page is kept.
+
 - **Update** — Amazon is asked the barcode first (2026-12-24, `amazon-is-asked-the-barcode-first`): its adapter said a barcode could not be searched there, and it can. Measured 2026-12-23: for 19 products proven on 2026-12-20 and lost since, the UPC search returned the right listing first for 17; of 30 filed not carried, its first two results proved 11. Newegg re-measured the same day (3 barcodes, 0 results each) and stays as it was.
 - **Learning** — ⚠️ **Being returned for the barcode is not evidence.** Amazon answers some barcodes it does not know with 48 unrelated listings. Turning the search on alone made one of them the proposal in place of the listing that named the part number, and filled the runaway limit so the next part-number search was never asked. Both were found by test before release.
 

@@ -84,8 +84,16 @@ export interface Fetcher {
    * @param profile How the competitor's pages must be fetched. Absent for a
    * page that is not a competitor's — the client's catalogue, the search
    * engine — which the vendor fetches with its defaults.
+   *
+   * @param readable Whether a body is a page the caller can read. Absent = any
+   * body is. An unreadable page is still returned, but never kept in a cache nor
+   * served from one, so asking again sends another request.
    */
-  fetch(url: string, profile?: FetchProfile): Promise<FetchResult>;
+  fetch(
+    url: string,
+    profile?: FetchProfile,
+    readable?: (body: string) => boolean,
+  ): Promise<FetchResult>;
 
   /**
    * A PNG of the page, rendered by the proxy.
