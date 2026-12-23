@@ -150,38 +150,52 @@ describe("the committed fixtures", () => {
   });
 });
 
+/** What makes a body a product page: its title. */
+const TITLE = '<span id="productTitle">A product</span>';
+
 describe("Amazon's product page states the model", () => {
   it("reads `Item model number` off the iPad Air's page, which publishes no barcode", () => {
     const page = parseProductPage(PAGE_IPAD);
     expect(PAGE_IPAD).toContain(MODEL_ROW_VALUE);
-    expect(page.model).toBe("MH304LL/A");
-    expect(page.barcode).toBeNull();
-    expect(page.additionalBarcodes).toEqual([]);
+    expect(page?.model).toBe("MH304LL/A");
+    expect(page?.barcode).toBeNull();
+    expect(page?.additionalBarcodes).toEqual([]);
   });
 
   it("reads `Mfr Part Number` off the committed G.SKILL page, beside its barcode", () => {
     const page = parseProductPage(PAGE_GSKILL);
-    expect(page.model).toBe("F5-6000J3636F16GX2-FX5");
-    expect(page.barcode).toBe("04713294232687");
+    expect(page?.model).toBe("F5-6000J3636F16GX2-FX5");
+    expect(page?.barcode).toBe("04713294232687");
   });
 
   it("prefers the manufacturer's part number to a model number that differs (SYNTHETIC)", () => {
     const page = parseProductPage(
-      `<table>${detailRow("Model Number", "FLARE-X5")}` +
+      `${TITLE}<table>${detailRow("Model Number", "FLARE-X5")}` +
         `${detailRow("Mfr Part Number", "F5-6000J3636F16GX2-FX5")}</table>`,
     );
-    expect(page.model).toBe("F5-6000J3636F16GX2-FX5");
+    expect(page?.model).toBe("F5-6000J3636F16GX2-FX5");
   });
 
   it("CONTROL: a `Model Name` is not a model number (SYNTHETIC)", () => {
     const page = parseProductPage(
-      `<table>${detailRow("Model Name", "Flare X5 Series")}</table>`,
+      `${TITLE}<table>${detailRow("Model Name", "Flare X5 Series")}</table>`,
     );
-    expect(page.model ?? null).toBeNull();
+    expect(page?.barcode).toBeNull();
+    expect(page?.model ?? null).toBeNull();
   });
 
   it("CONTROL: a page with no details table states no model", () => {
-    expect(parseProductPage(SEARCH_IPAD).model ?? null).toBeNull();
+    const page = parseProductPage(TITLE);
+    expect(page?.barcode).toBeNull();
+    expect(page?.model ?? null).toBeNull();
+  });
+
+  it.each([
+    ["a search page", SEARCH_IPAD],
+    ["a robot check", "<title>Robot Check</title>"],
+    ["an empty body", ""],
+  ])("🔴 is not read out of %s, which is no product page", (_, body) => {
+    expect(parseProductPage(body)).toBeNull();
   });
 });
 

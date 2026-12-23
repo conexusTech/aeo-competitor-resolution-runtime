@@ -6,6 +6,7 @@ import { gunzipSync } from "node:zlib";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { amazonAdapter } from "../src/adapters/amazon.js";
 import { bhAdapter } from "../src/adapters/bh.js";
 import type { ProductIndex, ProductIndexEntry } from "../src/adapters/types.js";
 import { LIVE_DEFAULTS, LiveFetcher } from "../src/fetcher/live.js";
@@ -164,6 +165,56 @@ describe("an item whose page could not be read is asked again by the retry", () 
     await run(live());
     expect(seen.times(IDENTITY)).toBeGreaterThan(LIVE_DEFAULTS.attempts);
     expect(seen.times(PRODUCT)).toBe(1);
+  });
+});
+
+describe("an Amazon page that is not a product page", () => {
+  const CPU = {
+    barcode: "735858550444",
+    clientSku: "SKU-1",
+    partNumber: "BX80768265KF",
+    brand: "Intel",
+  };
+  const ROBOT_CHECK = whole(
+    '<html><body><form action="/errors/validateCaptcha"><h4>Enter the characters you see below</h4></form></body></html>',
+  );
+  const PAGE = whole(raw("amazon-pdp-265kf-upc"));
+  const DP = "https://www.amazon.com/dp/B0DFK2WHF8";
+  const amazonRun = (first: string) => {
+    const seen = vendor({
+      [amazonAdapter.buildSearchUrl(CPU.barcode)]: [
+        whole(raw("amazon-search-upc-265kf")),
+      ],
+      [DP]: [first, PAGE],
+      ...Object.fromEntries(
+        ["Intel BX80768265KF", "BX80768265KF"].map((q) => [
+          amazonAdapter.buildSearchUrl(q),
+          [whole(raw("amazon-search-no-results"))],
+        ]),
+      ),
+    });
+    return runList([CPU], amazonAdapter, live(), {
+      ...RUN_DEFAULTS,
+      ...DEFAULT_OPTIONS,
+      clientCatalogueUrlTemplate: null,
+      runDir: path.join(dir, "run"),
+    }).then(([r]) => ({ r, seen }));
+  };
+
+  it.each([
+    ["a robot check", ROBOT_CHECK],
+    ["a page cut short before its title", whole("<html><head></head><body>")],
+  ])("🔴 %s is asked for again, and the item is proven", async (_, first) => {
+    const { r, seen } = await amazonRun(first);
+    expect(seen.times(DP)).toBe(2);
+    expect(r?.outcome).toBe("verified");
+    expect(r?.failure).toBeNull();
+  });
+
+  it("CONTROL: a product page is bought once", async () => {
+    const { r, seen } = await amazonRun(PAGE);
+    expect(seen.times(DP)).toBe(1);
+    expect(r?.outcome).toBe("verified");
   });
 });
 

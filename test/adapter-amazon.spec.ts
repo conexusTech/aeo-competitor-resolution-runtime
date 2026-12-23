@@ -298,6 +298,9 @@ describe("parseSearchResults tells a results page from anything else", () => {
   });
 });
 
+/** What makes a body a product page: its title. */
+const TITLE = '<span id="productTitle">A product</span>';
+
 describe("parseProductPage against a real product page", () => {
   /**
    * 🔴 The label is `Global Trade Identification Number`, not `UPC`. The
@@ -306,11 +309,11 @@ describe("parseProductPage against a real product page", () => {
    * nothing here.
    */
   it("extracts the barcode published under a spelled-out GTIN label", () => {
-    expect(parseProductPage(PDP).barcode).toBe("04713294232687");
+    expect(parseProductPage(PDP)?.barcode).toBe("04713294232687");
   });
 
   it("finds no second barcode on a page whose field holds one value", () => {
-    expect(parseProductPage(PDP).additionalBarcodes).toEqual([]);
+    expect(parseProductPage(PDP)?.additionalBarcodes).toEqual([]);
   });
 
   /**
@@ -323,15 +326,16 @@ describe("parseProductPage against a real product page", () => {
     const noise = (PDP.toLowerCase().match(/upc/g) ?? []).length;
     expect(noise).toBeGreaterThanOrEqual(16);
     // The one value found is the GTIN row, not any of them.
-    expect(parseProductPage(PDP).barcode).not.toMatch(/pickup|makeup|signup/i);
+    expect(parseProductPage(PDP)?.barcode).not.toMatch(/pickup|makeup|signup/i);
   });
 
   it("reports no barcode for a details table that publishes none", () => {
     const html =
+      TITLE +
       '<th class="prodDetSectionEntry">Brand</th><td class="prodDetAttrValue">G.SKILL</td>';
     const parsed = parseProductPage(html);
-    expect(parsed.barcode).toBeNull();
-    expect(parsed.additionalBarcodes).toEqual([]);
+    expect(parsed?.barcode).toBeNull();
+    expect(parsed?.additionalBarcodes).toEqual([]);
   });
 
   /**
@@ -343,18 +347,20 @@ describe("parseProductPage against a real product page", () => {
    */
   it("splits a field holding more than one barcode", () => {
     const html =
+      TITLE +
       '<th class="prodDetSectionEntry">UPC</th>' +
       '<td class="prodDetAttrValue">812348010548 191120055664</td>';
     const parsed = parseProductPage(html);
-    expect(parsed.barcode).toBe("812348010548");
-    expect(parsed.additionalBarcodes).toEqual(["191120055664"]);
+    expect(parsed?.barcode).toBe("812348010548");
+    expect(parsed?.additionalBarcodes).toEqual(["191120055664"]);
   });
 
   it("accepts the short UPC label too, not only the spelled-out one", () => {
     const html =
+      TITLE +
       '<th class="prodDetSectionEntry">UPC</th>' +
       '<td class="prodDetAttrValue">812348010548</td>';
-    expect(parseProductPage(html).barcode).toBe("812348010548");
+    expect(parseProductPage(html)?.barcode).toBe("812348010548");
   });
 
   /**
@@ -367,26 +373,28 @@ describe("parseProductPage against a real product page", () => {
       '<tr>      <td class="a-color-secondary a-size-base a-text-left prodDetSectionEntry a-text-bold" ' +
       `role="rowheader"> ${label} </td>     <td class="a-size-base prodDetAttrValue">    ${value}   </td> </tr>`;
     const parsed = parseProductPage(
-      row("Number of Items", "1") +
+      TITLE +
+        row("Number of Items", "1") +
         row("UPC", "889523033784") +
         row("Mfr Part Number", "B650M AORUS ELITE AX"),
     );
-    expect(parsed.barcode).toBe("889523033784");
-    expect(parsed.additionalBarcodes).toEqual([]);
-    expect(parsed.model).toBe("B650M AORUS ELITE AX");
+    expect(parsed?.barcode).toBe("889523033784");
+    expect(parsed?.additionalBarcodes).toEqual([]);
+    expect(parsed?.model).toBe("B650M AORUS ELITE AX");
   });
 
   it("never gives a barcode row the value of the row after it", () => {
     const html =
+      TITLE +
       '<tr><td class="x prodDetSectionEntry a-text-bold" role="rowheader">UPC</td><td class="a-size-base"></td></tr>' +
       '<tr><td class="x prodDetSectionEntry a-text-bold" role="rowheader">ASIN</td><td class="prodDetAttrValue">889523033784</td></tr>';
-    expect(parseProductPage(html).barcode).toBeNull();
+    expect(parseProductPage(html)?.barcode).toBeNull();
   });
 
   it("leaves the value verbatim, zero padding included", () => {
     // gtinCore reconciles encodings at compare time; normalising here would
     // discard what the retailer actually said.
-    expect(parseProductPage(PDP).barcode).toMatch(/^0/);
+    expect(parseProductPage(PDP)?.barcode).toMatch(/^0/);
   });
 });
 

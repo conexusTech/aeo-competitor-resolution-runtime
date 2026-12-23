@@ -1,5 +1,7 @@
 # OKF Log
 
+- **Update** — an Amazon page with no product title is a page nobody read (2026-12-24, `a-retry-asks-again`, after review): its parser answered every body, so a robot check read as a listing without a barcode, was kept on the disk, and the item was filed as not carried with no failure. Every captured Amazon product page has the title, 56 of 56.
+
 - **Update** — Amazon's unrelated barcode answers no longer spend an item's pages (2026-12-24, `amazon-is-asked-the-barcode-first`, after review): that Amazon can answer a barcode with unrelated listings is now a fact on its adapter, and where the barcode proves nothing they are dropped unless they name the part number. They had stood ahead of the part-number search's results and taken all eight probes, so a right listing with a plain title was filed as not carried. Best Buy and B&H are back to treating a barcode hit as evidence.
 - **Learning** — 🔴 **A rule about one competitor's search belongs on its adapter.** Written for every competitor, the guard against Amazon's noise took real evidence away from Best Buy. And guarding what a noisy listing may become is not enough: it also spends the budget the right one needs.
 

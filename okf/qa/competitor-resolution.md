@@ -1058,6 +1058,27 @@ one request and files the item as an error.
 
 ---
 
+### Check: resolution-amazon-robot-check-is-asked-again
+
+**Requirement:** A page that could not be read is asked for again, never re-read from the disk
+**Surface:** the Amazon adapter's `parseProductPage`, `runList` with a real `LiveFetcher`
+**Automated:** `test/a-retry-asks-again.spec.ts` — "an Amazon page that is not a product page"; `test/amazon-reads-the-model-number-on-its-page.spec.ts` — "is not read out of %s, which is no product page"
+
+**Do**
+
+```bash
+npx vitest run test/a-retry-asks-again.spec.ts test/amazon-reads-the-model-number-on-its-page.spec.ts -t "not a product page|no product page"
+```
+
+**Expect**
+
+Six pass. A robot check over 2,000 bytes, and a page cut short before its title,
+are each asked for again, and the real page that follows proves the item. A
+product page is bought once. 🔴 Mutation: without the title test both files turn
+red, five in all.
+
+---
+
 ### Check: resolution-cache-keeps-only-read-pages
 
 **Requirement:** A page that could not be read is asked for again, never re-read from the disk

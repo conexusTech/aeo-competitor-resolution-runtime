@@ -301,7 +301,15 @@ export function parseSearchResults(html: string): ParsedCandidate[] | null {
   return out.length === 0 ? null : out;
 }
 
-export function parseProductPage(html: string): ParsedProduct {
+/**
+ * What a product page publishes, or `null` where the body is not one.
+ *
+ * 🔴 A robot check or a page cut short has no product title. Read as a listing
+ * without a barcode, it was cached and never asked for again.
+ */
+export function parseProductPage(html: string): ParsedProduct | null {
+  if (!html.includes(PRODUCT_TITLE)) return null;
+
   const values: string[] = [];
   /** Each part-number label's first value, by label. */
   const models = new Map<string, string>();
@@ -564,11 +572,11 @@ function offerInStock(offer: string): boolean | null {
  * field it publishes empty, so a page publishing no barcode reads `null`.
  */
 export function readListingPage(html: string): ListingPageResult {
-  if (!html.includes(PRODUCT_TITLE)) {
+  const product = parseProductPage(html);
+  if (product === null) {
     return { kind: "not-a-product-page", detail: "no product title" };
   }
 
-  const product = parseProductPage(html);
   // 🔴 A renewed copy is a listing of its own: no new price, no new stock.
   const preOwned = isPreOwned(product.title ?? "");
   const offer = featuredOffer(html);

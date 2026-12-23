@@ -193,7 +193,7 @@ describe("Amazon: the deepest browse node in the product page's breadcrumb", () 
       url: "https://www.amazon.com/b?node=172500",
     };
     const html = raw("amazon-pdp-gtin-labelled");
-    expect(amazon.parseProductPage(html).category).toEqual(memory);
+    expect(amazon.parseProductPage(html)?.category).toEqual(memory);
     expect(categoryOfReading(amazon.readListingPage(html))).toEqual(memory);
   });
 
