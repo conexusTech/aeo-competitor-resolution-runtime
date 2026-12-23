@@ -553,7 +553,7 @@ describe("the adapter reads a product page it already knows", () => {
   it("CONTROL: reading leaves the resolution parse as it was, but for the title", () => {
     // The resolution path collapses an empty barcode to null; reading must not
     // have changed that, or the 53-row split moves.
-    expect(parseNeweggProduct(PAGES.barcodeEmpty).barcode).toBeNull();
+    expect(parseNeweggProduct(PAGES.barcodeEmpty)?.barcode).toBeNull();
     expect(parseNeweggProduct(PAGES.barcode12)).toEqual({
       barcode: "065030870382",
       additionalBarcodes: [],

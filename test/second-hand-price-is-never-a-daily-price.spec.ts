@@ -162,8 +162,8 @@ describe("the retailers' other answers", () => {
     [
       "Amazon",
       amazonAdapter,
-      '<span id="productTitle"> Blue Yeti (Renewed) </span>',
-      '<span id="productTitle"> Blue Yeti </span>',
+      '<html><span id="productTitle"> Blue Yeti (Renewed) </span></html>',
+      '<html><span id="productTitle"> Blue Yeti </span></html>',
     ],
     [
       "Newegg",

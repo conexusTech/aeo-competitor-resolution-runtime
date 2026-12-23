@@ -1,5 +1,8 @@
 # OKF Log
 
+- **Update** — an Amazon page cut short after its title, and a Newegg block page, are pages nobody read (2026-12-24, `a-retry-asks-again`, after a second review). Both were kept as listings publishing no barcode: Amazon's was filed as not carried, Newegg's was sent to a person. Each is asked for again now, and fails the item if it is never read.
+- **Learning** — ⚠️ **A page holding `</html>` is not a page that ended.** Amazon's scripts carry whole documents, so 87 of 259 raw pages have one before their own title. The test is that one comes after it.
+
 - **Update** — a product Amazon sells only as renewed is found (2026-12-24, `amazon-is-asked-the-barcode-first`, after a second review): the barcode stage's two pages went to the new listings, so a renewed one behind two unrelated ones was never opened and the item was filed as not carried. Where both prove nothing the stage opens one second-hand listing more, and proves it with no price. An item's ceiling is 21 pages, from 20.
 
 - **Update** — a run remembers that a listing's page said it is refurbished (2026-12-24, `bestbuy-refurbished-is-not-a-new-price`, after a second review): it had remembered the page's barcodes only, so a listing whose search result looks new was proven by the item's own retry, or by a later item, with the refurbished price. One test now answers "is this second-hand" at every choice: the search result, the page this item read, or the page the run read before. A listing that fails once and then says it is refurbished is no longer held back as a new listing nobody read.

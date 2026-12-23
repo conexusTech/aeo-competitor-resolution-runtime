@@ -127,6 +127,7 @@ describe("the rehearsal corpus", () => {
         "ItemDetail"
       ] as Record<string, unknown>;
       const parsed = parseProductPage(page);
+      if (parsed === null) throw new Error(`${name} is a product page`);
       const distilled = productPage({
         title: parsed.title,
         item: String(detail["Item"]),

@@ -88,12 +88,12 @@ const results = (cards: readonly (readonly [string, string])[]): string =>
     )
     .join("");
 const product = (barcode: string | null): string =>
-  '<span id="productTitle">Widget</span><table>' +
+  '<html><body><span id="productTitle">Widget</span><table>' +
   (barcode === null
     ? ""
     : '<tr><th class="prodDetSectionEntry"> UPC </th>' +
       `<td class="prodDetAttrValue"> ${barcode} </td></tr>`) +
-  "</table>";
+  "</table></body></html>";
 
 const UNRELATED = Array.from(
   { length: 48 },

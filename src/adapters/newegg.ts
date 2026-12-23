@@ -36,6 +36,8 @@ const INITIAL_STATE_ANCHOR = "window.__initialState__ =";
 const WAREHOUSE_ITEM_ID = /^\d{2}-\d{3}-\d{3}$/;
 const PUBLIC_ID_PREFIX = "N82E168";
 
+/** On every product page, whatever it holds: 91 of 255 publish it empty. */
+const BARCODE_KEY = '"UPCCode":';
 const BARCODE_FIELD = /"UPCCode":"([^"]*)"/;
 
 /**
@@ -210,7 +212,8 @@ const titleOf = (item: Record<string, unknown> | null): string | null =>
   str(asRecord(item?.["Description"])?.["Title"]);
 
 /**
- * The fields resolution needs from a product page.
+ * The fields resolution needs from a product page, or `null` where the body has
+ * no `UPCCode` key: a block, or another page, never a listing without a barcode.
  *
  * 🔴 **An empty barcode is a different answer from an absent one, and from a
  * disagreeing one.** Measured: all 255 captured product pages carry the
@@ -221,7 +224,8 @@ const titleOf = (item: Record<string, unknown> | null): string | null =>
  * makes an item *unverifiable*, the second is a mismatch. `null` here is what
  * lets the pipeline tell them apart.
  */
-export function parseProductPage(html: string): ParsedProduct {
+export function parseProductPage(html: string): ParsedProduct | null {
+  if (!html.includes(BARCODE_KEY)) return null;
   const match = BARCODE_FIELD.exec(html);
   const raw = match?.[1] ?? null;
   return {

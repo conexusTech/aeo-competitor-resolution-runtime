@@ -270,12 +270,13 @@ describe("Newegg and Amazon are unchanged", () => {
   };
 
   it("🔴 Newegg's page parse states no price and no stock on any committed product page", () => {
-    const pages = corpus().filter((e) => e.url.includes("newegg.com/p/"));
+    // `/p/pl?` is a search.
+    const pages = corpus().filter((e) => /\/p\/(?!pl\?)/.test(e.url));
     const fixtures = readdirSync(
       fileURLToPath(new URL("./raw/", import.meta.url)),
     ).filter((n) => n.startsWith("pdp-"));
     // Not vacuous: there are real pages here, and each parsed to a page.
-    expect(pages.length + fixtures.length).toBeGreaterThan(50);
+    expect([pages.length, fixtures.length]).toEqual([255, 4]);
     for (const body of [...pages.map((p) => p.body), ...fixtures.map(raw)]) {
       const parsed = neweggAdapter.parseProductPage(body);
       expect(parsed).not.toBeNull();

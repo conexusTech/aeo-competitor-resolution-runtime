@@ -123,7 +123,7 @@ describe("Newegg: the deepest category link in the product page's breadcrumb", (
     ];
     for (const [name, category] of cases) {
       const html = raw(name);
-      expect([name, newegg.parseProductPage(html).category]).toEqual([
+      expect([name, newegg.parseProductPage(html)?.category]).toEqual([
         name,
         category,
       ]);
@@ -148,7 +148,7 @@ describe("Newegg: the deepest category link in the product page's breadcrumb", (
       "/SubCategory/ID-696",
       "/BrandSubCat/ID-1-696",
     );
-    expect(newegg.parseProductPage(html).category).toEqual({
+    expect(newegg.parseProductPage(html)?.category).toEqual({
       id: "cat-358",
       name: "Home Video Accessories",
       url: "https://www.newegg.com/Home-Video-Accessories/Category/ID-358",

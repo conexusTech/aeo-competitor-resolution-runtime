@@ -1062,20 +1062,44 @@ one request and files the item as an error.
 
 **Requirement:** A page that could not be read is asked for again, never re-read from the disk
 **Surface:** the Amazon adapter's `parseProductPage`, `runList` with a real `LiveFetcher`
-**Automated:** `test/a-retry-asks-again.spec.ts` — "an Amazon page that is not a product page"; `test/amazon-reads-the-model-number-on-its-page.spec.ts` — "is not read out of %s, which is no product page"
+**Automated:** `test/a-retry-asks-again.spec.ts` — "an Amazon page that is not a product page"; `test/amazon-reads-the-model-number-on-its-page.spec.ts` — "is not read out of %s, which is no product page"; `test/adapter-amazon.spec.ts` — "reads a page cut short after its title as no page, for a run and a daily read"
 
 **Do**
 
 ```bash
-npx vitest run test/a-retry-asks-again.spec.ts test/amazon-reads-the-model-number-on-its-page.spec.ts -t "not a product page|no product page"
+npx vitest run test/a-retry-asks-again.spec.ts test/amazon-reads-the-model-number-on-its-page.spec.ts test/adapter-amazon.spec.ts -t "an Amazon page that is not a product page|no product page|cut short after its title"
 ```
 
 **Expect**
 
-Six pass. A robot check over 2,000 bytes, and a page cut short before its title,
-are each asked for again, and the real page that follows proves the item. A
-product page is bought once. 🔴 Mutation: without the title test both files turn
-red, five in all.
+Nine pass. A robot check over 2,000 bytes, and a page cut short before its title or
+after it, are each asked for again, and the real page that follows proves the item.
+A product page is bought once. A daily read of a page cut short answers
+`not-a-product-page`. 🔴 Mutations: without the title test, or without the test that
+the page ends after its title, checks turn red; taking any `</html>` on the page for
+its end is caught by a real page, whose scripts hold two before the title.
+
+---
+
+### Check: resolution-newegg-block-page-is-asked-again
+
+**Requirement:** A page that could not be read is asked for again, never re-read from the disk
+**Surface:** the Newegg adapter's `parseProductPage`, `runList` with a real `LiveFetcher`
+**Automated:** `test/a-retry-asks-again.spec.ts` — "a Newegg page that is not a product page"; `test/adapter-newegg.spec.ts` — "reads a page with no barcode field at all as no product page", "reports an EMPTY barcode as null, not as an empty string", "a field holding no text is a page with no barcode"; `test/evidence-from-the-page.spec.ts` — "Newegg's page parse states no price and no stock on any committed product page"
+
+**Do**
+
+```bash
+npx vitest run test/a-retry-asks-again.spec.ts test/adapter-newegg.spec.ts test/evidence-from-the-page.spec.ts -t "a Newegg page that is not a product page|no barcode field at all|EMPTY barcode|holding no text|any committed product page"
+```
+
+**Expect**
+
+Seven pass. A block page over 2,000 bytes is asked for again and the real page
+proves the item; blocked on both tries, the item is a failure. All 259 committed
+product pages are read as product pages, the 91 with an empty barcode among them,
+and one of those is bought once. 🔴 Mutation: without the field test the block page
+is kept, and the item is sent to a person as publishing no barcode.
 
 ---
 

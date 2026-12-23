@@ -125,7 +125,7 @@ describe("parseSearchResults, on real pages", () => {
 
 describe("parseProductPage, on real pages", () => {
   it("reads a 12-digit barcode verbatim", () => {
-    expect(parseProductPage(raw("pdp-barcode-12")).barcode).toBe(
+    expect(parseProductPage(raw("pdp-barcode-12"))?.barcode).toBe(
       "065030870382",
     );
   });
@@ -133,7 +133,7 @@ describe("parseProductPage, on real pages", () => {
   it("reads a zero-padded 14-digit barcode verbatim, without normalising it", () => {
     // Verbatim matters: normalising here would discard the evidence of what the
     // retailer actually published. Comparison is the caller's job.
-    expect(parseProductPage(raw("pdp-barcode-14")).barcode).toBe(
+    expect(parseProductPage(raw("pdp-barcode-14"))?.barcode).toBe(
       "00097855114693",
     );
   });
@@ -147,7 +147,7 @@ describe("parseProductPage, on real pages", () => {
     // Measured across all 255 captured product pages: 6 distinct genuine
     // EAN-13s, GS1 prefixes 502, 471, 426, 509 and 695 — all non-US, which is
     // exactly the import case in question. This fixture is one of them.
-    const barcode = parseProductPage(raw("pdp-barcode-13")).barcode;
+    const barcode = parseProductPage(raw("pdp-barcode-13"))?.barcode;
     expect(barcode).toBe("5028551561707");
     expect(barcode).toHaveLength(13);
     expect(barcode?.startsWith("0")).toBe(false); // not a padded UPC-A
@@ -159,11 +159,23 @@ describe("parseProductPage, on real pages", () => {
     // comparable" and "names a different product" collapsed into one outcome.
     // They are different findings: the first is unverifiable, the second is a
     // mismatch. `null` is what lets the pipeline tell them apart.
-    expect(parseProductPage(raw("pdp-barcode-empty")).barcode).toBeNull();
+    expect(parseProductPage(raw("pdp-barcode-empty"))?.barcode).toBeNull();
   });
 
-  it("reports null for markup with no barcode field at all", () => {
-    expect(parseProductPage("<html><body>x</body></html>").barcode).toBeNull();
+  it("🔴 reads a page with no barcode field at all as no product page", () => {
+    // Every captured product page carries the field, empty or not, so a page
+    // without it is a block, or another page: never "publishes no barcode".
+    expect(parseProductPage("<html><body>x</body></html>")).toBeNull();
+    expect(parseProductPage(raw("search-many-results"))).toBeNull();
+  });
+
+  it("a field holding no text is a page with no barcode (SYNTHETIC)", () => {
+    const html = raw("pdp-barcode-empty").replace(
+      '"UPCCode":""',
+      '"UPCCode":null',
+    );
+    expect(html).toContain('"UPCCode":null');
+    expect(parseProductPage(html)?.barcode).toBeNull();
   });
 });
 

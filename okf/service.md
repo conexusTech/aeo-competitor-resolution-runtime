@@ -206,7 +206,9 @@ state an answer rather than inherit one: `querySupport` (including
 product page `sellerName`, `isFirstParty`, `unverifiableReason` and
 `category`.
 `parseProductPage` may return `null`, meaning the body is not a product page;
-that is a probe nobody answered, never a listing without a barcode.
+that is a probe nobody answered, never a listing without a barcode. At Amazon a
+product page has a title and ends after it; at Newegg it has the `UPCCode` field,
+empty or not.
 
 **Barcode first.** Where `barcodeIsSearchable` is true, the barcode is asked
 before anything is bought to identify the item: its core zero-padded to 12

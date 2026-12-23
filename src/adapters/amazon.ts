@@ -304,11 +304,14 @@ export function parseSearchResults(html: string): ParsedCandidate[] | null {
 /**
  * What a product page publishes, or `null` where the body is not one.
  *
- * 🔴 A robot check or a page cut short has no product title. Read as a listing
- * without a barcode, it was cached and never asked for again.
+ * 🔴 A robot check has no product title, and a page cut short has no `</html>`
+ * after it. Read as a listing without a barcode, it was cached and never asked
+ * for again. ⚠️ After it: scripts ahead of the title carry `</html>` too, on 87
+ * of 259 raw pages; all 259 have the one that ends the page.
  */
 export function parseProductPage(html: string): ParsedProduct | null {
-  if (!html.includes(PRODUCT_TITLE)) return null;
+  const title = html.indexOf(PRODUCT_TITLE);
+  if (title < 0 || !html.includes("</html>", title)) return null;
 
   const values: string[] = [];
   /** Each part-number label's first value, by label. */
@@ -574,7 +577,12 @@ function offerInStock(offer: string): boolean | null {
 export function readListingPage(html: string): ListingPageResult {
   const product = parseProductPage(html);
   if (product === null) {
-    return { kind: "not-a-product-page", detail: "no product title" };
+    return {
+      kind: "not-a-product-page",
+      detail: html.includes(PRODUCT_TITLE)
+        ? "a product page cut short before its end"
+        : "no product title",
+    };
   }
 
   // 🔴 A renewed copy is a listing of its own: no new price, no new stock.

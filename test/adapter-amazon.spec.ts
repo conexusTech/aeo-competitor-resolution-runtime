@@ -9,6 +9,7 @@ import {
   amazonAdapter,
   parseProductPage,
   parseSearchResults,
+  readListingPage,
   splitResultCells,
 } from "../src/adapters/amazon.js";
 import manifest from "./raw/manifest.json" with { type: "json" };
@@ -298,8 +299,9 @@ describe("parseSearchResults tells a results page from anything else", () => {
   });
 });
 
-/** What makes a body a product page: its title. */
-const TITLE = '<span id="productTitle">A product</span>';
+/** A whole product page around `rows`: its title, and its end. */
+const pageOf = (rows: string): string =>
+  `<html><body><span id="productTitle">A product</span>${rows}</body></html>`;
 
 describe("parseProductPage against a real product page", () => {
   /**
@@ -330,9 +332,9 @@ describe("parseProductPage against a real product page", () => {
   });
 
   it("reports no barcode for a details table that publishes none", () => {
-    const html =
-      TITLE +
-      '<th class="prodDetSectionEntry">Brand</th><td class="prodDetAttrValue">G.SKILL</td>';
+    const html = pageOf(
+      '<th class="prodDetSectionEntry">Brand</th><td class="prodDetAttrValue">G.SKILL</td>',
+    );
     const parsed = parseProductPage(html);
     expect(parsed?.barcode).toBeNull();
     expect(parsed?.additionalBarcodes).toEqual([]);
@@ -346,20 +348,20 @@ describe("parseProductPage against a real product page", () => {
    * barcode that DISAGREES rather than as nothing to compare.
    */
   it("splits a field holding more than one barcode", () => {
-    const html =
-      TITLE +
+    const html = pageOf(
       '<th class="prodDetSectionEntry">UPC</th>' +
-      '<td class="prodDetAttrValue">812348010548 191120055664</td>';
+        '<td class="prodDetAttrValue">812348010548 191120055664</td>',
+    );
     const parsed = parseProductPage(html);
     expect(parsed?.barcode).toBe("812348010548");
     expect(parsed?.additionalBarcodes).toEqual(["191120055664"]);
   });
 
   it("accepts the short UPC label too, not only the spelled-out one", () => {
-    const html =
-      TITLE +
+    const html = pageOf(
       '<th class="prodDetSectionEntry">UPC</th>' +
-      '<td class="prodDetAttrValue">812348010548</td>';
+        '<td class="prodDetAttrValue">812348010548</td>',
+    );
     expect(parseProductPage(html)?.barcode).toBe("812348010548");
   });
 
@@ -373,10 +375,11 @@ describe("parseProductPage against a real product page", () => {
       '<tr>      <td class="a-color-secondary a-size-base a-text-left prodDetSectionEntry a-text-bold" ' +
       `role="rowheader"> ${label} </td>     <td class="a-size-base prodDetAttrValue">    ${value}   </td> </tr>`;
     const parsed = parseProductPage(
-      TITLE +
+      pageOf(
         row("Number of Items", "1") +
-        row("UPC", "889523033784") +
-        row("Mfr Part Number", "B650M AORUS ELITE AX"),
+          row("UPC", "889523033784") +
+          row("Mfr Part Number", "B650M AORUS ELITE AX"),
+      ),
     );
     expect(parsed?.barcode).toBe("889523033784");
     expect(parsed?.additionalBarcodes).toEqual([]);
@@ -384,11 +387,31 @@ describe("parseProductPage against a real product page", () => {
   });
 
   it("never gives a barcode row the value of the row after it", () => {
-    const html =
-      TITLE +
+    const html = pageOf(
       '<tr><td class="x prodDetSectionEntry a-text-bold" role="rowheader">UPC</td><td class="a-size-base"></td></tr>' +
-      '<tr><td class="x prodDetSectionEntry a-text-bold" role="rowheader">ASIN</td><td class="prodDetAttrValue">889523033784</td></tr>';
+        '<tr><td class="x prodDetSectionEntry a-text-bold" role="rowheader">ASIN</td><td class="prodDetAttrValue">889523033784</td></tr>',
+    );
     expect(parseProductPage(html)?.barcode).toBeNull();
+  });
+
+  /**
+   * 🔴 The real page has two `</html>` in it ahead of its own title, and so did
+   * 87 of 259 raw pages read on 2026-12-23. Only one after the title is its end.
+   */
+  it("🔴 reads a page cut short after its title as no page, for a run and a daily read", () => {
+    const title = PDP.indexOf('id="productTitle"');
+    expect(PDP.slice(0, title)).toContain("</html>");
+    const details = PDP.indexOf("prodDetSectionEntry");
+    for (const end of [title + 200, details, PDP.lastIndexOf("</html>")]) {
+      const cut = PDP.slice(0, end);
+      expect(parseProductPage(cut)).toBeNull();
+      expect(readListingPage(cut)).toEqual({
+        kind: "not-a-product-page",
+        detail: "a product page cut short before its end",
+      });
+    }
+    expect(parseProductPage(PDP)).not.toBeNull();
+    expect(readListingPage(PDP).kind).toBe("page");
   });
 
   it("leaves the value verbatim, zero padding included", () => {

@@ -150,8 +150,9 @@ describe("the committed fixtures", () => {
   });
 });
 
-/** What makes a body a product page: its title. */
-const TITLE = '<span id="productTitle">A product</span>';
+/** A whole product page around `rows`: its title, and its end. */
+const pageOf = (rows: string): string =>
+  `<html><body><span id="productTitle">A product</span>${rows}</body></html>`;
 
 describe("Amazon's product page states the model", () => {
   it("reads `Item model number` off the iPad Air's page, which publishes no barcode", () => {
@@ -170,22 +171,24 @@ describe("Amazon's product page states the model", () => {
 
   it("prefers the manufacturer's part number to a model number that differs (SYNTHETIC)", () => {
     const page = parseProductPage(
-      `${TITLE}<table>${detailRow("Model Number", "FLARE-X5")}` +
-        `${detailRow("Mfr Part Number", "F5-6000J3636F16GX2-FX5")}</table>`,
+      pageOf(
+        `<table>${detailRow("Model Number", "FLARE-X5")}` +
+          `${detailRow("Mfr Part Number", "F5-6000J3636F16GX2-FX5")}</table>`,
+      ),
     );
     expect(page?.model).toBe("F5-6000J3636F16GX2-FX5");
   });
 
   it("CONTROL: a `Model Name` is not a model number (SYNTHETIC)", () => {
     const page = parseProductPage(
-      `${TITLE}<table>${detailRow("Model Name", "Flare X5 Series")}</table>`,
+      pageOf(`<table>${detailRow("Model Name", "Flare X5 Series")}</table>`),
     );
     expect(page?.barcode).toBeNull();
     expect(page?.model ?? null).toBeNull();
   });
 
   it("CONTROL: a page with no details table states no model", () => {
-    const page = parseProductPage(TITLE);
+    const page = parseProductPage(pageOf(""));
     expect(page?.barcode).toBeNull();
     expect(page?.model ?? null).toBeNull();
   });

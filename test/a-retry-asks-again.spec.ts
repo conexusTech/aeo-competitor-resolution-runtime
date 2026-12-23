@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { amazonAdapter } from "../src/adapters/amazon.js";
 import { bhAdapter } from "../src/adapters/bh.js";
+import { neweggAdapter } from "../src/adapters/newegg.js";
 import type { ProductIndex, ProductIndexEntry } from "../src/adapters/types.js";
 import { LIVE_DEFAULTS, LiveFetcher } from "../src/fetcher/live.js";
 import { RequestMeter } from "../src/fetcher/meter.js";
@@ -201,9 +202,19 @@ describe("an Amazon page that is not a product page", () => {
     }).then(([r]) => ({ r, seen }));
   };
 
+  // Cut inside its details table, before the barcode's row. A real page can hold
+  // a whole document of its own ahead of its title: `</html>` and all.
+  const cut = raw("amazon-pdp-265kf-upc").split("735858550444")[0] ?? "";
+  const EMBEDDED = "<script>var ad = '<html></html>';</script>";
+
   it.each([
     ["a robot check", ROBOT_CHECK],
     ["a page cut short before its title", whole("<html><head></head><body>")],
+    ["a page cut short after its title", whole(cut)],
+    [
+      "a page cut short after its title, with another document before it",
+      whole(cut.replace("<body>", `<body>${EMBEDDED}`)),
+    ],
   ])("🔴 %s is asked for again, and the item is proven", async (_, first) => {
     const { r, seen } = await amazonRun(first);
     expect(seen.times(DP)).toBe(2);
@@ -215,6 +226,55 @@ describe("an Amazon page that is not a product page", () => {
     const { r, seen } = await amazonRun(PAGE);
     expect(seen.times(DP)).toBe(1);
     expect(r?.outcome).toBe("verified");
+  });
+});
+
+describe("a Newegg page that is not a product page", () => {
+  const SEARCH_RESULTS = raw("search-many-results");
+  const PAGE = raw("pdp-barcode-12");
+  const [listing] = neweggAdapter.parseSearchResults(SEARCH_RESULTS) ?? [];
+  const URL_P = listing?.url ?? "";
+  const ITEM = {
+    barcode: "065030870382",
+    clientSku: "SKU-1",
+    partNumber: listing?.model ?? "",
+    brand: listing?.brand ?? "",
+  };
+  const BLOCKED = whole(
+    "<html><head><title>Are you a human?</title></head><body></body></html>",
+  );
+  const neweggRun = (pages: readonly string[]) => {
+    const seen = vendor({
+      [neweggAdapter.buildSearchUrl(`${ITEM.brand} ${ITEM.partNumber}`)]: [
+        SEARCH_RESULTS,
+      ],
+      [URL_P]: pages,
+    });
+    return runList([ITEM], neweggAdapter, live(), {
+      ...RUN_DEFAULTS,
+      ...DEFAULT_OPTIONS,
+      maxProbes: 1,
+      clientCatalogueUrlTemplate: null,
+      runDir: path.join(dir, "run"),
+    }).then(([r]) => ({ r, seen }));
+  };
+
+  it("🔴 a block page is asked for again, and the item is proven", async () => {
+    const { r, seen } = await neweggRun([BLOCKED, PAGE]);
+    expect(r).toMatchObject({ outcome: "verified", failure: null });
+    expect(seen.times(URL_P)).toBe(2);
+  });
+
+  it("🔴 blocked on both tries, the item is a failure, never a finding", async () => {
+    const { r } = await neweggRun([BLOCKED]);
+    expect(r?.outcome).toBe("not-found");
+    expect(r?.failure).toMatch(/could not be read/);
+  });
+
+  it("CONTROL: a page publishing an EMPTY barcode was read, and is bought once", async () => {
+    const { r, seen } = await neweggRun([raw("pdp-barcode-empty")]);
+    expect(r).toMatchObject({ outcome: "unverifiable", failure: null });
+    expect(seen.times(URL_P)).toBe(1);
   });
 });
 
