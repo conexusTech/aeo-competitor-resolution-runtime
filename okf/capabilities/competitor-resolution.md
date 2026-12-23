@@ -349,8 +349,9 @@ state stays unknown, and the barcode is the only thing that decides a pairing.
 - THEN that barcode is read
 - AND the incidental "UPC" strings elsewhere on the page yield nothing
 - AND a details table with no barcode row yields none, so the item is `unverifiable`, not mismatched
+- AND the same table is read in both markups Amazon serves, labels in `<th>` or in `<td role="rowheader">`
 
-**Checked by:** resolution-amazon-reads-the-gtin-label, resolution-amazon-ignores-incidental-upc, resolution-amazon-no-barcode-row-is-none, resolution-empty-barcode-is-unverifiable
+**Checked by:** resolution-amazon-reads-the-gtin-label, resolution-amazon-reads-both-table-markups, resolution-amazon-ignores-incidental-upc, resolution-amazon-no-barcode-row-is-none, resolution-empty-barcode-is-unverifiable
 
 #### Scenario: A field holding two barcodes verifies on either
 

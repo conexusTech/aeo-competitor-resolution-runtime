@@ -1114,6 +1114,23 @@ npx vitest run test/adapter-amazon.spec.ts -t "spelled-out GTIN label"
 Identification Number" row. Dropping that label from the accepted set turns it
 red.
 
+### Check: resolution-amazon-reads-both-table-markups
+
+**Requirement:** Amazon's barcode is read under whichever label it publishes it
+**Surface:** the Amazon adapter's `parseProductPage`
+**Automated:** `test/adapter-amazon.spec.ts` — "reads the details table whose labels are td row headers"
+
+**Do**
+
+```bash
+npx vitest run test/adapter-amazon.spec.ts -t "td row headers"
+```
+
+**Expect**
+
+The UPC and the part number, from rows copied from a page served on 2026-12-23.
+Reading only `<th>` labels turns it red.
+
 ### Check: resolution-amazon-ignores-incidental-upc
 
 **Requirement:** Amazon's barcode is read under whichever label it publishes it

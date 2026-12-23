@@ -357,6 +357,25 @@ describe("parseProductPage against a real product page", () => {
     expect(parseProductPage(html).barcode).toBe("812348010548");
   });
 
+  /**
+   * 🔴 Amazon serves one details table in two markups, a different one from one
+   * visit to the next. Rows verbatim from `B0BH6XND27`, read 2026-12-23, when
+   * 13 of 20 pages came this way and only the `<th>` form was read.
+   */
+  it("reads the details table whose labels are td row headers", () => {
+    const row = (label: string, value: string): string =>
+      '<tr>      <td class="a-color-secondary a-size-base a-text-left prodDetSectionEntry a-text-bold" ' +
+      `role="rowheader"> ${label} </td>     <td class="a-size-base prodDetAttrValue">    ${value}   </td> </tr>`;
+    const parsed = parseProductPage(
+      row("Number of Items", "1") +
+        row("UPC", "889523033784") +
+        row("Mfr Part Number", "B650M AORUS ELITE AX"),
+    );
+    expect(parsed.barcode).toBe("889523033784");
+    expect(parsed.additionalBarcodes).toEqual([]);
+    expect(parsed.model).toBe("B650M AORUS ELITE AX");
+  });
+
   it("leaves the value verbatim, zero padding included", () => {
     // gtinCore reconciles encodings at compare time; normalising here would
     // discard what the retailer actually said.

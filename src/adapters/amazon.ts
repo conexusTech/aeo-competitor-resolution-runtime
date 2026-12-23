@@ -113,9 +113,13 @@ const PRICE =
  * Anchored on Amazon's own `prodDetSectionEntry` / `prodDetAttrValue` class
  * pair, which is the structure the table is built from rather than a styling
  * choice.
+ *
+ * 🔴 Amazon serves the table in two markups, changing from visit to visit: the
+ * label in a `<th>`, or in a `<td role="rowheader">` whose class continues
+ * after `prodDetSectionEntry`. Read both, or a page reads as having no barcode.
  */
 const DETAIL_ROW =
-  /prodDetSectionEntry"[^>]*>([\s\S]{0,160}?)<\/th>[\s\S]{0,240}?prodDetAttrValue"[^>]*>([\s\S]{0,160}?)</g;
+  /prodDetSectionEntry[^">]*"[^>]*>([\s\S]{0,160}?)<\/t[hd]>[\s\S]{0,240}?prodDetAttrValue[^">]*"[^>]*>([\s\S]{0,160}?)</g;
 
 /**
  * Every label Amazon has been observed to publish a barcode under.
