@@ -376,6 +376,13 @@ describe("parseProductPage against a real product page", () => {
     expect(parsed.model).toBe("B650M AORUS ELITE AX");
   });
 
+  it("never gives a barcode row the value of the row after it", () => {
+    const html =
+      '<tr><td class="x prodDetSectionEntry a-text-bold" role="rowheader">UPC</td><td class="a-size-base"></td></tr>' +
+      '<tr><td class="x prodDetSectionEntry a-text-bold" role="rowheader">ASIN</td><td class="prodDetAttrValue">889523033784</td></tr>';
+    expect(parseProductPage(html).barcode).toBeNull();
+  });
+
   it("leaves the value verbatim, zero padding included", () => {
     // gtinCore reconciles encodings at compare time; normalising here would
     // discard what the retailer actually said.

@@ -161,11 +161,13 @@ on a crash; a transient failure past the bound does not.
 🔑 **Telling our refusal from the retailer's.** The service's documentation
 (docs.brightdata.com/products/web-unlocker/error-codes) says a request refused
 before it is unlocked gets a real 401, while a target's own status comes back
-inside a 200, as `x-brd-status-code`. So a plain 401 is always ours and needs no
-further guard. ⚠️ Our refusal can come inside a 200 too: recorded 2026-11-09 as
+inside a 200, as `x-brd-status-code`. So a plain 401 is taken as ours. ⚠️ That is
+documented, not measured (see [listing reads](/capabilities/listing-reads.md)).
+⚠️ Our refusal can come inside a 200 too: recorded 2026-11-09 as
 200, 0 bytes, `x-brd-status-code: 401`, `x-brd-err-code: client_10050`
 (`ip_blacklisted`). A carried 401, 402 or 407 is therefore ours only with an
-`x-brd-err-code` that starts `client_`.
+`x-brd-err-code` (or `x-brd-error-code`) that starts `client_`, or an
+`x-brd-error` that starts `Auth Failed`.
 
 #### Scenario: A run can still be driven with no queue and no gateway
 

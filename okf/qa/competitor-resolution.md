@@ -1118,18 +1118,20 @@ red.
 
 **Requirement:** Amazon's barcode is read under whichever label it publishes it
 **Surface:** the Amazon adapter's `parseProductPage`
-**Automated:** `test/adapter-amazon.spec.ts` — "reads the details table whose labels are td row headers"
+**Automated:** `test/adapter-amazon.spec.ts` — "reads the details table whose labels are td row headers", "never gives a barcode row the value of the row after it"
 
 **Do**
 
 ```bash
-npx vitest run test/adapter-amazon.spec.ts -t "td row headers"
+npx vitest run test/adapter-amazon.spec.ts -t "td row headers|row after it"
 ```
 
 **Expect**
 
 The UPC and the part number, from rows copied from a page served on 2026-12-23.
-Reading only `<th>` labels turns it red.
+Reading only `<th>` labels turns it red. A barcode row with no readable value
+gives no barcode, never the next row's; letting a label reach past its row turns
+that red.
 
 ### Check: resolution-amazon-ignores-incidental-upc
 

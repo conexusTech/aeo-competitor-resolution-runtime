@@ -146,13 +146,19 @@ async function boundedBytes(response: Response): Promise<Uint8Array | null> {
  *
  * 🔴 **A refusal of our account can arrive as a 200 with no body**, its real
  * status in the vendor's headers (recorded 2026-11-09), where it reads as a
- * throttle. The `client_` code is what makes it ours: without one, the status
- * in the header is the retailer's own answer, relayed.
+ * throttle. The `client_` code (the vendor spells its header two ways) or its
+ * "Auth Failed" is what makes it ours: without either, the status in the
+ * header is the retailer's own answer, relayed.
  */
 function statusOf(response: Response): number {
   const carried = response.headers.get("x-brd-status-code") ?? "";
-  const code = response.headers.get("x-brd-err-code") ?? "";
-  return ["401", "402", "407"].includes(carried) && code.startsWith("client_")
+  const code =
+    response.headers.get("x-brd-err-code") ??
+    response.headers.get("x-brd-error-code") ??
+    "";
+  const said = response.headers.get("x-brd-error") ?? "";
+  const ours = code.startsWith("client_") || said.startsWith("Auth Failed");
+  return ["401", "402", "407"].includes(carried) && ours
     ? 401
     : response.status;
 }

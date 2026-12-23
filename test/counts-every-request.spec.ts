@@ -275,9 +275,23 @@ describe("an account the vendor refuses is asked for nothing more", () => {
     expect(warned[0]).toContain("ip_blacklisted");
   });
 
+  it("a wrapped refusal is the account's under the vendor's other header names too", async () => {
+    for (const named of [
+      { "x-brd-error-code": "client_10050" },
+      { "x-brd-error": "Auth Failed (code: ip_blacklisted)" },
+    ]) {
+      vendor(wrapped({ "x-brd-status-code": "401", ...named }));
+      const fetcher = new LiveFetcher(opts());
+
+      await failure(fetcher.fetch("https://x.test/a"));
+      expect(fetcher.accountRefused).toBe(true);
+    }
+  });
+
   it("🔴 the retailer's own 401, relayed inside a 200, is an ordinary failure of one page", async () => {
     for (const relayed of [
       { "x-brd-status-code": "401" },
+      { "x-brd-status-code": "401", "x-brd-error-code": "expect_element" },
       // Refused by the vendor for the request itself, not for our account.
       { "x-brd-status-code": "400", "x-brd-err-code": "client_10050" },
     ]) {

@@ -188,9 +188,10 @@ export function isThrottled(error: FetchFailed): boolean {
  * (2026-12-23). A 403 is an ordinary refusal of one page here, and no account
  * refusal has been seen as one, so it never stops a run.
  *
- * A plain 401 needs no further guard: a request refused before it is unlocked
- * gets a real 401, a target's own status comes back inside a 200 — see
- * `statusOf` (docs.brightdata.com/products/web-unlocker/error-codes).
+ * A plain 401 has no further guard: the vendor documents that a request refused
+ * before it is unlocked gets a real 401 and a target's own status comes back
+ * inside a 200 (docs.brightdata.com/products/web-unlocker/error-codes; see
+ * `statusOf`). ⚠️ Documented, not measured: see `FetchFailed.status`.
  */
 export function isAccountRefusal(status: number | null): boolean {
   return status === 401 || status === 402;
