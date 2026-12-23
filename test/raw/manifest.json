@@ -1096,6 +1096,20 @@
         "distilled": "Distilled by scripts/distil-bh.mjs: only the fields the adapter reads are kept, which on this page is an empty state. The adapter's parsers and the category reader were proven to give identical output on the raw capture and on this file; session values do not survive by construction, and test/bh-fixtures.spec.ts checks for every marker known."
       },
       "gzBytes": 192
+    },
+    {
+      "name": "amazon-search-upc-new-and-renewed",
+      "why": "Amazon answers one barcode with the new listing and its (Renewed) copy, a product of its own: the new one states no price on its card and the renewed one does",
+      "facts": {
+        "url": "https://www.amazon.com/s?k=836213002049",
+        "query": "836213002049",
+        "candidates": 2,
+        "first": "B014PYGYRE",
+        "capturedOn": "2026-12-23",
+        "capturedThrough": "the vendor, one request, by the lead's session (diagnosis of amazon-is-asked-the-barcode-first)",
+        "distilled": "Distilled by scripts/distil-category.mjs (amazon): only the results container, each result cell (its ASIN, title, image, offered price and any Currently unavailable), the no-results widget and the shown page are kept. The adapter's search parse, product-page parse (barcode and model), listing reading and category reader were proven to give identical output on the raw capture and on this file; session values do not survive by construction."
+      },
+      "gzBytes": 449
     }
   ]
 }

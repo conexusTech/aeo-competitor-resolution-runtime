@@ -843,8 +843,14 @@ async function resolveCounted(
         barcode: request.barcode,
         queryTokens: tokenise(tried),
       };
+      // 🔴 New before second-hand: Best Buy and Amazon list a refurbished copy
+      // under the new product's own barcode, and the first to agree is proven.
       const stageRanked = probeOrder(
         rankCandidates([...pool.values()], stageInput),
+      ).sort(
+        (a, b) =>
+          Number(isPreOwned(a.candidate.title)) -
+          Number(isPreOwned(b.candidate.title)),
       );
       const counted = {
         ...base,
@@ -1679,6 +1685,10 @@ function priceOfAgreeingBarcode(
  * barcode an `unconfirmed` one carries DISAGREES, so its item is not the
  * client's.
  *
+ * 🔴 **A second-hand listing keeps its pairing and has no price or stock**, as
+ * an Amazon page offering only a used copy has none: they are the used copy's,
+ * never the new product's.
+ *
  * @param page The listing's product page as this item read it, or
  * `undefined` where it was never read (a pairing proven from the run's memory,
  * or a match nobody probed).
@@ -1701,10 +1711,13 @@ function evidence(
   // 🔴 **Structural, not by invariant**: a page that prices per barcode
   // speaks only through the agreeing barcode's own price, so an unpriced
   // item never takes the page's one price, whatever an adapter sets there.
-  const pagePrice =
+  const statedPrice =
     page?.barcodePrices !== undefined
       ? matchedPrice
       : (page?.priceCents ?? null);
+  const preOwned = isPreOwned(candidate.title) || isPreOwned(page?.title ?? "");
+  const pagePrice = preOwned ? null : statedPrice;
+  const cardPrice = preOwned ? null : candidate.priceCents;
   // 🔴 Held to the gateway's limits: every string here is a competitor's.
   return withinEvidenceLimits({
     itemId: candidate.itemId,
@@ -1712,14 +1725,14 @@ function evidence(
     title: candidate.title,
     brand: candidate.brand,
     model: candidate.model,
-    priceCents: pagePrice ?? candidate.priceCents,
+    priceCents: pagePrice ?? cardPrice,
     priceSource:
       pagePrice !== null
         ? "product_page"
-        : candidate.priceCents !== null
+        : cardPrice !== null
           ? "search_results_page"
           : null,
-    inStock: page?.inStock ?? candidate.inStock,
+    inStock: preOwned ? null : (page?.inStock ?? candidate.inStock),
     // 🔑 The page's seller class first: a Best Buy card past the first few
     // states none, and its page does.
     isFirstParty: page?.isFirstParty ?? candidate.isFirstParty,

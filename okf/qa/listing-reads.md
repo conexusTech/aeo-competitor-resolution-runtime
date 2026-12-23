@@ -1039,6 +1039,24 @@ stock; a sold-out listing still shows its price; an empty UPC field stays `""`.
 In stock with no readable price is `unreadable-offer`, not a free item. A
 search page, an empty body and a refusal are `not-a-product-page`.
 
+### Check: listing-reads-bestbuy-refurbished-has-no-new-price
+
+**Requirement:** A refurbished Best Buy listing is read as having no new price or stock
+**Surface:** the Best Buy adapter's `readListingPage`
+**Automated:** `test/bestbuy-refurbished-is-not-a-new-price.spec.ts` — "a daily read is a page with no price and no stock figure", "a refurbished page showing no price at all is still a page"
+
+**Do**
+
+```bash
+npx vitest run test/bestbuy-refurbished-is-not-a-new-price.spec.ts -t "a daily read is a page|a refurbished page showing no price"
+```
+
+**Expect**
+
+Two pass. The real M310 page, retitled "Refurbished Excellent", reads as its SKU
+and UPC with `priceCents: null` and `inStock: null`, priced or not. 🔴
+Mutation: reading the page's price as stated turns both red.
+
 ### Check: listing-reads-bh-discontinued-page-is-gone
 
 **Requirement:** A watched B&H listing B&H has discontinued is a page that is gone (B&H)

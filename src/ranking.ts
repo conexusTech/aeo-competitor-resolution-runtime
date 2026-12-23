@@ -281,9 +281,14 @@ export function looksLikePartNumber(model: string): boolean {
  * committed Amazon search for `MH304LL/A` lists `B0H7LNKQ37`, "… (Renewed)",
  * beside the new iPad Air; a person accepting it would show a renewed price
  * as Amazon's price for the client's product.
+ *
+ * ⚠️ "Used for", "used with" or "can be used" describes what a NEW product is
+ * for, so those say nothing about its condition.
  */
 export function isPreOwned(title: string): boolean {
-  return /\b(?:renewed|refurbished|pre-?owned|used)\b/i.test(title);
+  return /\b(?:renewed|refurbished|pre-?owned|(?<!\bbe )used(?! (?:for|with|by|to|as)\b))\b/i.test(
+    title,
+  );
 }
 
 /** A signal the scorer can credit. The keys of `WEIGHTS`, and nothing else. */

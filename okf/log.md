@@ -1,5 +1,8 @@
 # OKF Log
 
+- **Update** — a refurbished listing keeps its pairing and has no price (2026-12-24, `bestbuy-refurbished-is-not-a-new-price`): a run reports no price or stock for a listing whose title says it is refurbished, renewed, used or pre-owned, at every competitor, and a daily read does the same at Best Buy. A barcode search returning a new listing and a refurbished one now proves the new one. On 2026-12-23 two "Refurbished Excellent" listings, 12506979 at $233.49 and 13419554 at $109.99, were filed as Best Buy's price.
+- **Learning** — ⚠️ **A barcode proves which product, never its condition.** Best Buy and Amazon give a refurbished copy its own listing under the new product's UPC, so a pairing can be right and its price still not the one asked for.
+
 - **Update** — the retry after a run asks again for a page nobody could read (2026-12-24, `a-retry-asks-again`): the disk cache keeps and serves only pages their caller could read. Searches, product pages, both identity pages and the product index had the same fault. On 2026-12-23 B&H answered 28 of 300 searches with its home page, and every retry read that page back off the disk.
 - **Learning** — 🔴 **A cache of answers must know what an answer is.** The fetcher judged a page by its size and its status, and a retailer's home page passes both. Only the reader knows, so the reader is asked before a page is kept.
 

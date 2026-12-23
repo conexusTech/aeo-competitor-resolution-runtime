@@ -2466,6 +2466,69 @@ The probe order is `1297054` (first party) before `11521676` (marketplace).
 
 ---
 
+### Check: resolution-refurbished-has-no-new-price
+
+**Requirement:** A refurbished listing is proven, and its price is not the new product's
+**Surface:** `evidence` in `resolveItem`, for every competitor
+**Automated:** `test/bestbuy-refurbished-is-not-a-new-price.spec.ts` — "a run keeps the pairing, and takes neither the page's price nor the card's", "a run believes the page's title where the card's does not say", "CONTROL: the new listing keeps its price and stock, both ways"
+
+**Do**
+
+```bash
+npx vitest run test/bestbuy-refurbished-is-not-a-new-price.spec.ts -t "is proven, with no price"
+```
+
+**Expect**
+
+All pass. Best Buy's real M310 search and page, retitled "Refurbished
+Excellent" as production's two listings are, both state $16.99; the item is
+`verified` with `priceCents`, `priceSource` and `inStock` null, its seller kept.
+Untitled, the same pages give $16.99 and in stock. 🔴 Mutations: keeping the
+card's price, or the page's, turns the first red.
+
+---
+
+### Check: resolution-used-for-is-not-second-hand
+
+**Requirement:** A refurbished listing is proven, and its price is not the new product's
+**Surface:** `isPreOwned`
+**Automated:** `test/bestbuy-refurbished-is-not-a-new-price.spec.ts` — "which titles say a product is not new"
+
+**Do**
+
+```bash
+npx vitest run test/bestbuy-refurbished-is-not-a-new-price.spec.ts -t "which titles say"
+```
+
+**Expect**
+
+Ten pass: "Refurbished Excellent", "(Renewed)", "(Used - Like New)", "Used …" and
+"Used in Good Condition" are second-hand; "Used for", "used with", "Can Be
+Used" and "Unused" are not.
+
+---
+
+### Check: resolution-new-before-refurbished
+
+**Requirement:** A new listing is proven before a refurbished one under the same barcode
+**Surface:** `resolveItem`'s barcode stage
+**Automated:** `test/bestbuy-refurbished-is-not-a-new-price.spec.ts` — "at Best Buy, listed after it, out of stock, and sold by a third party", "at Amazon, over its real answer: a new listing with no card price, a (Renewed) one with", "a run keeps the pairing, and takes neither the page's price nor the card's"
+
+**Do**
+
+```bash
+npx vitest run test/bestbuy-refurbished-is-not-a-new-price.spec.ts -t "the new listing is proven before|a run keeps the pairing"
+```
+
+**Expect**
+
+Three pass. Each time the new listing is the match and the refurbished one is never
+opened, Amazon's two real results in either order. Where the refurbished one is
+the only result, it is the match. 🔴 Mutation: the order by score alone proves
+the refurbished one.
+
+---
+
 ### Check: resolution-bestbuy-lookalike-page-is-not-a-match
 
 **Requirement:** A Best Buy page of look-alikes is not a match

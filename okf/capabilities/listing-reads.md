@@ -345,6 +345,14 @@ and T-9 (filing). The runtime is built against them.
 
 **Checked by:** listing-reads-bestbuy-reads-its-page, listing-reads-bh-reads-its-page, listing-reads-costco-reads-its-page, listing-reads-costco-several-items-read-per-barcode
 
+#### Scenario: A refurbished Best Buy listing is read as having no new price or stock
+- GIVEN a watched Best Buy listing whose page's title says it is refurbished, renewed, used or pre-owned
+- WHEN it is read
+- THEN the reading is a page with no price and no stock figure, and its barcode and item id as on the page
+- AND a page stating no price for it is the same reading, never an unreadable offer
+
+**Checked by:** listing-reads-bestbuy-refurbished-has-no-new-price
+
 #### Scenario: A daily read of a Costco page listing several items reports each item's price
 - GIVEN a Costco page listing several items, priced only for the one it shows first
 - WHEN a monitoring read reads it

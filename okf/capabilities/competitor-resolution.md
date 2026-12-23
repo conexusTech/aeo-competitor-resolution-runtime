@@ -596,6 +596,23 @@ terms forbid this use.
 
 **Checked by:** resolution-bestbuy-seller-class-recorded, resolution-bestbuy-page-decides-the-seller-class, resolution-bestbuy-first-party-probed-first
 
+#### Scenario: A refurbished listing is proven, and its price is not the new product's
+- GIVEN a listing whose title says it is refurbished, renewed, used or pre-owned, as Best Buy and Amazon list one under the new product's own barcode
+- WHEN a run pairs it by that barcode
+- THEN the pairing is proven, with no price and no stock figure
+- AND neither its page's price nor its search result's is reported in their place
+- AND a new product whose title says what it is used for or with keeps its price
+
+**Checked by:** resolution-refurbished-has-no-new-price, resolution-used-for-is-not-second-hand
+
+#### Scenario: A new listing is proven before a refurbished one under the same barcode
+- GIVEN a barcode search that returns a new listing and a refurbished one, both publishing the barcode
+- WHEN a run resolves the item
+- THEN the new listing is opened first and proven, whatever their order, stock, price or seller
+- AND a refurbished listing is proven where no new one is
+
+**Checked by:** resolution-new-before-refurbished
+
 #### Scenario: A Best Buy page of look-alikes is not a match
 - GIVEN a Best Buy search that answers a part number only with products that resemble it
 - WHEN a run resolves the item

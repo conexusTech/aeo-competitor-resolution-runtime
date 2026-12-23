@@ -8,6 +8,7 @@ import type {
   RetailerAdapter,
 } from "./types.js";
 import { ldJsonBlocks } from "../ld-json.js";
+import { isPreOwned } from "../ranking.js";
 import { safeImageUrl } from "./types.js";
 
 /**
@@ -505,10 +506,13 @@ export function readListingPage(html: string): ListingPageResult {
   if (product === null) {
     return { kind: "not-a-product-page", detail: "no product payload" };
   }
+  // 🔴 A refurbished copy is a listing of its own here, under the new product's
+  // UPC: read, with no new price or stock, as Amazon's used-only page is.
+  const preOwned = isPreOwned(product.title ?? "");
   // 🔴 An offer in stock always has a price, and a product page always says
   // something about its offer. Either gap is markup that moved, not a listing
   // with no price.
-  if (product.priceCents === null && product.inStock !== false) {
+  if (!preOwned && product.priceCents === null && product.inStock !== false) {
     return {
       kind: "unreadable-offer",
       detail:
@@ -523,8 +527,8 @@ export function readListingPage(html: string): ListingPageResult {
       pageItemId: product.skuId,
       barcode: product.upcs[0] ?? (product.hasUpcField ? "" : null),
       additionalBarcodes: product.upcs.slice(1),
-      priceCents: product.priceCents,
-      inStock: product.inStock,
+      priceCents: preOwned ? null : product.priceCents,
+      inStock: preOwned ? null : product.inStock,
       category: null,
     },
   };
