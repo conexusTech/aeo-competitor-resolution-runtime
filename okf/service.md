@@ -211,8 +211,8 @@ that is a probe nobody answered, never a listing without a barcode.
 **Barcode first.** Where `barcodeIsSearchable` is true, the barcode is asked
 before anything is bought to identify the item: its core zero-padded to 12
 digits, or 13 when longer. The barcode stage opens at most two of its results,
-from its own allowance, and never one the competitor marks as only a partial
-match. A miss carries its candidates and its answered or unanswered tally into
+from its own allowance, and one second-hand listing more where both were new and
+proved nothing; never one the competitor marks as only a partial match. A miss carries its candidates and its answered or unanswered tally into
 the ordinary part-number path, and the barcode is not asked twice. Where false,
 every plan is byte-identical to before.
 
@@ -221,7 +221,8 @@ answers a barcode it does not know with 48 unrelated listings (2026-12-23), and
 its adapter says so (`barcodeAnswersMayBeUnrelated`). There, once the stage has
 proven nothing, a listing only that search returned is a candidate no longer,
 unless its card or its page names the part number, or a later search returns it
-too. Best Buy and B&H mark or drop their look-alikes, so there what the barcode
+too. Where a second-hand one of them agreed, the others come back after the
+searches, behind what those found. Best Buy and B&H mark or drop their look-alikes, so there what the barcode
 returned stays a candidate, as it always did.
 
 **The disk cache keeps only what was read** (`a-retry-asks-again`). Each caller of

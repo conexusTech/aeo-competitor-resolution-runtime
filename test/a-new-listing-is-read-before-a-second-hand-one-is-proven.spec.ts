@@ -260,6 +260,42 @@ it.each([
   },
 );
 
+it("🔴 a second-hand listing behind two new ones that disagree is opened, and proven with no price", async () => {
+  const others = ["3", "4"].map((id) => listing(id, `Logitech - M310 ${id}`));
+  const s = new Shop(
+    { [UPC]: [...others, REFURB] },
+    { 1: [AGREES], 3: [DISAGREES], 4: [DISAGREES] },
+  );
+  const r = await s.resolve();
+  expect(r.outcome).toBe("verified");
+  expect(r.match).toMatchObject({ itemId: REFURB.itemId, priceCents: null });
+  expect(s.opened).toEqual(["3", "4", REFURB.itemId]);
+});
+
+it("🔴 one another worker's item finds to be second-hand meanwhile ends no new one's turn", async () => {
+  const other = listing("3", "Logitech - M310 3");
+  const memory = readEarlier();
+  const s = new Shop(
+    { [PART_SEARCH]: [other, listing("4", "Logitech - M310 4"), FRESH] },
+    { 2: [AGREES], 3: [DISAGREES], 4: [AGREES] },
+    { barcodeIsSearchable: false },
+  );
+  const adapter: RetailerAdapter = {
+    ...s.adapter,
+    parseSearchResults: (body) => [
+      ...(s.adapter.parseSearchResults(body) ?? []),
+      REFURB,
+    ],
+    // Read while this item reads its first page.
+    parseProductPage: (body) => {
+      memory.remember("4", [UPC], true);
+      return s.adapter.parseProductPage(body);
+    },
+  };
+  const r = await resolveItem(ITEM, adapter, s, DEFAULT_OPTIONS, memory);
+  expect(r.match?.itemId).toBe(FRESH.itemId);
+});
+
 it.each([
   ["unconfirmed", DISAGREES],
   ["unverifiable", { barcode: null }],

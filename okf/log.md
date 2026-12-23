@@ -1,5 +1,7 @@
 # OKF Log
 
+- **Update** — a product Amazon sells only as renewed is found (2026-12-24, `amazon-is-asked-the-barcode-first`, after a second review): the barcode stage's two pages went to the new listings, so a renewed one behind two unrelated ones was never opened and the item was filed as not carried. Where both prove nothing the stage opens one second-hand listing more, and proves it with no price. An item's ceiling is 21 pages, from 20.
+
 - **Update** — a run remembers that a listing's page said it is refurbished (2026-12-24, `bestbuy-refurbished-is-not-a-new-price`, after a second review): it had remembered the page's barcodes only, so a listing whose search result looks new was proven by the item's own retry, or by a later item, with the refurbished price. One test now answers "is this second-hand" at every choice: the search result, the page this item read, or the page the run read before. A listing that fails once and then says it is refurbished is no longer held back as a new listing nobody read.
 - **Learning** — 🔴 **What is remembered must hold everything the first reader decided on.** The memory kept the proof and dropped the condition, so the second reader decided on less than the first and got a different answer.
 

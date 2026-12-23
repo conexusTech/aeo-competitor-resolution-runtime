@@ -2600,6 +2600,30 @@ files the refurbished one.
 
 ---
 
+### Check: resolution-sold-only-second-hand-is-found
+
+**Requirement:** A product sold only as refurbished is found behind new listings that are not it
+**Surface:** `resolveItem`'s barcode stage and `setAside`; the ceiling `src/main.ts` states
+**Automated:** `test/amazon-is-asked-the-barcode-first.spec.ts` — "a product Amazon's barcode search finds only as renewed"; `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts` — "a second-hand listing behind two new ones that disagree is opened, and proven with no price"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 21 pages main.ts states"
+
+**Do**
+
+```bash
+npx vitest run test/amazon-is-asked-the-barcode-first.spec.ts test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts test/run.spec.ts -t "finds only as renewed|behind two new ones|true ceiling"
+```
+
+**Expect**
+
+Eight pass. Behind two unrelated new listings the renewed one is proven with no
+price for one search and three pages, and nothing else is asked. Behind 48, two of
+them and one renewed listing are opened, then the searches run; a new listing they
+find is proven at $339.99, and with none found the renewed one is proven with no
+price. An item can cost 21 pages, one more than before. 🔴 Mutations: no page past
+the two files it as not carried; keeping the 48 as candidates once the renewed one
+agreed loses the $339.99.
+
+---
+
 ### Check: resolution-second-hand-page-is-remembered
 
 **Requirement:** A listing only its own page calls refurbished stays refurbished for the whole run

@@ -301,7 +301,8 @@ export interface ResolveOptions {
  * against the item's budget, a barcode answered with look-alikes spent every
  * probe before identity was even known, and the part-number search after it
  * found the real listing with nothing left to open it. Two: a barcode names
- * one product, so a retailer answering it well puts that product first.
+ * one product, so a retailer answering it well puts that product first. Where
+ * both went to new listings that proved nothing, one second-hand listing more.
  */
 export const BARCODE_STAGE_PROBES = 2;
 
@@ -653,14 +654,16 @@ async function resolveCounted(
   const stillSold = (entry: { candidate: ParsedCandidate }): boolean =>
     !noLongerSold.has(entry.candidate.url);
   /**
-   * What a barcode search that can answer with unrelated listings returned and
-   * did not prove, set aside until the item's part numbers are known.
+   * What a barcode search that can answer with unrelated listings returned,
+   * where it proved nothing, set aside until the item's part numbers are known.
    *
    * 🔴 **Out of the pool, not merely ranked low.** Left in it, Amazon's 48
    * stood ahead of what the part-number search found and took all the item's
    * probes. See `QuerySupport.barcodeAnswersMayBeUnrelated`.
    */
   let setAside: readonly ParsedCandidate[] = [];
+  /** Whether a second-hand one of them agreed, and waits for the new ones. */
+  let setAsideAgreed = false;
 
   /**
    * Add a found listing to the pool, the first finding of it winning.
@@ -967,15 +970,20 @@ async function resolveCounted(
       }
       /** A second-hand listing that agrees: see `secondHandFailure`. */
       let fallback = remembered;
-      let stageProbes = 0;
-      for (const entry of stageRanked) {
-        if (stageProbes >= BARCODE_STAGE_PROBES) break;
-        // 🔴 A result the retailer marked as a partial or look-alike answer
-        // to the barcode is not the barcode's product: never opened here.
-        if (entry.candidate.partialMatch) continue;
+      // 🔴 A result the retailer marked as a partial or look-alike answer
+      // to the barcode is not the barcode's product: never opened here.
+      const openable = stageRanked.filter((e) => !e.candidate.partialMatch);
+      const fresh = openable
+        .filter((e) => !isSecondHand(e.candidate))
+        .slice(0, BARCODE_STAGE_PROBES);
+      // 🔴 The pages the new ones left, and one where they left none: a product
+      // sold only second-hand was not found behind two unrelated new listings.
+      const secondHand = openable
+        .filter((e) => isSecondHand(e.candidate))
+        .slice(0, Math.max(1, BARCODE_STAGE_PROBES - fresh.length));
+      for (const entry of [...fresh, ...secondHand]) {
         // One is enough: another second-hand listing proves nothing more.
         if (fallback !== null && isSecondHand(entry.candidate)) continue;
-        stageProbes++;
         const published = await probe(entry.candidate);
         const agreeing = published === null ? null : agreeingIn(published);
         if (agreeing === null) continue;
@@ -993,11 +1001,9 @@ async function resolveCounted(
       );
       if (fallback !== null && everyNewOpened)
         return proven(fallback.entry, fallback.known, probeOutcomes);
-      if (
-        fallback === null &&
-        adapter.querySupport.barcodeAnswersMayBeUnrelated === true
-      ) {
+      if (adapter.querySupport.barcodeAnswersMayBeUnrelated === true) {
         setAside = [...pool.values()];
+        setAsideAgreed = fallback !== null;
         pool.clear();
       }
     }
@@ -1193,6 +1199,10 @@ async function resolveCounted(
       if (pool.size > options.candidateFlood * 4) break; // runaway generic query
     }
   }
+
+  // 🔴 A second-hand one agreed, so the new ones beside it have the pages the
+  // searches' own results leave, and it is proven only after them.
+  if (setAsideAgreed) for (const candidate of setAside) admit(candidate);
 
   /**
    * 🔴 **A miss needs EVERY search answered, not any.** The plan asks its most

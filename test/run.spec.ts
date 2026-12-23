@@ -426,12 +426,15 @@ describe("estimateRun", () => {
     expect(Number.isInteger(perRow)).toBe(false);
   });
 
-  it("the true ceiling for one try at an item is the 20 pages main.ts states", async () => {
+  it("the true ceiling for one try at an item is the 21 pages main.ts states", async () => {
     const barcode = "735858550444";
-    const card = (id: string): ParsedCandidate => ({
+    const card = (
+      id: string,
+      title = "Desktop Processor",
+    ): ParsedCandidate => ({
       itemId: id,
       url: `https://www.amazon.com/dp/${id}`,
-      title: "Desktop Processor",
+      title,
       brand: null,
       model: null,
       priceCents: null,
@@ -467,7 +470,10 @@ describe("estimateRun", () => {
         buildSearchUrl: (q) => `https://www.amazon.com/s?k=${q}`,
         parseSearchResults: (url) =>
           url.endsWith(barcode)
-            ? [card("B1"), card("B2"), card("B3")]
+            ? [
+                ...["B1", "B2", "B3"].map((id) => card(id)),
+                ...["B4", "B5"].map((id) => card(id, "Processor (Renewed)")),
+              ]
             : url.includes("ULTRA")
               ? []
               : Array.from({ length: 12 }, (_, i) => card(`P${i}`)),
@@ -499,10 +505,11 @@ describe("estimateRun", () => {
     }).toEqual({
       identity: 2,
       searches: 1 + MAX_QUERY_ATTEMPTS + 1,
-      barcodePages: BARCODE_STAGE_PROBES,
+      // The new listings' two, and one second-hand listing's.
+      barcodePages: BARCODE_STAGE_PROBES + 1,
       productPages: DEFAULT_OPTIONS.maxProbes,
     });
-    expect(asked).toHaveLength(20);
+    expect(asked).toHaveLength(21);
   });
 
   it("estimates zero for an empty list rather than dividing by zero", () => {

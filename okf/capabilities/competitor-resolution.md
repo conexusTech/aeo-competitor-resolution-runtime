@@ -626,6 +626,15 @@ terms forbid this use.
 
 **Checked by:** resolution-second-hand-waits-for-new
 
+#### Scenario: A product sold only as refurbished is found behind new listings that are not it
+- GIVEN a barcode search that returns two or more new listings and, after them, a refurbished one publishing the client's barcode
+- WHEN the two new listings the barcode search has pages for do not agree
+- THEN one refurbished listing is opened as well, and no second one
+- AND with every new listing opened, it is proven with no price, never filed as not carried
+- AND with new listings still unopened at Amazon, the item's other searches are asked first: a new listing they find is opened ahead of those, and proven in its place
+
+**Checked by:** resolution-sold-only-second-hand-is-found
+
 #### Scenario: A listing only its own page calls refurbished stays refurbished for the whole run
 - GIVEN a listing whose search result looks new and whose own page says it is refurbished
 - WHEN the item is retried, or a later item of the run finds the listing, and its page is not read again

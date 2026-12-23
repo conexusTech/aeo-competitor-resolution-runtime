@@ -263,6 +263,113 @@ describe("a barcode Amazon answers with 48 unrelated listings", () => {
   );
 });
 
+describe("a product Amazon's barcode search finds only as renewed", () => {
+  const RENEWED = ["B0RENEWED1", "Desktop Processor (Renewed)"] as const;
+  const RENEWED_2 = ["B0RENEWED2", "Desktop Processor (Renewed)"] as const;
+  const PRICE =
+    '<span class="a-price"><span class="a-offscreen">$339.99</span></span>';
+  type Cards = Parameters<typeof results>[0];
+  /** Every card priced, so a second-hand price would show. */
+  const priced = (cards: Cards): string =>
+    results(cards).replaceAll("</h2>", `</h2>${PRICE}`);
+  const resolve = async (
+    searches: Readonly<Record<string, string>>,
+    barcodes: Readonly<Record<string, string>>,
+  ) => {
+    const fetcher = new Pages((url) => {
+      for (const [q, body] of Object.entries(searches))
+        if (url === searchUrl(q)) return body;
+      return url.includes("/dp/")
+        ? product(barcodes[url.split("/dp/")[1] ?? ""] ?? null)
+        : undefined;
+    });
+    const r = await resolveItem(CPU, amazonAdapter, fetcher, OPTIONS);
+    return { r, asked: fetcher.asked };
+  };
+  const PROVEN_RENEWED = {
+    outcome: "verified",
+    failure: null,
+    match: { itemId: RENEWED[0], priceCents: null, inStock: null },
+  };
+
+  it("🔴 is proven without a price behind two unrelated new listings, for one page more", async () => {
+    const [a, b] = UNRELATED;
+    if (a === undefined || b === undefined) throw new Error("two listings");
+    const { r, asked } = await resolve(
+      { [CPU.barcode]: priced([a, b, RENEWED]) },
+      { [RENEWED[0]]: CPU.barcode },
+    );
+    expect(r).toMatchObject(PROVEN_RENEWED);
+    expect(asked).toEqual([
+      searchUrl(CPU.barcode),
+      dp(a[0]),
+      dp(b[0]),
+      dp(RENEWED[0]),
+    ]);
+  });
+
+  it("opens one renewed listing past those two, never a second", async () => {
+    const { asked } = await resolve(
+      { [CPU.barcode]: priced([...UNRELATED, RENEWED, RENEWED_2]) },
+      { [RENEWED_2[0]]: CPU.barcode },
+    );
+    expect(asked.filter(isUnrelated)).toHaveLength(2);
+    expect(asked.filter((u) => u.includes("RENEWED"))).toHaveLength(1);
+  });
+
+  it("CONTROL: with no new listing, the two pages are the renewed ones'", async () => {
+    const { r } = await resolve(
+      { [CPU.barcode]: priced([RENEWED_2, RENEWED]) },
+      { [RENEWED[0]]: CPU.barcode },
+    );
+    expect(r).toMatchObject(PROVEN_RENEWED);
+  });
+
+  it("🔴 is still proven after the pages left went to unrelated ones", async () => {
+    const { r } = await resolve(
+      { [CPU.barcode]: priced([...UNRELATED, RENEWED]) },
+      { [RENEWED[0]]: CPU.barcode },
+    );
+    expect(r).toMatchObject(PROVEN_RENEWED);
+  });
+
+  it.each<[string, Readonly<Record<string, Cards>>]>([
+    [
+      // Only its place ahead of the unrelated ones gets it opened.
+      "whose title names nothing",
+      { "Intel BX80768265KF": [["B0RIGHT001", "Processor, 20 Cores"]] },
+    ],
+    [
+      // 48 unrelated and these 16 are past the limit on a runaway query.
+      "found by the bare part number, after 16 others",
+      {
+        "Intel BX80768265KF": Array.from({ length: 16 }, (_, i) => [
+          `B0OTHER${String(i).padStart(3, "0")}`,
+          "Desk Lamp",
+        ]),
+        BX80768265KF: [["B0RIGHT001", "Intel BX80768265KF Processor"]],
+      },
+    ],
+  ])(
+    "🔴 never takes the place of the new listing a part-number search finds, %s",
+    async (_, searches) => {
+      const { r } = await resolve(
+        {
+          [CPU.barcode]: priced([...UNRELATED, RENEWED]),
+          ...Object.fromEntries(
+            Object.entries(searches).map(([q, cards]) => [q, priced(cards)]),
+          ),
+        },
+        { [RENEWED[0]]: CPU.barcode, B0RIGHT001: CPU.barcode },
+      );
+      expect(r.match).toMatchObject({
+        itemId: "B0RIGHT001",
+        priceCents: 33999,
+      });
+    },
+  );
+});
+
 describe("a retailer that marks or drops its look-alikes itself", () => {
   // Best Buy: what its barcode search returns IS evidence, with no model shown.
   const card = (
