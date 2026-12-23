@@ -317,6 +317,7 @@ export function searchPage(p: RehearsalProduct | null): string {
 
 /** What a product page carries that the adapter reads. */
 export interface ProductPageFields {
+  readonly title: string | null;
   readonly item: string;
   readonly parentItem: string | null;
   readonly finalPrice: number;
@@ -327,8 +328,8 @@ export interface ProductPageFields {
 
 /**
  * A product page cut to what `parseProductPage` and `readListingPage` read:
- * the embedded `ItemDetail` (id, price, stock, `UPCCode`) and the breadcrumb's
- * deepest category. Proven against the recorded pages in the spec.
+ * the embedded `ItemDetail` (id, title, price, stock, `UPCCode`) and the
+ * breadcrumb's deepest category. Proven against the recorded pages in the spec.
  */
 export function productPage(f: ProductPageFields): string {
   const crumb =
@@ -337,6 +338,7 @@ export function productPage(f: ProductPageFields): string {
       : `<li class=""><a href="${f.category.url}" title="${attribute(f.category.name)}">${attribute(f.category.name)}</a></li>`;
   const detail = {
     ItemDetail: {
+      Description: { Title: f.title },
       Item: f.item,
       ParentItem: f.parentItem,
       FinalPrice: f.finalPrice,
@@ -427,6 +429,7 @@ export async function generateRehearsalCorpus(
     pages.set(
       p.url,
       productPage({
+        title: p.description,
         item: p.item,
         parentItem: null,
         finalPrice: p.priceCents / 100,

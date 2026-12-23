@@ -11,6 +11,7 @@ import type {
   QuerySupport,
   RetailerAdapter,
 } from "./types.js";
+import { isPreOwned } from "../ranking.js";
 import { safeImageUrl } from "./types.js";
 
 /**
@@ -338,7 +339,7 @@ export function parseProductPage(html: string): ParsedProduct {
     // caller already holds would spend a request's worth of parsing for nothing.
     priceCents: null,
     inStock: null,
-    title: null,
+    title: PRODUCT_TITLE_TEXT.exec(html)?.[1]?.trim() ?? null,
     sellerName: null,
     // Not read from the page: the search cell's answer stands.
     isFirstParty: null,
@@ -392,6 +393,8 @@ export function breadcrumbCategory(html: string): ListingCategory | null {
  * at all.
  */
 const PRODUCT_TITLE = 'id="productTitle"';
+/** Its text. The first is the page's: a hidden, empty one can follow. */
+const PRODUCT_TITLE_TEXT = /id="productTitle"[^>]*>([^<]*)</;
 
 /** The page's own ASIN, from the hidden form field the buy box posts. */
 const ASIN_INPUT = /<input\b[^>]*\bid="ASIN"[^>]*>/;
@@ -564,12 +567,16 @@ export function readListingPage(html: string): ListingPageResult {
     return { kind: "not-a-product-page", detail: "no product title" };
   }
 
+  const product = parseProductPage(html);
+  // 🔴 A renewed copy is a listing of its own: no new price, no new stock.
+  const preOwned = isPreOwned(product.title ?? "");
   const offer = featuredOffer(html);
-  const priceCents = offer === null ? null : offerPriceCents(offer);
+  const priceCents = offer === null || preOwned ? null : offerPriceCents(offer);
   const usedOnly =
     offer !== null && priceCents === null && offer.includes(USED_ONLY_BUYBOX);
   // A used-only box says nothing about new stock: null, not the stock line.
-  const inStock = offer === null || usedOnly ? null : offerInStock(offer);
+  const inStock =
+    offer === null || usedOnly || preOwned ? null : offerInStock(offer);
 
   // 🔴 An offer in stock always has a price. In stock with none readable is a
   // buying option whose markup moved — not a listing with no price.
@@ -584,6 +591,7 @@ export function readListingPage(html: string): ListingPageResult {
     priceCents === null &&
     inStock === null &&
     !usedOnly &&
+    !preOwned &&
     !NO_FEATURED_OFFER.test(html) &&
     !(offer?.includes(SEE_ALL_BUYING_OPTIONS) && !OFFER_EVIDENCE.test(offer))
   ) {
@@ -599,7 +607,6 @@ export function readListingPage(html: string): ListingPageResult {
   const asinTag = ASIN_INPUT.exec(html)?.[0];
   const asin =
     asinTag === undefined ? undefined : VALUE_ATTRIBUTE.exec(asinTag)?.[1];
-  const product = parseProductPage(html);
   return {
     kind: "page",
     page: {
@@ -702,10 +709,12 @@ export function readCategoryPage(html: string, n: number): CategoryPageResult {
     if (seen.has(itemId)) continue;
     seen.add(itemId);
     const cents = priceCentsOf(PRICE.exec(cell)?.[1]);
+    const preOwned = isPreOwned(TITLE.exec(cell)?.[1] ?? "");
     products.push({
       itemId,
-      // 🔴 Never 0: a card whose price reads 0 shows no price.
-      priceCents: cents !== null && cents > 0 ? cents : null,
+      // 🔴 Never 0: a card whose price reads 0 shows no price. Nor a second-hand
+      // copy's: with none, a walk reads the listing's own page instead.
+      priceCents: cents !== null && cents > 0 && !preOwned ? cents : null,
       inStock: cell.includes("Currently unavailable") ? false : null,
     });
   }

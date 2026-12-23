@@ -12,6 +12,7 @@ import type {
   RetailerAdapter,
 } from "./types.js";
 import { ldJsonBlocks } from "../ld-json.js";
+import { isPreOwned } from "../ranking.js";
 
 /**
  * The Costco adapter, read through Costco's public website only, signed out.
@@ -423,7 +424,9 @@ export function readListingPage(html: string): ListingPageResult {
   // 🔴 Several items with no barcode to carry each one's price: the shown
   // price cannot be tied to an item, so the offer is unreadable — never a
   // page read with no price.
-  if (page.severalPrices && page.upcs.length === 0) {
+  // 🔴 A second-hand copy is a listing of its own: no new price, on any item.
+  const preOwned = isPreOwned(page.title ?? "");
+  if (!preOwned && page.severalPrices && page.upcs.length === 0) {
     return {
       kind: "unreadable-offer",
       detail: "several items, not all at one price this build can read",
@@ -431,7 +434,7 @@ export function readListingPage(html: string): ListingPageResult {
   }
   // 🔴 A price Costco WITHHOLDS from a signed-out visitor is the page's
   // answer, not a failed reading: no price, and a page.
-  if (page.visibility === "none") {
+  if (!preOwned && page.visibility === "none") {
     return {
       kind: "unreadable-offer",
       detail: "a product page showing no price this build can read",
@@ -445,8 +448,8 @@ export function readListingPage(html: string): ListingPageResult {
       additionalBarcodes: page.upcs.slice(1),
       // Several items not all at one price: `null`, and each barcode's own
       // price below — the read job names no barcode, so the gateway picks.
-      priceCents: page.priceCents,
-      ...(page.barcodePrices === null
+      priceCents: preOwned ? null : page.priceCents,
+      ...(page.barcodePrices === null || preOwned
         ? {}
         : { barcodePrices: page.barcodePrices }),
       inStock: null,

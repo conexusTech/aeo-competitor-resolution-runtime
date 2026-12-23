@@ -1041,7 +1041,7 @@ search page, an empty body and a refusal are `not-a-product-page`.
 
 ### Check: listing-reads-bestbuy-refurbished-has-no-new-price
 
-**Requirement:** A refurbished Best Buy listing is read as having no new price or stock
+**Requirement:** A refurbished listing is read as having no new price or stock, at every competitor
 **Surface:** the Best Buy adapter's `readListingPage`
 **Automated:** `test/bestbuy-refurbished-is-not-a-new-price.spec.ts` — "a daily read is a page with no price and no stock figure", "a refurbished page showing no price at all is still a page"
 
@@ -1056,6 +1056,45 @@ npx vitest run test/bestbuy-refurbished-is-not-a-new-price.spec.ts -t "a daily r
 Two pass. The real M310 page, retitled "Refurbished Excellent", reads as its SKU
 and UPC with `priceCents: null` and `inStock: null`, priced or not. 🔴
 Mutation: reading the page's price as stated turns both red.
+
+### Check: listing-reads-second-hand-has-no-new-price
+
+**Requirement:** A refurbished listing is read as having no new price or stock, at every competitor
+**Surface:** `readListingPage` at all five competitors; `parseProductPage`'s title at Amazon and Newegg
+**Automated:** `test/second-hand-price-is-never-a-daily-price.spec.ts` — "a daily read at", "the retailers' other answers"
+
+**Do**
+
+```bash
+npx vitest run test/second-hand-price-is-never-a-daily-price.spec.ts -t "a daily read at|other answers"
+```
+
+**Expect**
+
+All pass. Each competitor's committed page of a new listing keeps its price and stock;
+the same page with "Refurbished" in its title is the same reading with
+`priceCents` and `inStock` null, and Costco's page of four items has no
+`barcodePrices`. With no readable offer it is still a page at Amazon and Newegg.
+Where only Amazon's page says "(Renewed)", the run and the read both have no
+price. 🔴 Mutations: dropping the test at any one competitor turns that
+competitor's check red.
+
+### Check: listing-reads-unread-title-keeps-its-price
+
+**Requirement:** A refurbished listing is read as having no new price or stock, at every competitor
+**Surface:** `readListingPage` at all five competitors
+**Automated:** `test/second-hand-price-is-never-a-daily-price.spec.ts` — "a page whose title cannot be read keeps its price, whatever its words"
+
+**Do**
+
+```bash
+npx vitest run test/second-hand-price-is-never-a-daily-price.spec.ts -t "title cannot be read"
+```
+
+**Expect**
+
+Five pass. With the title's markup moved, the page reads exactly as the new
+listing's, price included, though "Refurbished" is still on it.
 
 ### Check: listing-reads-bh-discontinued-page-is-gone
 

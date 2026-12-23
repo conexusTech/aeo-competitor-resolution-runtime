@@ -24,6 +24,7 @@ import type {
   QuerySupport,
   RetailerAdapter,
 } from "./types.js";
+import { isPreOwned } from "../ranking.js";
 import { safeImageUrl } from "./types.js";
 
 const INITIAL_STATE_ANCHOR = "window.__initialState__ =";
@@ -200,6 +201,14 @@ export function parseSearchResults(html: string): ParsedCandidate[] | null {
   return out;
 }
 
+/** The product a page is of, in its embedded state; only a product page's. */
+const itemDetail = (html: string): Record<string, unknown> | null =>
+  asRecord(asRecord(extractInitialState(html))?.["ItemDetail"]);
+
+/** The title of a product page's `ItemDetail` or a card's `ItemCell`. */
+const titleOf = (item: Record<string, unknown> | null): string | null =>
+  str(asRecord(item?.["Description"])?.["Title"]);
+
 /**
  * The fields resolution needs from a product page.
  *
@@ -222,7 +231,7 @@ export function parseProductPage(html: string): ParsedProduct {
     additionalBarcodes: [],
     priceCents: null,
     inStock: null,
-    title: null,
+    title: titleOf(itemDetail(html)),
     sellerName: null,
     // Not read from the page: the search cell's answer stands.
     isFirstParty: null,
@@ -342,8 +351,7 @@ export function breadcrumbCategory(html: string): ListingCategory | null {
  * 299.99 struck through and offers 199.99), and stock is `ItemDetail.Instock`.
  */
 export function readListingPage(html: string): ListingPageResult {
-  const state = asRecord(extractInitialState(html));
-  const detail = state === null ? null : asRecord(state["ItemDetail"]);
+  const detail = itemDetail(html);
   if (detail === null) {
     return {
       kind: "not-a-product-page",
@@ -364,7 +372,9 @@ export function readListingPage(html: string): ListingPageResult {
   // 🔴 An offer in stock always has a price, and a product page always says
   // something about its offer. Either gap is markup that moved, and filing it
   // as "no price" would be a claim about the retailer made on our own parse.
-  if (priceCents === null && inStock !== false) {
+  // 🔴 A second-hand copy is a listing of its own: no new price, no new stock.
+  const preOwned = isPreOwned(titleOf(detail) ?? "");
+  if (!preOwned && priceCents === null && inStock !== false) {
     return {
       kind: "unreadable-offer",
       detail:
@@ -380,8 +390,8 @@ export function readListingPage(html: string): ListingPageResult {
       pageItemId: canonical === null ? null : toPublicItemId(canonical),
       barcode: raw === undefined ? null : raw.trim(),
       additionalBarcodes: [],
-      priceCents,
-      inStock,
+      priceCents: preOwned ? null : priceCents,
+      inStock: preOwned ? null : inStock,
       category: breadcrumbCategory(html),
     },
   };
@@ -517,9 +527,13 @@ export function readCategoryPage(html: string, n: number): CategoryPageResult {
     const stock = cell["Instock"];
     products.push({
       itemId,
-      // 🔴 Never 0: a card whose price reads 0 shows no price.
+      // 🔴 Never 0: a card whose price reads 0 shows no price. Nor a second-hand
+      // copy's: with none, a walk reads the listing's own page instead.
       priceCents:
-        typeof price === "number" && Number.isFinite(price) && price > 0
+        typeof price === "number" &&
+        Number.isFinite(price) &&
+        price > 0 &&
+        !isPreOwned(titleOf(cell) ?? "")
           ? Math.round(price * 100)
           : null,
       inStock: typeof stock === "boolean" ? stock : null,

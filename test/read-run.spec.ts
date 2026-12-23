@@ -550,7 +550,7 @@ describe("the adapter reads a product page it already knows", () => {
     });
   });
 
-  it("CONTROL: reading leaves the resolution parse exactly as it was", () => {
+  it("CONTROL: reading leaves the resolution parse as it was, but for the title", () => {
     // The resolution path collapses an empty barcode to null; reading must not
     // have changed that, or the 53-row split moves.
     expect(parseNeweggProduct(PAGES.barcodeEmpty).barcode).toBeNull();
@@ -559,7 +559,9 @@ describe("the adapter reads a product page it already knows", () => {
       additionalBarcodes: [],
       priceCents: null,
       inStock: null,
-      title: null,
+      // Stated since `second-hand-price-is-never-a-daily-price`.
+      title:
+        'StarTech.com FPWFXBAT Low Profile TV Mount - Fixed - Anti-Theft - Flat Screen TV Wall Mount for 37" to 75" TVs - VESA Wall Mount',
       // Newegg's page names no seller; its evidence keeps the search's.
       sellerName: null,
       isFirstParty: null,

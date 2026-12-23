@@ -128,6 +128,7 @@ describe("the rehearsal corpus", () => {
       ] as Record<string, unknown>;
       const parsed = parseProductPage(page);
       const distilled = productPage({
+        title: parsed.title,
         item: String(detail["Item"]),
         parentItem:
           typeof detail["ParentItem"] === "string"

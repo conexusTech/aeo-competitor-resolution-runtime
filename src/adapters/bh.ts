@@ -12,6 +12,7 @@ import type {
   RetailerAdapter,
 } from "./types.js";
 import { ldJsonBlocks } from "../ld-json.js";
+import { isPreOwned } from "../ranking.js";
 import { safeImageUrl } from "./types.js";
 
 /**
@@ -612,7 +613,14 @@ export function readListingPage(html: string): ListingPageResult {
   // 🔴 A price B&H shows and this build cannot read is markup that moved. A
   // price it WITHHOLDS (MAP) or no longer has (discontinued) is not: it is
   // the page's answer, and it reads as no price rather than a failed reading.
-  if (page.priceCents === null && !page.priceWithheld && !page.discontinued) {
+  // 🔴 A second-hand copy is a listing of its own: no new price, no new stock.
+  const preOwned = isPreOwned(page.title ?? "");
+  if (
+    !preOwned &&
+    page.priceCents === null &&
+    !page.priceWithheld &&
+    !page.discontinued
+  ) {
     return {
       kind: "unreadable-offer",
       detail: "a price B&H shows could not be read",
@@ -624,8 +632,8 @@ export function readListingPage(html: string): ListingPageResult {
       pageItemId: page.skuNo,
       barcode: page.upcs[0] ?? (page.hasUpcField ? "" : null),
       additionalBarcodes: page.upcs.slice(1),
-      priceCents: page.priceCents,
-      inStock: page.inStock,
+      priceCents: preOwned ? null : page.priceCents,
+      inStock: preOwned ? null : page.inStock,
       category: page.category,
     },
   };
@@ -718,8 +726,16 @@ function toCategoryCard(item: Json): CategoryCard | null {
   if (itemId === null) return null;
   // 🔑 The same rules as a search card's, so a category read and a search
   // never disagree about one card: a MAP item's price is withheld (`null`),
-  // never the number the state holds beside the flag.
-  return { itemId, priceCents: shownPrice(item), inStock: inStockOf(item) };
+  // never the number the state holds beside the flag. 🔴 Nor a second-hand
+  // copy's price: with none, a walk reads the listing's own page instead.
+  const preOwned = isPreOwned(
+    strAt(obj(item, "core"), "shortDescription") ?? "",
+  );
+  return {
+    itemId,
+    priceCents: preOwned ? null : shownPrice(item),
+    inStock: inStockOf(item),
+  };
 }
 
 /**

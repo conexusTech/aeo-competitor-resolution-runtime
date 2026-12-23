@@ -170,6 +170,20 @@ Read the Amazon grid's page 2; then a hand-built grid with a card showing $0.00 
 
 Page 2's one unpriced card is `B0D2P1CVQD`, with no price; the hand-built cards read as no price, and 1234 cents not in stock. 🔴 Mutation: dropping the above-0 rule turns this red.
 
+### Check: category-read-second-hand-card-has-no-price
+
+**Requirement:** A second-hand card shows no price
+**Surface:** `readCategoryPage` at B&H, Newegg and Amazon
+**Automated:** test/second-hand-price-is-never-a-daily-price.spec.ts
+
+**Do**
+
+Read each competitor's committed page 1 with "Refurbished" put before its first card's title.
+
+**Expect**
+
+That card has `priceCents: null`, and every other card is as before. The walk then reads its listing from its own page, as `category-walk-missing-or-unpriced-falls-back` proves for any card with no price. 🔴 Mutation: dropping the test at any one competitor turns its check red.
+
 ### Check: category-read-bh-past-the-end
 
 **Requirement:** The page past the last is the end of the category

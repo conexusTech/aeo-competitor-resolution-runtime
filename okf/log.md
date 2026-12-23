@@ -1,5 +1,7 @@
 # OKF Log
 
+- **Update** — a daily read never reports a second-hand listing's price, at any competitor (2026-12-24, `second-hand-price-is-never-a-daily-price`): Amazon, Newegg, B&H and Costco now answer as Best Buy does, a page with no price and no stock, where the page's own title says refurbished, renewed, used or pre-owned. A category card that says so shows no price either, so a walk reads the listing's own page. Before it, a run filed no price for such a pairing and the next morning's read put the second-hand price back.
+
 - **Update** — a refurbished listing keeps its pairing and has no price (2026-12-24, `bestbuy-refurbished-is-not-a-new-price`): a run reports no price or stock for a listing whose title says it is refurbished, renewed, used or pre-owned, at every competitor, and a daily read does the same at Best Buy. A barcode search returning a new listing and a refurbished one now proves the new one. On 2026-12-23 two "Refurbished Excellent" listings, 12506979 at $233.49 and 13419554 at $109.99, were filed as Best Buy's price.
 - **Learning** — ⚠️ **A barcode proves which product, never its condition.** Best Buy and Amazon give a refurbished copy its own listing under the new product's UPC, so a pairing can be right and its price still not the one asked for.
 

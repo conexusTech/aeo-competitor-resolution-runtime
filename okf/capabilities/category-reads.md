@@ -110,6 +110,14 @@ to stop part-way says nothing and prices nothing; the gateway plans it again.
 **Checked by:** category-read-newegg-zero-price
 **Checked by:** category-read-amazon-unpriced-card
 
+#### Scenario: A second-hand card shows no price
+- GIVEN a B&H, Newegg or Amazon category page with a card whose title says it is refurbished, renewed, used or pre-owned
+- WHEN it is read
+- THEN that card is reported with no price, so a walk reads a watched listing's own page instead
+- AND every other card is reported as ever
+
+**Checked by:** category-read-second-hand-card-has-no-price
+
 #### Scenario: The page past the last is the end of the category
 - GIVEN a category read past its last page
 - WHEN the competitor answers that page
