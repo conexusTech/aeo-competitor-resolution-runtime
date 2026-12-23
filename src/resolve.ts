@@ -251,20 +251,34 @@ export interface Resolution {
  * different risk.
  */
 export interface ProbeMemory {
-  /** Every barcode a probe found on this listing, or `undefined` if unprobed. */
-  get(retailerItemId: string): readonly string[] | undefined;
-  remember(retailerItemId: string, barcodes: readonly string[]): void;
+  /** What this listing's page said, or `undefined` if unprobed. */
+  get(retailerItemId: string): RememberedPage | undefined;
+  remember(
+    retailerItemId: string,
+    barcodes: readonly string[],
+    secondHand?: boolean,
+  ): void;
+}
+
+export interface RememberedPage {
+  /** Every barcode a probe found on it. */
+  readonly barcodes: readonly string[];
+  /**
+   * Whether its own title said it is not new. 🔴 Its search card may not, and
+   * the barcodes alone would prove it with that card's price.
+   */
+  readonly secondHand: boolean;
 }
 
 export function createProbeMemory(): ProbeMemory {
-  const seen = new Map<string, readonly string[]>();
+  const seen = new Map<string, RememberedPage>();
   return {
     get: (id) => seen.get(id),
     // 🔑 First reading wins. A page re-fetched later in the same run is the
     // same page; letting a later read overwrite an earlier one would make the
     // outcome depend on item order, which is the defect this fixes.
-    remember: (id, barcodes) => {
-      if (!seen.has(id)) seen.set(id, [...barcodes]);
+    remember: (id, barcodes, secondHand = false) => {
+      if (!seen.has(id)) seen.set(id, { barcodes: [...barcodes], secondHand });
     },
   };
 }
@@ -477,22 +491,6 @@ async function establishIdentity(
   }
 
   return { identity: mergeIdentities(found), partNumbers, phrase, fetchFailed };
-}
-
-/**
- * The same listings, the new ones before the second-hand, else in their order.
- *
- * 🔴 Best Buy and Amazon list a refurbished copy under the new product's own
- * barcode, so the new listing's page is the one to ask first.
- */
-function newFirst(
-  ranked: readonly { candidate: ParsedCandidate; score: number }[],
-): { candidate: ParsedCandidate; score: number }[] {
-  return [...ranked].sort(
-    (a, b) =>
-      Number(isPreOwned(a.candidate.title)) -
-      Number(isPreOwned(b.candidate.title)),
-  );
 }
 
 export async function resolveItem(
@@ -741,12 +739,44 @@ async function resolveCounted(
    */
   const pages = new Map<string, ParsedProduct>();
 
-  /** The new listings whose page this item asked for and could not read. */
+  /** The new listings whose page could not be read when last asked for. */
   const unreadNew = new Set<string>();
-  /** Second-hand by the title of its search result or of the page read. */
+  /**
+   * Second-hand by the title of its search result, or of its page, read for this
+   * item or for an earlier one. 🔴 The one test of it: every choice below, and
+   * the evidence's price, asks this.
+   */
   const isSecondHand = (candidate: ParsedCandidate): boolean =>
     isPreOwned(candidate.title) ||
-    isPreOwned(pages.get(candidate.url)?.title ?? "");
+    isPreOwned(pages.get(candidate.url)?.title ?? "") ||
+    memory?.get(candidate.itemId)?.secondHand === true;
+  /**
+   * The same listings, the new ones before the second-hand, else in their order.
+   *
+   * 🔴 Best Buy and Amazon list a refurbished copy under the new product's own
+   * barcode, so the new listing's page is the one to ask first.
+   */
+  const newFirst = (
+    ranked: readonly { candidate: ParsedCandidate; score: number }[],
+  ): { candidate: ParsedCandidate; score: number }[] =>
+    [...ranked].sort(
+      (a, b) =>
+        Number(isSecondHand(a.candidate)) - Number(isSecondHand(b.candidate)),
+    );
+  /** What a reviewer sees of a listing, from what is known of its page. */
+  const evidenceOf = (
+    entry: { candidate: ParsedCandidate; score: number },
+    retailerBarcode: string | null,
+    outcome: "verified" | "unverifiable" | "unconfirmed",
+  ): ResolutionEvidence =>
+    evidence(
+      entry.candidate,
+      entry.score,
+      retailerBarcode,
+      pages.get(entry.candidate.url),
+      outcome,
+      isSecondHand(entry.candidate),
+    );
   /**
    * Why a second-hand listing's agreeing barcode proves nothing yet, or `null`
    * where it stands.
@@ -776,10 +806,12 @@ async function resolveCounted(
     );
     probes++;
     tally.probes = probes;
+    // What an earlier ask left is settled by this one.
+    unreadNew.delete(candidate.url);
     const unread = (): null => {
       tally.unanswered++;
       probed.set(candidate.url, null);
-      if (!isPreOwned(candidate.title)) unreadNew.add(candidate.url);
+      if (!isSecondHand(candidate)) unreadNew.add(candidate.url);
       return null;
     };
     if (body === null) return unread();
@@ -812,7 +844,11 @@ async function resolveCounted(
       ...product.additionalBarcodes,
     ];
     // Learned once, available to every later item in this run.
-    memory?.remember(candidate.itemId, published);
+    memory?.remember(
+      candidate.itemId,
+      published,
+      isPreOwned(product.title ?? ""),
+    );
     probed.set(candidate.url, published);
     return published;
   };
@@ -847,7 +883,7 @@ async function resolveCounted(
     for (const entry of ranked) {
       const remembered = memory?.get(entry.candidate.itemId);
       if (remembered === undefined) continue;
-      const known = agreeingIn(remembered);
+      const known = agreeingIn(remembered.barcodes);
       if (known !== null) return { entry, known };
     }
     return null;
@@ -906,13 +942,7 @@ async function resolveCounted(
         return {
           ...found,
           outcome: "verified",
-          match: evidence(
-            entry.candidate,
-            entry.score,
-            agreeing,
-            pages.get(entry.candidate.url),
-            "verified",
-          ),
+          match: evidenceOf(entry, agreeing, "verified"),
           alternatives: alternativesFor({
             ranked: stageRanked.filter(stillSold),
             chosen: entry.candidate,
@@ -944,7 +974,7 @@ async function resolveCounted(
         // to the barcode is not the barcode's product: never opened here.
         if (entry.candidate.partialMatch) continue;
         // One is enough: another second-hand listing proves nothing more.
-        if (fallback !== null && isPreOwned(entry.candidate.title)) break;
+        if (fallback !== null && isSecondHand(entry.candidate)) continue;
         stageProbes++;
         const published = await probe(entry.candidate);
         const agreeing = published === null ? null : agreeingIn(published);
@@ -958,7 +988,7 @@ async function resolveCounted(
       const everyNewOpened = stageRanked.every(
         ({ candidate }) =>
           candidate.partialMatch ||
-          isPreOwned(candidate.title) ||
+          isSecondHand(candidate) ||
           probed.has(candidate.url),
       );
       if (fallback !== null && everyNewOpened)
@@ -1346,7 +1376,7 @@ async function resolveCounted(
     published: readonly string[],
   ): Stated | null => {
     if (published.length !== 0) return null;
-    if (isPreOwned(entry.candidate.title)) return null;
+    if (isSecondHand(entry.candidate)) return null;
     const model = pages.get(entry.candidate.url)?.model?.trim() ?? "";
     if (model === "") return null;
     const match = pageModelNames(model, partNumbers);
@@ -1387,13 +1417,7 @@ async function resolveCounted(
       // No page was fetched to learn this, and the count must not claim one.
       probes,
       requests: fetcher.liveRequestCount,
-      match: evidence(
-        remembered.entry.candidate,
-        remembered.entry.score,
-        remembered.known,
-        pages.get(remembered.entry.candidate.url),
-        "verified",
-      ),
+      match: evidenceOf(remembered.entry, remembered.known, "verified"),
       alternatives: alternativesFor({
         ranked,
         chosen: remembered.entry.candidate,
@@ -1428,13 +1452,7 @@ async function resolveCounted(
       outcome: "verified",
       // The value that AGREED, not the field's first token — otherwise the
       // evidence a reviewer reads names a barcode that did not match.
-      match: evidence(
-        entry.candidate,
-        entry.score,
-        agreeing,
-        pages.get(entry.candidate.url),
-        "verified",
-      ),
+      match: evidenceOf(entry, agreeing, "verified"),
       alternatives: alternativesFor({
         ranked: ranked.filter(stillSold),
         chosen: entry.candidate,
@@ -1449,7 +1467,7 @@ async function resolveCounted(
   /** Probes after identity: the item's `maxProbes`, the barcode stage's apart. */
   let itemProbes = 0;
   for (const entry of newFirst(ranked)) {
-    if (fallback !== null && isPreOwned(entry.candidate.title)) break;
+    if (fallback !== null && isSecondHand(entry.candidate)) continue;
     // 🔑 A listing the barcode stage already opened costs nothing here: its
     // answer is reused, never bought again, and it spends no probe.
     let published = probed.get(entry.candidate.url);
@@ -1602,7 +1620,7 @@ async function resolveCounted(
     // 🔴 A second-hand listing never keeps its place over a new one whose page
     // states the part number (the lead): accepted, it would report a renewed
     // price as the retailer's.
-    if (isPreOwned(entry.candidate.title)) return false;
+    if (isSecondHand(entry.candidate)) return false;
     const model = pages.get(entry.candidate.url)?.model?.trim() ?? "";
     return !(
       model !== "" &&
@@ -1624,13 +1642,7 @@ async function resolveCounted(
       candidatesSeen,
       probes,
       requests: fetcher.liveRequestCount,
-      match: evidence(
-        unverifiable.candidate,
-        unverifiable.score,
-        null,
-        pages.get(unverifiable.candidate.url),
-        "unverifiable",
-      ),
+      match: evidenceOf(unverifiable, null, "unverifiable"),
       alternatives: alternativesFor({
         ranked: live,
         chosen: unverifiable.candidate,
@@ -1726,11 +1738,9 @@ async function resolveCounted(
     // unread page and left the portal's "theirs" column blank. Both proposals
     // above rest on a read page that published at least one value, so the
     // fallback is the type's, never reached.
-    match: evidence(
-      proposal.candidate,
-      proposal.score,
+    match: evidenceOf(
+      proposal,
       probed.get(proposal.candidate.url)?.[0] ?? null,
-      pages.get(proposal.candidate.url),
       "unconfirmed",
     ),
     alternatives: alternativesFor({
@@ -1793,6 +1803,8 @@ function evidence(
   retailerBarcode: string | null,
   page: ParsedProduct | undefined,
   outcome: "verified" | "unverifiable" | "unconfirmed",
+  /** Whether its card or its page says so, whichever item read that page. */
+  secondHand: boolean,
 ): ResolutionEvidence {
   const matchedPrice =
     outcome === "verified" && retailerBarcode !== null
@@ -1805,9 +1817,8 @@ function evidence(
     page?.barcodePrices !== undefined
       ? matchedPrice
       : (page?.priceCents ?? null);
-  const preOwned = isPreOwned(candidate.title) || isPreOwned(page?.title ?? "");
-  const pagePrice = preOwned ? null : statedPrice;
-  const cardPrice = preOwned ? null : candidate.priceCents;
+  const pagePrice = secondHand ? null : statedPrice;
+  const cardPrice = secondHand ? null : candidate.priceCents;
   // 🔴 Held to the gateway's limits: every string here is a competitor's.
   return withinEvidenceLimits({
     itemId: candidate.itemId,
@@ -1822,7 +1833,7 @@ function evidence(
         : cardPrice !== null
           ? "search_results_page"
           : null,
-    inStock: preOwned ? null : (page?.inStock ?? candidate.inStock),
+    inStock: secondHand ? null : (page?.inStock ?? candidate.inStock),
     // 🔑 The page's seller class first: a Best Buy card past the first few
     // states none, and its page does.
     isFirstParty: page?.isFirstParty ?? candidate.isFirstParty,

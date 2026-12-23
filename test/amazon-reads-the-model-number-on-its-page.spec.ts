@@ -411,12 +411,12 @@ describe("which listing a page's model proposes (SYNTHETIC retailer)", () => {
     imageUrl: null,
     partialMatch: false,
   });
-  const page = (model: string | null): ParsedProduct => ({
+  const page = (model: string | null, title: string | null): ParsedProduct => ({
     barcode: null,
     additionalBarcodes: [],
     priceCents: null,
     inStock: null,
-    title: null,
+    title,
     sellerName: null,
     isFirstParty: null,
     unverifiableReason: null,
@@ -428,6 +428,7 @@ describe("which listing a page's model proposes (SYNTHETIC retailer)", () => {
     listings: readonly ParsedCandidate[],
     models: Readonly<Record<string, string | null>>,
     item: { barcode: string; partNumber: string; brand: string },
+    pageTitles: Readonly<Record<string, string>> = {},
   ) => {
     const adapter: RetailerAdapter = {
       slug: "fake",
@@ -444,7 +445,9 @@ describe("which listing a page's model proposes (SYNTHETIC retailer)", () => {
       buildSearchUrl: (q) => `https://r.test/s?q=${encodeURIComponent(q)}`,
       parseSearchResults: () => [...listings],
       parseProductPage: (html) =>
-        html in models ? page(models[html] ?? null) : null,
+        html in models
+          ? page(models[html] ?? null, pageTitles[html] ?? null)
+          : null,
     };
     const fetcher: Fetcher = {
       liveRequestCount: 0,
@@ -577,6 +580,32 @@ describe("which listing a page's model proposes (SYNTHETIC retailer)", () => {
     );
     expect(r.outcome).toBe("unverifiable");
     expect(r.match?.itemId).toBe("NEW");
+  });
+
+  describe("a listing only its own page calls renewed", () => {
+    const titles = { RENEWED: "Apple iPad Air 11 (Renewed)" };
+
+    it("🔴 is not proposed on that page's model", async () => {
+      const listings = [card("RENEWED", "iPad Air 11-inch (M4)", "Apple")];
+      const models = { RENEWED: "MH304LL/A" };
+      const r = await run(listings, models, APPLE, titles);
+      expect(r).toMatchObject({ outcome: "not-found", match: null });
+      // CONTROL: without the word on its page, it is.
+      expect((await run(listings, models, APPLE)).outcome).toBe("unverifiable");
+    });
+
+    it("🔴 does not keep its place over a new one whose page states the part number", async () => {
+      const r = await run(
+        [
+          card("RENEWED", "Apple iPad Air 11 MH304LL/A", "Apple"),
+          card("NEW", "iPad Air 11-inch (M4) 128GB", "Apple"),
+        ],
+        { RENEWED: null, NEW: "MH304LL/A" },
+        APPLE,
+        titles,
+      );
+      expect(r.match?.itemId).toBe("NEW");
+    });
   });
 
   it("the evidence carries the page's model as it was compared, not as the page spelled it", async () => {

@@ -2600,6 +2600,30 @@ files the refurbished one.
 
 ---
 
+### Check: resolution-second-hand-page-is-remembered
+
+**Requirement:** A listing only its own page calls refurbished stays refurbished for the whole run
+**Surface:** `ProbeMemory` and `isSecondHand` in `src/resolve.ts`; `runList` with its real retry, over Best Buy's and Amazon's page parsers
+**Automated:** `test/a-run-remembers-a-second-hand-page.spec.ts`; `test/amazon-reads-the-model-number-on-its-page.spec.ts` — "a listing only its own page calls renewed"
+
+**Do**
+
+```bash
+npx vitest run test/a-run-remembers-a-second-hand-page.spec.ts
+npx vitest run test/amazon-reads-the-model-number-on-its-page.spec.ts -t "only its own page calls renewed"
+```
+
+**Expect**
+
+All pass, at both competitors. The unmarked listing's card says $233.49 and its page
+"Renewed"; beside it a new listing at $339.99 fails once. The run's retry asks for
+the new one again and files $339.99. Where that one disagrees, or an earlier item
+of the run read the page, the unmarked one is proven with no price, its page read
+once. 🔴 Mutations: remembering only the barcodes, or judging by the search
+result alone at any one place, files $233.49, spends a page more, or proposes it.
+
+---
+
 ### Check: resolution-bestbuy-lookalike-page-is-not-a-match
 
 **Requirement:** A Best Buy page of look-alikes is not a match

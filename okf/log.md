@@ -1,5 +1,8 @@
 # OKF Log
 
+- **Update** — a run remembers that a listing's page said it is refurbished (2026-12-24, `bestbuy-refurbished-is-not-a-new-price`, after a second review): it had remembered the page's barcodes only, so a listing whose search result looks new was proven by the item's own retry, or by a later item, with the refurbished price. One test now answers "is this second-hand" at every choice: the search result, the page this item read, or the page the run read before. A listing that fails once and then says it is refurbished is no longer held back as a new listing nobody read.
+- **Learning** — 🔴 **What is remembered must hold everything the first reader decided on.** The memory kept the proof and dropped the condition, so the second reader decided on less than the first and got a different answer.
+
 - **Update** — a title is second-hand by a retailer's mark, not by the word "used" (2026-12-24, `bestbuy-refurbished-is-not-a-new-price`, after review): "Used in Offices", "Most Used" and "Not Refurbished - Brand New" had lost their prices, and "Open-Box", "Recertified", "Reconditioned" and "Pre Owned" had kept theirs. Over the 1,623 distinct titles in the committed captures it flags 10, all "(Renewed)" at Amazon, the same 10 as before.
 
 - **Update** — a refurbished listing is proven only once every new one was read (2026-12-24, `bestbuy-refurbished-is-not-a-new-price`, after review): opening the new listing first was not enough. Where its page failed, the refurbished one was opened next and proven; where an earlier item had read the refurbished page, the new listing was never opened at all. Now the refurbished one is the fallback, and an unread new listing makes the item a failure the retry asks for again.

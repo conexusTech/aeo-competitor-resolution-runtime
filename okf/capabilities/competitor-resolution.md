@@ -626,6 +626,15 @@ terms forbid this use.
 
 **Checked by:** resolution-second-hand-waits-for-new
 
+#### Scenario: A listing only its own page calls refurbished stays refurbished for the whole run
+- GIVEN a listing whose search result looks new and whose own page says it is refurbished
+- WHEN the item is retried, or a later item of the run finds the listing, and its page is not read again
+- THEN it is still proven only after the new listings, and never with a price or a stock figure
+- AND where its page first fails and a later read says it is refurbished, it is proven by that read, never held back as a new listing nobody read
+- AND it is never sent to a person because its page states the part number
+
+**Checked by:** resolution-second-hand-page-is-remembered
+
 #### Scenario: A Best Buy page of look-alikes is not a match
 - GIVEN a Best Buy search that answers a part number only with products that resemble it
 - WHEN a run resolves the item
