@@ -14,6 +14,7 @@ import path from "node:path";
 
 import {
   FetchFailed,
+  isAccountRefusal,
   type Fetcher,
   type FetchProfile,
   type FetchResult,
@@ -168,8 +169,62 @@ export class LiveFetcher implements Fetcher {
    * reporting `16 throttled` says what to do about it.
    */
   throttleCount = 0;
+  /** The status the vendor refused our account with, or `null`. */
+  private refusal: number | null = null;
 
   constructor(private readonly options: LiveFetcherOptions) {}
+
+  /** See `Fetcher.accountRefused`. Shared by every page and screenshot. */
+  get accountRefused(): boolean {
+    return this.refusal !== null;
+  }
+
+  /**
+   * Note the vendor's answer to a request's last attempt: a refusal of our
+   * account is kept, and logged once — the only place that names the vendor.
+   */
+  private noteLastAnswer(response: Response, bytes: Uint8Array | null): void {
+    if (this.refusal !== null || !isAccountRefusal(response.status)) return;
+    this.refusal = response.status;
+    const headers = [...response.headers]
+      .filter(([name]) => name.startsWith("x-brd-"))
+      .map(([name, value]) => `${name}: ${value}`)
+      .join(", ");
+    const body = new TextDecoder().decode(bytes ?? new Uint8Array(0));
+    console.warn(
+      `Bright Data refused our account (status ${response.status}); nothing ` +
+        `more is sent. Headers: ${this.withoutCredentials(headers) || "none"}. ` +
+        `Body: ${this.withoutCredentials(body).slice(0, 300) || "empty"}`,
+    );
+  }
+
+  /**
+   * The vendor's text, safe to log and on one line: our key by its value, any
+   * other credential by the form it is written in.
+   */
+  private withoutCredentials(text: string): string {
+    return text
+      .replaceAll(this.options.apiKey, "[redacted]")
+      .replace(
+        /(authorization|password|token|api[-_ ]?key)(["']?\s*[:=]\s*["']?)(?:(?:bearer|basic)\s+)?[^\s"',;&<>]+/gi,
+        "$1$2[redacted]",
+      )
+      .replace(/\b(bearer|basic)\s+[\w+/=.~-]{16,}/gi, "$1 [redacted]")
+      .replace(/:[^\s:@/"']+@/g, ":[redacted]@")
+      .replace(/\s+/g, " ");
+  }
+
+  /** Fail at once, sending nothing, when the account was refused. */
+  private failIfRefused(url: string, sent: number): void {
+    if (this.refusal === null) return;
+    this.failureCount++;
+    throw new FetchFailed(
+      url,
+      new Error("not sent: our account was refused"),
+      this.refusal,
+      sent,
+    );
+  }
 
   /** Whether this fetcher serves pages from its disk cache. */
   get servesFromCache(): boolean {
@@ -221,6 +276,7 @@ export class LiveFetcher implements Fetcher {
     let sent = 0;
     for (let attempt = 0; attempt < this.options.attempts; attempt++) {
       if (attempt > 0) await sleep(this.options.throttleDelayMs * attempt);
+      this.failIfRefused(url, sent);
       status = null;
       // Counted as sent, before the answer: a refused screenshot was still
       // asked for.
@@ -245,6 +301,9 @@ export class LiveFetcher implements Fetcher {
         );
         const read = await boundedBytes(response);
         status = response.status;
+        if (attempt === this.options.attempts - 1) {
+          this.noteLastAnswer(response, read);
+        }
         if (read === null) {
           lastError = tooLarge(response.status);
           continue;
@@ -320,6 +379,7 @@ export class LiveFetcher implements Fetcher {
             : 500 * 2 ** attempt,
         );
       }
+      this.failIfRefused(url, sent);
       // 🔴 Counted as SENT, before its answer is known. A 200 too short to be
       // a page, a 5xx and a dropped connection were each a request the vendor
       // was asked for — `resolution-runtime-counts-a-bought-request`.
@@ -345,6 +405,9 @@ export class LiveFetcher implements Fetcher {
         );
         const bytes = await boundedBytes(response);
         status = response.status;
+        if (attempt === this.options.attempts - 1) {
+          this.noteLastAnswer(response, bytes);
+        }
         // 🔴 Past the ceiling: a failed attempt, never a cut page — and not a
         // throttle, which a body too SHORT to be a page is.
         if (bytes === null) throw tooLarge(response.status);

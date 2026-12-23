@@ -63,7 +63,13 @@ import {
   type CardPrice,
   type CategoryReport,
 } from "./category-walk.js";
-import { FetchFailed, isThrottled, type Fetcher } from "./fetcher/types.js";
+import {
+  AccountRefused,
+  FetchFailed,
+  isAccountRefusal,
+  isThrottled,
+  type Fetcher,
+} from "./fetcher/types.js";
 import {
   MAX_READINGS_PER_EVENT,
   type ReadCategory,
@@ -271,6 +277,7 @@ export interface ReadRunPort {
     message: string,
     requestsSpent: number,
     pagesDelivered: number,
+    context?: Record<string, unknown>,
   ): Promise<ReportOutcome>;
 }
 
@@ -337,11 +344,13 @@ export async function readListing(
   return (await attemptListing(listing, reader, fetcher, now)).reading;
 }
 
-/** One read, and whether the vendor's answer was a throttle. */
+/** One read, and whether the vendor's answer was a throttle or a refused account. */
 interface Attempt {
   readonly reading: ListingReading;
   /** True only for a failed fetch the vendor answered with *not now*. */
   readonly throttled: boolean;
+  /** True only where our account was refused, so the page was never answered. */
+  readonly refused: boolean;
 }
 
 async function attemptListing(
@@ -363,14 +372,23 @@ async function attemptListing(
       error.cause instanceof Error ? ` (${error.cause.message})` : "";
     const detail = `${error.message}${cause}`;
     if (error.status !== null && GONE_STATUSES.has(error.status)) {
-      return { reading: gone(listing, now(), detail), throttled: false };
+      return {
+        reading: gone(listing, now(), detail),
+        throttled: false,
+        refused: false,
+      };
     }
     return {
       reading: failed(listing, now(), READ_FAILURE.fetchFailed, detail),
       throttled: isThrottled(error),
+      refused: isAccountRefusal(error.status),
     };
   }
-  return { reading: readBody(listing, reader, body, readAt), throttled: false };
+  return {
+    reading: readBody(listing, reader, body, readAt),
+    throttled: false,
+    refused: false,
+  };
 }
 
 function readBody(
@@ -675,7 +693,8 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
   const categories: readonly ReadCategory[] = job.categories ?? [];
   /**
    * 🔑 Every watched listing ends the job with exactly one reading — from
-   * its card or from its own page — unless the container is stopped first.
+   * its card or from its own page — unless the container is stopped, or our
+   * account refused, first.
    */
   const expected =
     job.listings.length +
@@ -708,6 +727,9 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
    * cannot be filed either. Batches still queued are counted, never sent.
    */
   let halted = false;
+  /** Nothing more may be bought: the run ended, broke, was stopped, or our account was refused. */
+  const mustStop = (): boolean =>
+    gone || halted || stopAsked() || deps.fetcher.accountRefused === true;
   // Batches are sent one at a time, in order, whatever the workers are doing.
   let sending: Promise<void> = Promise.resolve();
 
@@ -897,7 +919,7 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
           wait: async (ms) => {
             await Promise.race([sleep(ms), stop.asked]);
           },
-          shouldStop: () => gone || halted || stopAsked(),
+          shouldStop: mustStop,
         });
         // 🔴 Stopped part-way: no outcome, no readings. Its listings stay
         // unread and the gateway plans the category again next time.
@@ -930,7 +952,7 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
     let next = 0;
     const work = async (): Promise<void> => {
       // 🔴 A stop takes no new listing: the cluster is ending the container.
-      while (!gone && !halted && !stopAsked()) {
+      while (!mustStop()) {
         const task = take();
         if (task === null) return;
         if ("waitMs" in task) {
@@ -938,7 +960,7 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
           // long re-read tail then loses only what is in flight, and a run the
           // gateway has ended is learnt of now rather than at the end.
           await flush(true);
-          if (gone || halted || stopAsked()) return;
+          if (mustStop()) return;
           // ⚠️ A stop ends the wait at once: a re-read delay is up to 80 s,
           // far past the grace period. A walk ending ends it too: the walk
           // may have left listings to read.
@@ -964,6 +986,8 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
           deps.fetcher,
           now,
         );
+        // 🔴 No reading for a page the refusal cut off: it was never read.
+        if (attempt.refused) return;
         const reads = task.reads + 1;
         let reading = attempt.reading;
         if (attempt.throttled) {
@@ -1045,13 +1069,18 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
 
     if (gone) return ended(true, false);
 
-    // 🔴 **Told to stop with listings unread: `error`, never `completed`.**
+    // 🔴 **Told to stop, or our account refused, with listings unread:
+    // `error`, never `completed`.**
     // `completed` would say the batch read its listings. The error is what the
     // gateway records from the queue for a killed batch anyway — here it comes
     // at once, after the readings that were made, and says how far it got.
+    const refused = deps.fetcher.accountRefused === true;
+    const unread = readings.length < expected;
+    // A category read only for its size has no listing to be missing.
+    const unsized = refused && reports.size < categories.length;
     if (
-      stopAsked() &&
-      (ran.kind === "timed-out" || readings.length < expected)
+      (stopAsked() || refused) &&
+      (ran.kind === "timed-out" || unread || unsized)
     ) {
       // The categories that finished still say what they were; one stopped
       // part-way says nothing, and is planned again next time.
@@ -1065,6 +1094,22 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
         unfiled > 0
           ? `; ${unfiled} reading(s) were not accepted by the gateway`
           : "";
+      // Reported by the path a crash takes below, so the container exits 1.
+      if (refused) {
+        throw unread
+          ? new AccountRefused(
+              readings.length,
+              expected,
+              "listings were read",
+              lost,
+            )
+          : new AccountRefused(
+              reports.size,
+              categories.length,
+              "categories were read",
+              lost,
+            );
+      }
       await closing(
         deps.client.reportError(
           `the container was told to stop (SIGTERM) after reading ` +
@@ -1126,7 +1171,12 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
     );
     const message = error instanceof Error ? error.message : String(error);
     await closing(
-      deps.client.reportError(message, spent(), delivered()),
+      deps.client.reportError(
+        message,
+        spent(),
+        delivered(),
+        error instanceof AccountRefused ? error.context : undefined,
+      ),
       "report the error",
     );
     throw error;

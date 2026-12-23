@@ -1297,12 +1297,14 @@ export class ReadRunClient {
     message: string,
     requestsSpent: number,
     pagesDelivered?: number,
+    context?: Record<string, unknown>,
   ): Promise<ReportOutcome> {
     return this.postEvent({
       type: "error",
       requests_spent: requestsSpent,
       ...delivered(pagesDelivered),
       message: message.slice(0, 2000),
+      ...(context === undefined ? {} : { context }),
     });
   }
 

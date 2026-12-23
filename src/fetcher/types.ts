@@ -123,6 +123,13 @@ export interface Fetcher {
    * it asked for and what it got.
    */
   readonly pagesDelivered: number;
+
+  /**
+   * True once the vendor has refused our account (see `isAccountRefusal`), and
+   * for good: nothing more is sent, so a run takes no further work. Absent for
+   * a fetcher with no account to refuse — a replay.
+   */
+  readonly accountRefused?: boolean;
 }
 
 /** Raised when a page could not be fetched, as distinct from being empty. */
@@ -171,6 +178,40 @@ export class FetchFailed extends Error {
  */
 export function isThrottled(error: FetchFailed): boolean {
   return error.status !== null && (error.status < 400 || error.status === 429);
+}
+
+/**
+ * Whether an answer to a request's LAST attempt means the vendor refuses our
+ * account, rather than one page.
+ *
+ * ⚠️ **401 and 402 only.** A suspended account answered every request 401
+ * (2026-12-23). A 403 is an ordinary refusal of one page here, and no account
+ * refusal has been seen as one, so it never stops a run.
+ */
+export function isAccountRefusal(status: number | null): boolean {
+  return status === 401 || status === 402;
+}
+
+/**
+ * A run stopped because the vendor refuses our account, with work left.
+ *
+ * 🔑 Thrown on like any other error that ends a run, so the container reports
+ * `error` and exits 1. Its message is stored and shown to a super user, so it
+ * names no vendor; the fetcher's log line does.
+ */
+export class AccountRefused extends Error {
+  /** Goes with the `error` event: how the gateway tells this end from a crash. */
+  readonly context = { reason: "account_refused" } as const;
+
+  /** @param done What was done, e.g. "products were done". */
+  constructor(count: number, total: number, done: string, note = "") {
+    super(
+      `Our page-reading service refused our account, so this run stopped. ` +
+        `${count.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} ` +
+        `${done}; the rest were not tried${note}.`,
+    );
+    this.name = "AccountRefused";
+  }
 }
 
 /**

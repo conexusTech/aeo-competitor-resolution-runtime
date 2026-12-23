@@ -1401,3 +1401,59 @@ Start the container as the queue does, for a one-listing read run, against a gat
 **Expect**
 
 Six `readings` requests, then `error` whose message names "1 of 1 reading(s) were not accepted"; no `completed`; exit code 1. Sent SIGTERM as its batch arrives and answered 429 `Retry-After: 60` (fake timers, 27.1 s past the signal): `readings`, then `error` naming "1 of 1", exit 1. A control whose gateway accepts sends `readings`, `completed` and exits 0, stopped or not; a read run the gateway says is gone (a person cancelled it) exits 0. Refused or given up on, the ten-listing run buys fewer than ten pages, sends exactly one `readings` batch, counts every reading it made as not filed, and ends in `error`, never `completed`. 🔴 Mutations: a read run that keeps reading after a batch was not filed, exit 0 for a read run, not counting a batch still in flight when the shutdown gives up, and exit 1 for a gone read run each redden a named test.
+
+### Check: listing-read-refused-account-files-what-it-read
+
+**Requirement:** A read whose account is refused files what it read and ends its batch saying so
+**Surface:** `runReadJob`, `ReadRunClient.reportError`
+**Automated:** test/refused-account-stops-the-run.spec.ts
+
+**Do**
+
+Read five listings; answer two, then every request 401.
+
+**Expect**
+
+Two readings, then `error`: "2 of 5 listings were read; the rest were not tried.", no vendor name, `context` `{ reason: "account_refused" }`, `requests_spent` 5 and `pages_delivered` 2. No reading for the third listing, and nothing sent for the fourth or fifth. The run throws, so the container exits 1. 🔴 Mutation: recording a failed reading for the cut-off page turns this red.
+
+### Check: listing-read-refused-account-pages-in-flight
+
+**Requirement:** A read whose account is refused files what it read and ends its batch saying so
+**Surface:** `runReadJob`
+**Automated:** test/refused-account-stops-the-run.spec.ts
+
+**Do**
+
+Read four listings two at a time: throttle the first so it waits to be read again, and refuse the third while the second is in flight, then let the second arrive.
+
+**Expect**
+
+One reading, the second's, then `error` with "1 of 4". The first has no reading and is not read again; the fourth is never asked for.
+
+### Check: listing-read-refused-walk-reads-no-listing
+
+**Requirement:** A read whose account is refused files what it read and ends its batch saying so
+**Surface:** `walkCategory`, `runReadJob`
+**Automated:** test/refused-account-stops-the-run.spec.ts
+
+**Do**
+
+Walk three categories, with one listing to read besides; answer the first whole, and refuse the second's page 2.
+
+**Expect**
+
+The first category's prices and its outcome are filed, then `error` with "2 of 6". The second reports nothing, though its page 1 showed a watched listing. No product page and no page of the third category is asked for. 🔴 Mutation: treating the refused page as a failed one reports the second category failed, and turns this red.
+
+### Check: listing-read-refused-size-is-not-complete
+
+**Requirement:** A read whose account is refused files what it read and ends its batch saying so
+**Surface:** `runReadJob`
+**Automated:** test/refused-account-stops-the-run.spec.ts
+
+**Do**
+
+Ask for two categories' sizes and no listing; answer the first and refuse the second.
+
+**Expect**
+
+The first category's outcome, then `error` with "1 of 2 categories were read" and the reason; never `completed`. 🔴 Mutation: counting only listings turns this red.

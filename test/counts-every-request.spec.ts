@@ -183,6 +183,177 @@ describe("the live fetcher counts every attempt it sends", () => {
   });
 });
 
+describe("an account the vendor refuses is asked for nothing more", () => {
+  const KEY = "0f9e8d7c-6b5a-4f3e-9d2c-1b0a99887766";
+  let warned: string[] = [];
+  beforeEach(() => {
+    warned = [];
+    vi.spyOn(console, "warn").mockImplementation((line: string) => {
+      warned.push(line);
+    });
+  });
+
+  it("🔴 a 401 or a 402 on every attempt refuses it: later pages and screenshots send nothing and cost nothing", async () => {
+    for (const code of [401, 402]) {
+      const sent = vendor(status(code, "account suspended"));
+      const fetcher = new LiveFetcher(opts());
+      expect(fetcher.accountRefused).toBe(false);
+
+      const first = await failure(fetcher.fetch("https://x.test/a"));
+      expect(first).toMatchObject({ status: code, attempts: 3 });
+      expect(fetcher.accountRefused).toBe(true);
+
+      for (const later of [
+        () => fetcher.fetch("https://x.test/b"),
+        () => fetcher.fetchScreenshot("https://x.test/c"),
+      ]) {
+        expect(await failure(later())).toMatchObject({
+          status: code,
+          attempts: 0,
+        });
+      }
+      expect(sent.calls).toBe(3);
+      expect(fetcher.liveRequestCount).toBe(3);
+      expect(fetcher.pagesDelivered).toBe(0);
+    }
+  });
+
+  it("a screenshot refused on every attempt refuses the account for pages too", async () => {
+    const sent = vendor(status(401));
+    const fetcher = new LiveFetcher(opts());
+
+    await failure(fetcher.fetchScreenshot("https://x.test/p"));
+
+    expect(fetcher.accountRefused).toBe(true);
+    expect(await failure(fetcher.fetch("https://x.test/a"))).toMatchObject({
+      attempts: 0,
+    });
+    expect(sent.calls).toBe(3);
+  });
+
+  it("🔴 a 401 answered by a page on the retry is not a refusal", async () => {
+    const sent = vendor(status(401), status(401), status(200, PAGE));
+    const fetcher = new LiveFetcher(opts());
+
+    expect((await fetcher.fetch("https://x.test/a")).attempts).toBe(3);
+    await fetcher.fetch("https://x.test/b");
+
+    expect(fetcher.accountRefused).toBe(false);
+    expect(sent.calls).toBe(4);
+    expect(warned).toEqual([]);
+  });
+
+  it("CONTROL: a 403 is an ordinary refusal of one page, and the next is still asked for", async () => {
+    const sent = vendor(status(403));
+    const fetcher = new LiveFetcher(opts());
+
+    await failure(fetcher.fetch("https://x.test/a"));
+    await failure(fetcher.fetch("https://x.test/b"));
+
+    expect(fetcher.accountRefused).toBe(false);
+    expect(sent.calls).toBe(6);
+    expect(warned).toEqual([]);
+  });
+
+  it("🔴 a fetch between its attempts when another is refused sends no further attempt", async () => {
+    let answerB: (r: Response) => void = () => undefined;
+    const sent: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: RequestInit) => {
+        const url = bodyOf(init)["url"];
+        sent.push(url);
+        return url === "https://x.test/b"
+          ? new Promise<Response>((resolve) => {
+              answerB = resolve;
+            })
+          : Promise.resolve(new Response("", { status: 401 }));
+      }),
+    );
+    const fetcher = new LiveFetcher(opts());
+    const b = failure(fetcher.fetch("https://x.test/b"));
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    await failure(fetcher.fetch("https://x.test/a"));
+    answerB(new Response("", { status: 500 }));
+
+    expect(await b).toMatchObject({ status: 401, attempts: 1 });
+    expect(sent.filter((url) => url === "https://x.test/b")).toHaveLength(1);
+    expect(fetcher.liveRequestCount).toBe(4);
+  });
+
+  it("a page already on disk is still served, because it is sent for nowhere", async () => {
+    vendor(status(200, PAGE), status(401));
+    const fetcher = new LiveFetcher(opts());
+    await fetcher.fetch("https://x.test/a");
+    await failure(fetcher.fetch("https://x.test/b"));
+
+    expect(await fetcher.fetch("https://x.test/a")).toMatchObject({
+      cached: true,
+    });
+  });
+
+  it("🔴 is logged once, with the vendor's own words and no credential", async () => {
+    const secrets = [
+      KEY,
+      "zonepass99",
+      "c2VjcmV0LXVzZXI6c2VjcmV0LXBhc3M=",
+      "othertoken",
+    ];
+    const answer = (): Promise<Response> =>
+      Promise.resolve(
+        new Response(
+          `Account is suspended. Authorization: Bearer ${KEY}\n` +
+            `Basic ${secrets[2]} "password":"zonepass99" token=othertoken ` +
+            `http://brd-customer-1-zone-z:zonepass99@proxy.test ${"y".repeat(5000)}END`,
+          {
+            status: 401,
+            headers: {
+              "x-brd-err-code": "client_10000",
+              "x-brd-err-msg": `bad key ${KEY}`,
+              "x-other": "not-ours",
+            },
+          },
+        ),
+      );
+    vendor(answer);
+    const fetcher = new LiveFetcher(opts({ apiKey: KEY }));
+
+    await Promise.all(
+      ["a", "b", "c"].map((p) => failure(fetcher.fetch(`https://x.test/${p}`))),
+    );
+    await failure(fetcher.fetch("https://x.test/d"));
+
+    expect(warned).toHaveLength(1);
+    const line = warned[0] ?? "";
+    expect(line).toContain("401");
+    expect(line).toContain("x-brd-err-code: client_10000");
+    expect(line).toContain("Account is suspended.");
+    expect(line).not.toContain("not-ours");
+    for (const secret of secrets) expect(line).not.toContain(secret);
+    // At most 300 characters of the body.
+    expect(line).not.toContain("END");
+    expect(/y*$/.exec(line)?.[0].length).toBeLessThan(300);
+    expect(line).not.toContain("\n");
+  });
+
+  it("🔑 an item's meter says whether ITS work was refused, not another's", async () => {
+    vendor(status(200, PAGE), status(401));
+    const fetcher = new LiveFetcher(opts());
+    const done = new RequestMeter(fetcher);
+    const cut = new RequestMeter(fetcher);
+    await done.fetch("https://x.test/a");
+    await failure(cut.fetch("https://x.test/b"));
+
+    expect(cut.accountRefused).toBe(true);
+    expect(done.accountRefused).toBe(false);
+    expect(fetcher.accountRefused).toBe(true);
+    // And the two still sum to what was sent.
+    expect(done.liveRequestCount + cut.liveRequestCount).toBe(
+      fetcher.liveRequestCount,
+    );
+  });
+});
+
 describe("a failed fetch always says what it sent", () => {
   /**
    * 🔴 **`attempts` defaulted to 0**, so a throw site written without it

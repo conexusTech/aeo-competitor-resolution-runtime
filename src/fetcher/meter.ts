@@ -37,6 +37,7 @@
 
 import {
   FetchFailed,
+  isAccountRefusal,
   type Fetcher,
   type FetchProfile,
   type FetchResult,
@@ -46,6 +47,7 @@ import {
 export class RequestMeter implements Fetcher {
   private spent = 0;
   private delivered = 0;
+  private refused = false;
 
   constructor(private readonly inner: Fetcher) {
     // Assigned in the constructor rather than as a field initialiser: the
@@ -85,7 +87,10 @@ export class RequestMeter implements Fetcher {
     try {
       return await call();
     } catch (error) {
-      if (error instanceof FetchFailed) this.spent += error.attempts;
+      if (error instanceof FetchFailed) {
+        this.spent += error.attempts;
+        this.refused ||= isAccountRefusal(error.status);
+      }
       throw error;
     }
   }
@@ -125,5 +130,13 @@ export class RequestMeter implements Fetcher {
   /** Pages (and screenshots) delivered through this meter. */
   get pagesDelivered(): number {
     return this.delivered;
+  }
+
+  /**
+   * Whether a call made through THIS meter met the refused account: the
+   * refusal cut this item's own work short, not only another's.
+   */
+  get accountRefused(): boolean {
+    return this.refused;
   }
 }

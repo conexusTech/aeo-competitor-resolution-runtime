@@ -920,3 +920,129 @@ As above, but stop while the next item's page is never answered, so the first pa
 **Expect**
 
 Items 1 and 2 filed, then `yielded` at 20 s; item 0 is unfiled, and the log says "1 item(s) whose first attempt failed were not filed before the wait ran out". 🔴 Mutation: not saying so turns this red.
+
+### Check: dispatch-refused-account-sends-nothing-more
+
+**Requirement:** A run whose account is refused stops, and leaves what it did not finish untried
+**Surface:** `LiveFetcher`, `RequestMeter`
+**Automated:** test/counts-every-request.spec.ts
+
+**Do**
+
+Answer a page 401 on all three attempts, then ask for another page and a screenshot; the same with 402; refuse a screenshot first, then ask for a page. Separately, refuse the account while another page is between its attempts, and ask again for a page already on disk.
+
+**Expect**
+
+Three requests sent and counted, none after; each later call fails with 0 attempts. The page between its attempts sends no second one and is charged one. The page on disk is still served. Only the meter whose own call was refused says so, and the meters still sum to what was sent. 🔴 Mutation: sending after the refusal turns this red.
+
+### Check: dispatch-refused-account-stops-the-run
+
+**Requirement:** A run whose account is refused stops, and leaves what it did not finish untried
+**Surface:** `runList`, `runDispatchedJob`
+**Automated:** test/refused-account-stops-the-run.spec.ts
+
+**Do**
+
+Run 1,200 items at two requests each; answer every request after the fourth 401, then the same with 402. Separately, refuse the account on the last of two items.
+
+**Expect**
+
+Seven requests in all. The two proven items are filed, then `error`: "2 of 1,200 products were done; the rest were not tried.", no vendor name, `context` exactly `{ reason: "account_refused" }`, `requests_spent` 7 and `pages_delivered` 4. The run throws, so the container exits 1. On the last item: one filed, then `error` with "1 of 2". 🔴 Mutation: taking items after the refusal turns this red.
+
+### Check: dispatch-refused-account-leaves-cut-off-items-untried
+
+**Requirement:** A run whose account is refused stops, and leaves what it did not finish untried
+**Surface:** `runList`
+**Automated:** test/refused-account-stops-the-run.spec.ts
+
+**Do**
+
+Run one item whose first product page publishes no barcode and shows the client's part number, and refuse everything after that page. As a control, answer everything.
+
+**Expect**
+
+Refused: `error` only, with nothing filed and nothing in the journal. Control: the item is filed `unverifiable`. 🔴 Mutation: filing what the cut-off look-up came to turns this red.
+
+### Check: dispatch-refused-account-items-in-flight
+
+**Requirement:** A run whose account is refused stops, and leaves what it did not finish untried
+**Surface:** `runList`, `runDispatchedJob`
+**Automated:** test/refused-account-stops-the-run.spec.ts
+
+**Do**
+
+Work three of six items at once; refuse the second's search while the first waits for its product page and the third for its search, then answer both.
+
+**Expect**
+
+Only the first is filed, since that page was the last it needed; then `error` with "1 of 6". Six requests in all: nothing is sent for the third item's product page or for items four to six.
+
+### Check: dispatch-refused-account-retries-nothing
+
+**Requirement:** A run whose account is refused stops, and leaves what it did not finish untried
+**Surface:** `runList`, `runDispatchedJob`
+**Automated:** test/refused-account-stops-the-run.spec.ts
+
+**Do**
+
+Fail item 0's first look-up with a 500, then refuse the account at item 2; separately, refuse it on item 0's retry.
+
+**Expect**
+
+Only item 1 is filed, then `error`; the refused request's three attempts are the last thing sent, and the log says one held-back item was not retried or filed. 🔴 Mutation: filing the first attempt turns this red.
+
+### Check: dispatch-refused-account-never-yields
+
+**Requirement:** A run whose account is refused stops, and leaves what it did not finish untried
+**Surface:** `runDispatchedJob`
+**Automated:** test/refused-account-stops-the-run.spec.ts
+
+**Do**
+
+Refuse the account with the time limit already spent; separately, with the container told to stop.
+
+**Expect**
+
+The proven item filed, then `error` with the reason, and no `yielded`, both times.
+
+### Check: dispatch-refused-account-completes-when-nothing-is-left
+
+**Requirement:** A run whose account is refused stops, and leaves what it did not finish untried
+**Surface:** `runDispatchedJob`
+**Automated:** test/refused-account-stops-the-run.spec.ts
+
+**Do**
+
+Prove the only item, then refuse its picture.
+
+**Expect**
+
+The finding is filed, no picture is stored, and the run reports `completed`.
+
+### Check: dispatch-other-refusals-stop-nothing
+
+**Requirement:** A run whose account is refused stops, and leaves what it did not finish untried
+**Surface:** `isAccountRefusal`, `LiveFetcher`, `runDispatchedJob`
+**Automated:** test/counts-every-request.spec.ts, test/refused-account-stops-the-run.spec.ts
+
+**Do**
+
+Answer one request 401 and its next attempt with the page; separately, answer everything after the first item 403.
+
+**Expect**
+
+Every item is worked and the run reports `completed`, both times; after a 403 the next page is still asked for, and nothing is logged as a refused account. 🔴 Mutation: counting 403 as a refused account turns this red.
+
+### Check: dispatch-refused-account-log-has-no-credential
+
+**Requirement:** A run whose account is refused stops, and leaves what it did not finish untried
+**Surface:** `LiveFetcher`
+**Automated:** test/counts-every-request.spec.ts
+
+**Do**
+
+Refuse three pages at once with a 401 whose body and `x-brd-*` headers repeat the API key, an Authorization value, a zone password, a token and a proxy login, followed by 5,000 more characters.
+
+**Expect**
+
+One log line: the status, the `x-brd-*` headers and at most 300 characters of the body, on one line, with none of those credentials.

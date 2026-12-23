@@ -110,13 +110,15 @@ queue, no gateway and no network.
 A container ends before its run does in two ways, and both now end with
 `yielded` rather than nothing (`insights-long-run-continues-past-the-job-timeout`).
 Full behaviour: the last three scenarios of
-[resolution-run-dispatch](/capabilities/resolution-run-dispatch.md).
+[resolution-run-dispatch](/capabilities/resolution-run-dispatch.md). The other
+two endings below never yield.
 
 | Ending | What the runtime does |
 |---|---|
 | **The job's time limit** (`stopTakingItemsAfterSec`) is spent | takes no new item, finishes the one in flight, still retries the items it held back after a failed first attempt — for up to 30 minutes past the limit, filing any not reached with their first attempt — files every finding, sends `yielded` |
 | **SIGTERM** — eviction, the queue's deadline, a cancel, a node drain | takes no new item; items in flight get 20 s; held-back items are not retried but filed with their first attempt, if the first pass ends inside those 20 s; every closing step ends 27 s after the signal; exit 0 if every finding was filed, else 1 — a batch still waiting out a resend at 27 s is unfiled |
 | **A batch the gateway would not take** within 6 attempts and 5 minutes of waiting, about 8 minutes in all with each attempt's 30 s (its `Retry-After`, else 5, 15, 30, 60, 120 s), or refused with a 400/401/403 | takes no new item and uploads no more evidence, sends no `completed` or `yielded`, logs "N finding(s) could not be filed", exit 1 — the next leg serves the unfiled items (a read run sends `error` with the count, exit 1; a read run the gateway says is gone exits 0) |
+| **Our vendor account is refused**: a request still answered 401 or 402 on its last attempt (never a 403) | sends nothing more, takes no new item, retries nothing, files what is proven or was wholly answered and leaves the rest unfiled; then `error` with `context: { "reason": "account_refused" }` and the counts, exit 1. Never `yielded`, whatever else ended the run; `completed` if nothing is left. A read run ends the same way, with no reading for a page it was refused. The vendor's answer is logged once, without credentials |
 
 🔴 **What `yielded` leaves unfinished is only what this container never took**
 (the lead, 2026-11-11, from the architecture review). Held-back items used to
@@ -125,9 +127,9 @@ unfinished items first, so every later container bought every persistent
 failure again before reaching new work, and around the fiftieth container of
 a 9,000-item list with 2% persistent failures one could file nothing. Now a
 held-back item is retried or filed with its first attempt — a failure with
-its reason, never "not carried". The one exception is SIGTERM with an item
-stuck in flight: the held-back items are then never reached, stay
-unfinished, and the log says how many.
+its reason, never "not carried". The exceptions are SIGTERM with an item
+stuck in flight and a refused account: the held-back items are then never
+reached, stay unfinished, and the log says how many.
 
 🔑 **`yielded` carries exactly `completed`'s fields and this container's own
 totals**, and comes after every finding it filed: the gateway sums the spend
@@ -388,7 +390,7 @@ barcode and `pageItemId` the card's id. After the last readings, one
 gateway refuses ends the batch in `error`; one answered as a run gone sends
 nothing more. A job with no categories sends no such event.
 
-🔴 **A walk told to stop just stops.** It buys no further page, reports no
+🔴 **A walk told to stop, or cut off by a refused account, just stops.** It buys no further page, reports no
 outcome and prices nothing; the gateway plans the category again next cycle.
 Categories that finished are still reported before the batch's `error`, within
 the shutdown's 27 s.

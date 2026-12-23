@@ -129,7 +129,8 @@ export interface RunOptions extends ResolveOptions {
   /**
    * Asked before each item of the first pass whether to take another.
    *
-   * The one thing that can stop a run early. A queue run answers no when the
+   * What a caller can stop a run early with; the run stops itself only when
+   * the vendor refuses our account. A queue run answers no when the
    * gateway says the run no longer exists — buying pages for findings nobody
    * will accept is pure waste — when the job's time budget is spent, and when
    * the cluster has told the container to stop, so the rest can go to a fresh
@@ -154,7 +155,8 @@ export interface RunOptions extends ResolveOptions {
   /**
    * Told of each item whose first attempt failed and is held back for the
    * retry pass. Every one is later filed through `onResolved` — unless the
-   * caller stops waiting first, and this is how it can say how many.
+   * caller stops waiting first or the vendor refuses our account, and this is
+   * how it can say how many.
    */
   readonly onHeldBack?: ((item: ResolveRequest) => void) | undefined;
 }
@@ -355,6 +357,8 @@ export async function runList(
     isRetry = false,
   ): Promise<void> => {
     while (cursor < queue.length) {
+      // 🔴 A refused account buys nothing more, in either pass.
+      if (fetcher.accountRefused) return;
       // Checked before taking an item rather than after finishing one, so a
       // stop costs at most the item already in flight.
       if ((isRetry ? mayRetry : options.shouldContinue)?.() === false) return;
@@ -409,6 +413,11 @@ export async function runList(
         };
       }
 
+      // 🔴 The refused account cut THIS item's look-up short, so whatever it
+      // came to is not what a whole one would have said: neither journalled
+      // nor filed, and still untried. Only a barcode proof stands on its own.
+      if (meter.accountRefused && resolution.outcome !== "verified") continue;
+
       // ⚠️ One retry per item, and only for a pipeline that could not
       // complete — never for a clean miss, which is a finding.
       if (resolution.failure !== null && !isRetry) {
@@ -452,7 +461,9 @@ export async function runList(
   // three at a time would recreate the condition being recovered from.
   //
   // ⚠️ Every held-back item is settled after this pass — `isRetry` stops it
-  // being deferred a second time, so the queue cannot grow.
+  // being deferred a second time, so the queue cannot grow. The exception is
+  // a refused account: no container follows an `error`, so an item still owed
+  // its retry is left untried rather than filed as a failure.
   //
   // 🔴 **And one the pass does not reach is filed with its first attempt.**
   // `shouldRetry` can say no — a cap past a spent budget, a stop, a run the
@@ -473,6 +484,7 @@ export async function runList(
       true,
     );
     for (const d of held) {
+      if (fetcher.accountRefused) break;
       if (!done.has(d.item.barcode)) await settle(d.first);
     }
   }

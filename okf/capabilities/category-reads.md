@@ -221,6 +221,10 @@ to stop part-way says nothing and prices nothing; the gateway plans it again.
 
 **Checked by:** category-walk-bad-page-falls-back-whole, category-walk-failed-page-falls-back, category-walk-thin-walk-falls-back, category-walk-throttled-page-then-fails, category-walk-empty-page-one-fails
 
+⚠️ A page refused because our account is refused is not such a page: the walk
+stops and no listing falls back. See the last scenario of
+[listing-reads](/capabilities/listing-reads.md).
+
 #### Scenario: A size read buys page 1 only, and prices nothing
 - GIVEN a read job asking for a category's size
 - WHEN it runs

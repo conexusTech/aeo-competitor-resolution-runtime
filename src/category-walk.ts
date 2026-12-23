@@ -39,6 +39,7 @@
 import type { CategoryCard, CategoryReader } from "./adapters/types.js";
 import {
   FetchFailed,
+  isAccountRefusal,
   isThrottled,
   type FetchProfile,
   type Fetcher,
@@ -183,7 +184,7 @@ export interface WalkDeps {
   readonly takePage: () => boolean;
   /** Waits out a re-read's delay, or less if the walk must stop. */
   readonly wait: (ms: number) => Promise<void>;
-  /** True once the job must buy nothing more: a stop, a crash, a run gone. */
+  /** True once the job must buy nothing more: a stop, a crash, a run gone, a refused account. */
   readonly shouldStop: () => boolean;
 }
 
@@ -208,6 +209,9 @@ async function fetchPage(url: string, deps: WalkDeps): Promise<FetchedPage> {
       };
     } catch (error) {
       if (!(error instanceof FetchFailed)) throw error;
+      // 🔴 Our account, not this page: the walk stops, it did not fail — a
+      // failed walk's listings are each read from their own pages.
+      if (isAccountRefusal(error.status)) return { kind: "stopped" };
       const cause =
         error.cause instanceof Error ? ` (${error.cause.message})` : "";
       const detail = `${error.message}${cause}`;
@@ -234,9 +238,9 @@ async function fetchPage(url: string, deps: WalkDeps): Promise<FetchedPage> {
 /**
  * Walk one category, or read its page 1 for its size.
  *
- * @returns what the walk read, or `null` when the job was told to stop
- * before it finished — unfinished category work just stops, and the gateway
- * plans the category again next time.
+ * @returns what the walk read, or `null` when the job was told to stop, or
+ * the vendor refused our account, before it finished — unfinished category
+ * work just stops, and the gateway plans the category again next time.
  */
 export async function walkCategory(
   category: ReadCategory,

@@ -21,7 +21,7 @@ import {
   pagesAtOnce,
   type RetailerAdapter,
 } from "./adapters/types.js";
-import type { Fetcher } from "./fetcher/types.js";
+import { AccountRefused, type Fetcher } from "./fetcher/types.js";
 import type { GatewayClient, ResolutionJob } from "./gateway/client.js";
 import type { DispatchPayload } from "./queue/task-record.js";
 import type { GatewayReporter } from "./reporting/reporter.js";
@@ -239,8 +239,9 @@ export async function runDispatchedJob(
   const finishedHere: Resolution[] = [];
   /**
    * Items whose first attempt failed and that are not yet filed. Empty at the
-   * end of any run that finished its pass; after SIGTERM's wait runs out, the
-   * ones the run never got back to — and the log says how many.
+   * end of any run that finished its pass; after SIGTERM's wait runs out, or
+   * when the vendor refuses our account, the ones the run never got back to —
+   * and the log says how many.
    */
   const heldBack = new Set<string>();
 
@@ -348,10 +349,9 @@ export async function runDispatchedJob(
     // a stop that came, during the last item leaves nothing to hand back, and
     // a `yielded` then would start a container with no work — so it is
     // `completed`, as it would have been without either.
-    const unfinished = job.items.length - resolutions.length;
-    const yielding =
-      (budgetSpent() || stopAsked()) &&
-      (ran.kind === "timed-out" || unfinished > 0);
+    const unfinished =
+      ran.kind === "timed-out" || resolutions.length < job.items.length;
+    const yielding = (budgetSpent() || stopAsked()) && unfinished;
 
     if (job.capture.enabled) {
       const tally = tallyCaptures(capturer.records);
@@ -360,6 +360,23 @@ export async function runDispatchedJob(
           `${tally.skipped_quota} over budget, ` +
           `${tally.skipped_unselected} not selected, ` +
           `${capturer.remaining} left`,
+      );
+    }
+
+    // 🔴 **Never `yielded`, whatever else ended the run**: that starts another
+    // container at once, against the same refused account. `error` ends it, by
+    // the path a crash takes below.
+    if (unfinished && deps.fetcher.accountRefused) {
+      if (heldBack.size > 0) {
+        log(
+          `${heldBack.size} item(s) whose first attempt failed were not ` +
+            `retried and are not filed: the account was refused`,
+        );
+      }
+      throw new AccountRefused(
+        resolutions.length,
+        job.items.length,
+        "products were done",
       );
     }
 
@@ -426,9 +443,12 @@ export async function runDispatchedJob(
     // a silent death locks the list rather than merely misreporting one row.
     const message = error instanceof Error ? error.message : String(error);
     await closing(
-      deps.reporter.reportError(message, {
-        requests_spent: deps.fetcher.liveRequestCount,
-      }),
+      deps.reporter.reportError(
+        message,
+        error instanceof AccountRefused
+          ? error.context
+          : { requests_spent: deps.fetcher.liveRequestCount },
+      ),
       "report the error",
     );
     throw error;
