@@ -5,6 +5,12 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { amazonAdapter } from "../src/adapters/amazon.js";
+import { bestbuyAdapter } from "../src/adapters/bestbuy.js";
+import type {
+  ParsedCandidate,
+  ParsedProduct,
+  RetailerAdapter,
+} from "../src/adapters/types.js";
 import {
   FetchFailed,
   type Fetcher,
@@ -160,6 +166,8 @@ describe("a barcode Amazon answers with 48 unrelated listings", () => {
       alternatives: [],
       failure: null,
     });
+    // The barcode stage's two pages, and no more: they are not the item's.
+    expect(fetcher.asked.filter(isUnrelated)).toHaveLength(2);
   });
 
   it("🔴 never sends one to a person in place of the listing that names the part number", async () => {
@@ -198,5 +206,124 @@ describe("a barcode Amazon answers with 48 unrelated listings", () => {
     const r = await resolveItem(CPU, amazonAdapter, fetcher, OPTIONS);
     expect(r.outcome).toBe("verified");
     expect(r.match?.itemId).toBe("B0DFK2WHF8");
+  });
+
+  it("🔴 leaves the item's pages to what the part-number search finds", async () => {
+    // The right listing's title names neither the brand nor the part number, so
+    // nothing but its place in line gets it opened.
+    const fetcher = new Pages((url) => {
+      if (url === searchUrl(CPU.barcode)) return results(UNRELATED);
+      if (url === searchUrl("Intel BX80768265KF"))
+        return results([["B0RIGHT001", "Desktop Processor, 20 Cores"]]);
+      if (url === dp("B0RIGHT001")) return product(CPU.barcode);
+      return isUnrelated(url) ? product(null) : undefined;
+    });
+    const r = await resolveItem(CPU, amazonAdapter, fetcher, OPTIONS);
+    expect(r.outcome).toBe("verified");
+    expect(r.match?.itemId).toBe("B0RIGHT001");
+    expect(fetcher.asked.filter(isUnrelated)).toHaveLength(2);
+  });
+
+  it("lets one compete that a later search returns as well", async () => {
+    const [asin, title] = UNRELATED[30] ?? ["", ""];
+    const fetcher = new Pages((url) => {
+      if (url === searchUrl(CPU.barcode)) return results(UNRELATED);
+      if (url === searchUrl("Intel BX80768265KF"))
+        return results([[asin, title]]);
+      if (url === dp(asin)) return product(CPU.barcode);
+      return isUnrelated(url) ? product(null) : undefined;
+    });
+    const r = await resolveItem(CPU, amazonAdapter, fetcher, OPTIONS);
+    expect(r.outcome).toBe("verified");
+    expect(r.match?.itemId).toBe(asin);
+  });
+
+  it.each([
+    ["its title names", "Intel BX80768265KF Processor", ""],
+    [
+      "its own page states",
+      "Desktop Processor, 20 Cores",
+      '<tr><th class="prodDetSectionEntry"> Item model number </th>' +
+        '<td class="prodDetAttrValue"> BX80768265KF </td></tr>',
+    ],
+  ])(
+    "keeps one for a person where %s the part number",
+    async (_, title, row) => {
+      const fetcher = new Pages((url) => {
+        if (url === searchUrl(CPU.barcode))
+          return results([["B0NAMESIT0", title], ...UNRELATED]);
+        if (url === dp("B0NAMESIT0"))
+          return product(null).replace("<table>", `<table>${row}`);
+        return isUnrelated(url) ? product(null) : undefined;
+      });
+      const r = await resolveItem(CPU, amazonAdapter, fetcher, OPTIONS);
+      expect(r.outcome).toBe("unverifiable");
+      expect(r.match?.itemId).toBe("B0NAMESIT0");
+    },
+  );
+});
+
+describe("a retailer that marks or drops its look-alikes itself", () => {
+  // Best Buy: what its barcode search returns IS evidence, with no model shown.
+  const card = (
+    itemId: string,
+    title: string,
+    model: string | null,
+  ): ParsedCandidate => ({
+    itemId,
+    url: `https://www.bestbuy.com/product/x/AAAA/sku/${itemId}`,
+    title,
+    model,
+    brand: "Intel",
+    priceCents: 33999,
+    inStock: true,
+    isFirstParty: true,
+    sellerName: null,
+    imageUrl: null,
+    partialMatch: false,
+  });
+  const HIT = card("1111111", "Desktop Processor, 20 Cores", null);
+  const SIBLING = card("2222222", "Intel BX80768265K Processor", "BX80768265K");
+  const page = (barcode: string | null): ParsedProduct => ({
+    barcode,
+    additionalBarcodes: [],
+    priceCents: null,
+    inStock: null,
+    title: null,
+    sellerName: null,
+    isFirstParty: null,
+    unverifiableReason: null,
+    category: null,
+  });
+
+  it("🔴 sends the barcode's own listing to a person, never a sibling whose barcode disagrees", async () => {
+    const adapter: RetailerAdapter = {
+      ...bestbuyAdapter,
+      parseSearchResults: (body) =>
+        body === "barcode" ? [HIT] : body === "part" ? [SIBLING] : [],
+      parseProductPage: (body) =>
+        page(body === "sibling" ? "036000291452" : null),
+    };
+    const fetcher: Fetcher = {
+      liveRequestCount: 0,
+      pagesDelivered: 0,
+      fetch: (url) =>
+        Promise.resolve({
+          url,
+          body:
+            url === adapter.buildSearchUrl(CPU.barcode)
+              ? "barcode"
+              : url === adapter.buildSearchUrl("Intel BX80768265KF")
+                ? "part"
+                : url === SIBLING.url
+                  ? "sibling"
+                  : "none",
+          cached: false,
+          attempts: 1,
+        }),
+    };
+    const r = await resolveItem(CPU, adapter, fetcher, OPTIONS);
+    expect(r.outcome).toBe("unverifiable");
+    expect(r.match?.itemId).toBe(HIT.itemId);
   });
 });

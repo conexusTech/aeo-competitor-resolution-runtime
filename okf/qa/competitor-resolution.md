@@ -1901,8 +1901,8 @@ both red.
 ### Check: resolution-amazon-unrelated-barcode-answers-prove-nothing
 
 **Requirement:** Amazon is asked the barcode first, and its unrelated answers prove nothing
-**Surface:** `barcodeOnly` in `resolveItem`
-**Automated:** `test/amazon-is-asked-the-barcode-first.spec.ts` — "is a clean miss when their pages publish another barcode", "is a clean miss when their pages publish no barcode", "never sends one to a person in place of the listing that names the part number", "does not end the part-number searches early"
+**Surface:** `QuerySupport.barcodeAnswersMayBeUnrelated`, `setAside` in `resolveItem`
+**Automated:** `test/amazon-is-asked-the-barcode-first.spec.ts` — "a barcode Amazon answers with 48 unrelated listings"
 
 **Do**
 
@@ -1912,13 +1912,36 @@ npx vitest run test/amazon-is-asked-the-barcode-first.spec.ts -t "48 unrelated l
 
 **Expect**
 
-Four pass. With 48 unrelated listings for the barcode, the item is a clean miss
-with no match and no alternatives, whether their pages publish another barcode
-or none. Where the part-number search finds a listing that names the part and
-disagrees, that listing is the proposal. And the bare part number is still asked
-after a brand-scoped search that returned 16 others. 🔴 Mutations: dropping the
-evidence test for a barcode-only listing proposes a garden hose; counting the 48
-toward the runaway limit files the item as not carried.
+Eight pass. With 48 unrelated listings for the barcode, exactly two of their pages
+are opened, and the item is a clean miss with no match and no alternatives,
+whether those pages publish another barcode or none. A listing the part-number
+search finds, its title naming neither brand nor part number, is opened and
+proven. One that names the part and disagrees is the proposal. The bare part
+number is still asked after a brand-scoped search that returned 16 others. One
+of the 48 that a later search returns too can be proven, and one whose card or
+page names the part number goes to a person. 🔴 Mutation: without the adapter's
+flag six turn red.
+
+---
+
+### Check: resolution-barcode-hit-is-evidence-where-look-alikes-are-marked
+
+**Requirement:** Amazon is asked the barcode first, and its unrelated answers prove nothing
+**Surface:** `resolveItem` with the Best Buy adapter's `querySupport`
+**Automated:** `test/amazon-is-asked-the-barcode-first.spec.ts` — "sends the barcode's own listing to a person, never a sibling whose barcode disagrees"
+
+**Do**
+
+```bash
+npx vitest run test/amazon-is-asked-the-barcode-first.spec.ts -t "never a sibling whose barcode disagrees"
+```
+
+**Expect**
+
+One passes. The barcode's listing states no model and its page no barcode; a
+sibling naming a near part number publishes another barcode. The item is
+`unverifiable` on the barcode's listing. 🔴 Mutation: setting barcode answers
+aside at every competitor makes it `unconfirmed` on the sibling.
 
 ---
 

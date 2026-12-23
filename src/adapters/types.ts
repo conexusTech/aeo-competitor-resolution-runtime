@@ -303,6 +303,17 @@ export interface QuerySupport {
    */
   readonly barcodeIsSearchable: boolean;
   /**
+   * Whether that search can answer a barcode the retailer does not know with
+   * unrelated listings, none of them marked `partialMatch`. Absent = it does
+   * not: being returned for the barcode is then evidence.
+   *
+   * 🔴 **Measured at Amazon** (2026-12-23): 48 unrelated listings. Where true,
+   * once the barcode stage has proven nothing, a listing only that search
+   * returned stays a candidate only on part-number evidence, or if a later
+   * search returns it too. Best Buy and B&H mark or drop theirs.
+   */
+  readonly barcodeAnswersMayBeUnrelated?: boolean;
+  /**
    * Whether a part number at this retailer names a product only together with
    * its brand.
    *

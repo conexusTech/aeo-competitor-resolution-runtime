@@ -198,8 +198,9 @@ slug the image does not carry is refused before anything is bought. Behaviour:
 | `bh` | search, barcode first; a part number needs its brand | yes | 4 | `us` | 150 s | 3 | `www.bhphotovideo.com` |
 | `costco` | its product index | no | 4 | `us` | 280 s | 3 | `www.costco.com` |
 
-🔑 **Every field of the seam is required**, so the next adapter must state an
-answer rather than inherit one: `querySupport` (including
+🔑 **Every field of the seam is required** but one,
+`barcodeAnswersMayBeUnrelated`, absent where it is not so. The next adapter must
+state an answer rather than inherit one: `querySupport` (including
 `barcodeIsSearchable` and `partNumberNeedsBrand`), `pacing`, `hosts`,
 `fetchProfile`, `maxProbes`, `productIndex` and `categoryReader`, and on the
 product page `sellerName`, `isFirstParty`, `unverifiableReason` and
@@ -215,11 +216,13 @@ match. A miss carries its candidates and its answered or unanswered tally into
 the ordinary part-number path, and the barcode is not asked twice. Where false,
 every plan is byte-identical to before.
 
-⚠️ **Being returned for the barcode is no evidence.** Amazon sometimes answers a
-barcode it does not know with 48 unrelated listings (2026-12-23). A listing only
-the barcode search returned, and did not prove, goes to a person only when it
-names the part number, and it never counts toward the limit that ends a
-runaway part-number search.
+⚠️ **At Amazon, being returned for the barcode is no evidence**: it sometimes
+answers a barcode it does not know with 48 unrelated listings (2026-12-23), and
+its adapter says so (`barcodeAnswersMayBeUnrelated`). There, once the stage has
+proven nothing, a listing only that search returned is a candidate no longer,
+unless its card or its page names the part number, or a later search returns it
+too. Best Buy and B&H mark or drop their look-alikes, so there what the barcode
+returned stays a candidate, as it always did.
 
 **The disk cache keeps only what was read** (`a-retry-asks-again`). Each caller of
 `Fetcher.fetch` says whether a body is a page it can read; one it cannot is

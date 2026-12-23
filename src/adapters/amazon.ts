@@ -181,11 +181,12 @@ const MODEL_LABELS: readonly string[] = [
  * Measured that day on 19 products proven on 2026-12-20 and lost since: a
  * search for the 12-digit UPC returned the right listing first for 17, no
  * result for one, and failed for one. ⚠️ A barcode Amazon does not know can
- * come back as 48 unrelated listings — see `barcodeOnly` in `resolveItem`.
+ * come back as 48 unrelated listings: `barcodeAnswersMayBeUnrelated`.
  */
 const QUERY_SUPPORT: QuerySupport = {
   maxNumericQueryDigits: null,
   barcodeIsSearchable: true,
+  barcodeAnswersMayBeUnrelated: true,
   partNumberNeedsBrand: false,
 };
 

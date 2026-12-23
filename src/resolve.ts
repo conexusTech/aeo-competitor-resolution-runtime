@@ -639,14 +639,14 @@ async function resolveCounted(
   const stillSold = (entry: { candidate: ParsedCandidate }): boolean =>
     !noLongerSold.has(entry.candidate.url);
   /**
-   * Listings only the barcode search returned, and it did not prove, by id.
+   * What a barcode search that can answer with unrelated listings returned and
+   * did not prove, set aside until the item's part numbers are known.
    *
-   * 🔴 **Being returned for the barcode is no evidence.** Amazon sometimes
-   * answers a barcode it does not know with 48 unrelated listings (measured
-   * 2026-12-23), so one of these goes to a person only on part-number evidence,
-   * and they are not counted as a generic query running away.
+   * 🔴 **Out of the pool, not merely ranked low.** Left in it, Amazon's 48
+   * stood ahead of what the part-number search found and took all the item's
+   * probes. See `QuerySupport.barcodeAnswersMayBeUnrelated`.
    */
-  const barcodeOnly = new Set<string>();
+  let setAside: readonly ParsedCandidate[] = [];
 
   /**
    * Add a found listing to the pool, the first finding of it winning.
@@ -662,7 +662,6 @@ async function resolveCounted(
     if (!isOwnHostUrl(candidate.url, adapter.hosts)) return;
     // A listing its own page said is no longer sold is not found again.
     if (noLongerSold.has(candidate.url)) return;
-    barcodeOnly.delete(candidate.itemId);
     if (!pool.has(candidate.itemId)) pool.set(candidate.itemId, candidate);
   };
 
@@ -910,7 +909,10 @@ async function resolveCounted(
         const agreeing = published === null ? null : agreeingIn(published);
         if (agreeing !== null) return proven(entry, agreeing, probeOutcomes);
       }
-      for (const id of pool.keys()) barcodeOnly.add(id);
+      if (adapter.querySupport.barcodeAnswersMayBeUnrelated === true) {
+        setAside = [...pool.values()];
+        pool.clear();
+      }
     }
   }
 
@@ -952,6 +954,23 @@ async function resolveCounted(
   const { identity, partNumbers, phrase, fetchFailed } =
     await establishIdentity(request, fetcher, options);
   const itemBrand = identity?.brand ?? null;
+
+  // Back in on part-number evidence: its card's, or the model its page states.
+  for (const candidate of setAside) {
+    const model = pages.get(candidate.url)?.model ?? "";
+    if (
+      pageModelNames(model, partNumbers) !== null ||
+      hasPartNumberEvidence({
+        candidate,
+        partNumbers,
+        brand: itemBrand,
+        barcode: request.barcode,
+        queryTokens: [],
+      })
+    ) {
+      admit(candidate);
+    }
+  }
 
   /**
    * Whether a listing found by searching is a candidate for this item at all.
@@ -1084,8 +1103,7 @@ async function resolveCounted(
       ) {
         break;
       }
-      // Runaway generic query.
-      if (pool.size - barcodeOnly.size > options.candidateFlood * 4) break;
+      if (pool.size > options.candidateFlood * 4) break; // runaway generic query
     }
   }
 
@@ -1378,12 +1396,7 @@ async function resolveCounted(
 
     // 🔴 No barcode at all is NOT a mismatch. Remember the best such listing:
     // if nothing verifies, this is an `unverifiable`, not an `unconfirmed`.
-    if (
-      published.length === 0 &&
-      noBarcodeFound === null &&
-      (!barcodeOnly.has(entry.candidate.itemId) ||
-        hasPartNumberEvidence({ ...rankInput, candidate: entry.candidate }))
-    ) {
+    if (published.length === 0 && noBarcodeFound === null) {
       noBarcodeFound = entry;
     }
     // Read in rank order, so among equals the better-ranked listing stays.

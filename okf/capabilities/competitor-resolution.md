@@ -489,10 +489,12 @@ answer as data, and nothing above the seam names it.
 - GIVEN Amazon, whose search answers a 12-digit barcode, and an item of the client's list
 - WHEN the item is resolved
 - THEN the barcode is the first search, and a listing it returns is proven only by a barcode that listing's own page states
-- AND a barcode Amazon answers with 48 unrelated listings makes none of them a match or a proposal for a person
-- AND those listings neither replace a listing that names the part number nor end the part-number searches early
+- AND where that search proves nothing, a listing only it returned is dropped, unless its card or its own page names the part number
+- AND so 48 unrelated listings cost the item two pages, take none of its other pages, end none of its searches early, and none is a match or a proposal
+- AND one of them that a later search returns as well competes like any other
+- AND at Best Buy and B&H, which mark or drop their look-alikes, the barcode's own listing still goes to a person when its page publishes no barcode
 
-**Checked by:** resolution-amazon-asked-the-barcode-first, resolution-amazon-unrelated-barcode-answers-prove-nothing
+**Checked by:** resolution-amazon-asked-the-barcode-first, resolution-amazon-unrelated-barcode-answers-prove-nothing, resolution-barcode-hit-is-evidence-where-look-alikes-are-marked
 
 #### Scenario: A competitor is never read more pages at once than its own limit, and never more than 4
 - GIVEN a competitor whose limit comes with the job, or is the competitor's own where the job states none
