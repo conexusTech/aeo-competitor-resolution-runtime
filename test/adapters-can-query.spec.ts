@@ -44,8 +44,8 @@ describe("canQuery", () => {
   });
 
   it("refuses every barcode form, which is the point", () => {
-    // A barcode verifies but does not locate: no barcode form is searchable,
-    // so spending a request to discover that again is waste.
+    // A barcode verifies but does not locate HERE: the launch retailer answers
+    // no barcode form, so spending a request to discover that again is waste.
     for (const barcode of [
       "37332173249", // 11
       "649532609635", // 12

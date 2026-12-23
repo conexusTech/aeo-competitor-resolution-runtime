@@ -1053,6 +1053,36 @@
         "distilled": "Distilled by scripts/distil-category.mjs (amazon-product): only the product title, the ASIN, the breadcrumb's browse-node links, what the buy box holds (the out-of-stock box) and every row of the product-details table are kept. The adapter's search parse, product-page parse (barcode and model), listing reading and category reader were proven to give identical output on the raw capture and on this file. The raw page carried the proxy session id, the visitor's delivery location and anti-CSRF tokens; none survives by construction, and test/amazon-reads-unavailable-and-unfeatured-offers.spec.ts checks for every marker known."
       },
       "gzBytes": 1162
+    },
+    {
+      "name": "amazon-search-upc-265kf",
+      "why": "Amazon answers a barcode search: the Intel Core Ultra 7 265KF's UPC returns exactly its listing, one of 17 of 19 lost products found first this way",
+      "facts": {
+        "url": "https://www.amazon.com/s?k=735858550444",
+        "query": "735858550444",
+        "candidates": 1,
+        "first": "B0DFK2WHF8",
+        "capturedOn": "2026-12-23",
+        "capturedThrough": "the vendor, one request, by the lead's session (diagnosis of amazon-is-asked-the-barcode-first)",
+        "distilled": "Distilled by scripts/distil-category.mjs (amazon): only the results container, each result cell (its ASIN, title, image, offered price and any Currently unavailable), the no-results widget and the shown page are kept. The adapter's search parse, product-page parse (barcode and model), listing reading and category reader were proven to give identical output on the raw capture and on this file; session values do not survive by construction."
+      },
+      "gzBytes": 356
+    },
+    {
+      "name": "amazon-pdp-265kf-upc",
+      "why": "the listing that search returns, publishing the searched UPC under UPC and two other barcodes under Global Trade Identification Number; its buy box offers only a used copy",
+      "facts": {
+        "url": "https://www.amazon.com/dp/B0DFK2WHF8",
+        "asin": "B0DFK2WHF8",
+        "barcode": "735858550444",
+        "model": "BX80768265KF",
+        "priceCents": null,
+        "inStock": null,
+        "capturedOn": "2026-12-23",
+        "capturedThrough": "the vendor, one request, by the lead's session (diagnosis of amazon-is-asked-the-barcode-first)",
+        "distilled": "Distilled by scripts/distil-category.mjs (amazon-product): only the product title, the ASIN, the breadcrumb's browse-node links, what the buy box holds and every row of the product-details table are kept. The adapter's search parse, product-page parse (barcode and model), listing reading and category reader were proven to give identical output on the raw capture and on this file; session values do not survive by construction."
+      },
+      "gzBytes": 1081
     }
   ]
 }

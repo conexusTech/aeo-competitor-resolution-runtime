@@ -474,6 +474,15 @@ answer as data, and nothing above the seam names it.
 
 **Checked by:** resolution-barcode-searched-first-where-answered, resolution-barcode-hit-buys-no-identity, resolution-barcode-lookalike-is-never-opened, resolution-barcode-miss-carries-on
 
+#### Scenario: Amazon is asked the barcode first, and its unrelated answers prove nothing
+- GIVEN Amazon, whose search answers a 12-digit barcode, and an item of the client's list
+- WHEN the item is resolved
+- THEN the barcode is the first search, and a listing it returns is proven only by a barcode that listing's own page states
+- AND a barcode Amazon answers with 48 unrelated listings makes none of them a match or a proposal for a person
+- AND those listings neither replace a listing that names the part number nor end the part-number searches early
+
+**Checked by:** resolution-amazon-asked-the-barcode-first, resolution-amazon-unrelated-barcode-answers-prove-nothing
+
 #### Scenario: A competitor is never read more pages at once than its own limit, and never more than 4
 - GIVEN a competitor whose limit comes with the job, or is the competitor's own where the job states none
 - WHEN a resolution run works its list

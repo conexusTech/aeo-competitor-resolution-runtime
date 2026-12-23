@@ -1,5 +1,8 @@
 # OKF Log
 
+- **Update** — Amazon is asked the barcode first (2026-12-24, `amazon-is-asked-the-barcode-first`): its adapter said a barcode could not be searched there, and it can. Measured 2026-12-23: for 19 products proven on 2026-12-20 and lost since, the UPC search returned the right listing first for 17; of 30 filed not carried, its first two results proved 11. Newegg re-measured the same day (3 barcodes, 0 results each) and stays as it was.
+- **Learning** — ⚠️ **Being returned for the barcode is not evidence.** Amazon answers some barcodes it does not know with 48 unrelated listings. Turning the search on alone made one of them the proposal in place of the listing that named the part number, and filled the runaway limit so the next part-number search was never asked. Both were found by test before release.
+
 - **Update** — Amazon's details table is read in both markups it is served in (2026-12-23, `amazon-reads-both-details-table-markups`): labels in `<th>`, or in `<td role="rowheader">` with a class after `prodDetSectionEntry`. That morning 92 of 188 watched pages read as showing no barcode; of 20 pages read again, 13 came in the second markup, every one with its barcode and part number in it.
 - **Learning** — 🔴 **"The page shows no barcode" was our reader's miss, not the retailer's.** Amazon changes the markup from one visit to the next, so the same listing read well one day and blank the next. When a field disappears from many pages at once, read one page before believing it; a screenshot cannot tell, because both markups look the same.
 

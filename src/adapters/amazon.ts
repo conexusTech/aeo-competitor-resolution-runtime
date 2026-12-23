@@ -175,10 +175,16 @@ const MODEL_LABELS: readonly string[] = [
  * That is noise, not a refusal, and `canQuery` can only express a refusal —
  * so stating a limit here would decline queries the retailer would have served.
  * Noise is the ranking's problem and the barcode gate's; it is not this field's.
+ *
+ * 🔴 **A barcode IS searchable here; this said it was not until 2026-12-23.**
+ * Measured that day on 19 products proven on 2026-12-20 and lost since: a
+ * search for the 12-digit UPC returned the right listing first for 17, no
+ * result for one, and failed for one. ⚠️ A barcode Amazon does not know can
+ * come back as 48 unrelated listings — see `barcodeOnly` in `resolveItem`.
  */
 const QUERY_SUPPORT: QuerySupport = {
   maxNumericQueryDigits: null,
-  barcodeIsSearchable: false,
+  barcodeIsSearchable: true,
   partNumberNeedsBrand: false,
 };
 

@@ -1813,6 +1813,52 @@ plan keeps all six of its queries.
 
 ---
 
+### Check: resolution-amazon-asked-the-barcode-first
+
+**Requirement:** Amazon is asked the barcode first, and its unrelated answers prove nothing
+**Surface:** the Amazon adapter's `querySupport`, `resolveItem`'s barcode stage
+**Automated:** `test/amazon-is-asked-the-barcode-first.spec.ts` — "proves the 265KF with one search and one page, and identifies nothing", "goes on to the part number when Amazon has no result for the barcode"
+
+**Do**
+
+```bash
+npx vitest run test/amazon-is-asked-the-barcode-first.spec.ts -t "Amazon is asked the barcode first"
+```
+
+**Expect**
+
+Two pass. Over Amazon's real answer to `735858550444` and the real page of the
+listing it returns (`B0DFK2WHF8`), exactly two pages are asked for and the item
+is `verified` on the barcode that page states. With no result for the barcode,
+the part number is asked next. 🔴 Mutation: `barcodeIsSearchable: false` turns
+both red.
+
+---
+
+### Check: resolution-amazon-unrelated-barcode-answers-prove-nothing
+
+**Requirement:** Amazon is asked the barcode first, and its unrelated answers prove nothing
+**Surface:** `barcodeOnly` in `resolveItem`
+**Automated:** `test/amazon-is-asked-the-barcode-first.spec.ts` — "is a clean miss when their pages publish another barcode", "is a clean miss when their pages publish no barcode", "never sends one to a person in place of the listing that names the part number", "does not end the part-number searches early"
+
+**Do**
+
+```bash
+npx vitest run test/amazon-is-asked-the-barcode-first.spec.ts -t "48 unrelated listings"
+```
+
+**Expect**
+
+Four pass. With 48 unrelated listings for the barcode, the item is a clean miss
+with no match and no alternatives, whether their pages publish another barcode
+or none. Where the part-number search finds a listing that names the part and
+disagrees, that listing is the proposal. And the bare part number is still asked
+after a brand-scoped search that returned 16 others. 🔴 Mutations: dropping the
+evidence test for a barcode-only listing proposes a garden hose; counting the 48
+toward the runaway limit files the item as not carried.
+
+---
+
 ### Check: resolution-barcode-not-searched-where-unanswered
 
 **Requirement:** The retailer is never named above the adapter seam
@@ -1827,7 +1873,7 @@ npx vitest run test/barcode-first.spec.ts -t "false never asks the barcode|canno
 
 **Expect**
 
-Three pass. Where `barcodeIsSearchable` is false, as at Newegg, Amazon and
+Three pass. Where `barcodeIsSearchable` is false, as at Newegg and
 Costco, no plan contains a barcode form and resolution buys an identity first,
 exactly as before. The 53-row Newegg replay staying row-for-row identical is
 the end-to-end form of this (`resolution-replays-53-rows-offline`).

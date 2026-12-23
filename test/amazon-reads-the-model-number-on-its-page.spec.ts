@@ -188,7 +188,11 @@ describe("Amazon's product page states the model", () => {
 describe("Apple MH304LL/A on Amazon: its page states the model and no barcode", () => {
   it("🔴 is proposed to a person as `unverifiable`, never filed not carried", async () => {
     const { r } = await resolveIpad(PAGE_IPAD);
-    expect(r.queriesTried[0]).toBe("Apple MH304LL/A");
+    // The barcode first, as at every retailer that answers one.
+    expect(r.queriesTried.slice(0, 2)).toEqual([
+      IPAD.barcode,
+      "Apple MH304LL/A",
+    ]);
     expect(r.outcome).toBe("unverifiable");
     expect(r.match?.itemId).toBe(IPAD_ASIN);
     // Nothing on the page agreed, because it published nothing to compare.

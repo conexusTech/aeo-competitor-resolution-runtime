@@ -193,7 +193,7 @@ slug the image does not carry is refused before anything is bought. Behaviour:
 | Slug | Found by | Barcode search | Pages at once (fallback) | Country | One attempt | Probes per item | Hosts |
 |---|---|---|---|---|---|---|---|
 | `newegg` | search | no | 3 | vendor's | vendor's | run default, 8 | `newegg.com`, `www.newegg.com` |
-| `amazon` | search | no | 3 | vendor's | vendor's | run default, 8 | `amazon.com`, `www.amazon.com` |
+| `amazon` | search, barcode first | yes | 3 | vendor's | vendor's | run default, 8 | `amazon.com`, `www.amazon.com` |
 | `bestbuy` | search, barcode first | yes | 4 | `us` | 150 s | 3 | `bestbuy.com`, `www.bestbuy.com` |
 | `bh` | search, barcode first; a part number needs its brand | yes | 4 | `us` | 150 s | 3 | `www.bhphotovideo.com` |
 | `costco` | its product index | no | 4 | `us` | 280 s | 3 | `www.costco.com` |
@@ -214,6 +214,12 @@ from its own allowance, and never one the competitor marks as only a partial
 match. A miss carries its candidates and its answered or unanswered tally into
 the ordinary part-number path, and the barcode is not asked twice. Where false,
 every plan is byte-identical to before.
+
+⚠️ **Being returned for the barcode is no evidence.** Amazon sometimes answers a
+barcode it does not know with 48 unrelated listings (2026-12-23). A listing only
+the barcode search returned, and did not prove, goes to a person only when it
+names the part number, and it never counts toward the limit that ends a
+runaway part-number search.
 
 **The product-index seam.** A competitor that cannot be searched states a
 `ProductIndex`: the urls of its index (Costco's sitemap index), the least body
@@ -417,8 +423,9 @@ It also kills the counter-proposal — walk once and harvest every barcode into 
 index — because the walk is capped, so the index inherits the same ceiling.
 
 So each item is resolved individually, and the pairing is proven by barcode. The
-recon settles what that costs: **a barcode verifies but does not locate.** The
-retailer routes long numeric queries to an error page (measured: the constraint is
+recon settles what that costs: **at the launch retailer a barcode verifies but
+does not locate** (Best Buy, B&H and Amazon do answer one, and are asked it
+first). Newegg routes long numeric queries to an error page (measured: the constraint is
 **10 or more digits**, not "numeric") and embeds the barcode only on the product
 page. Hence three steps: derive an identity, search on it, then verify by barcode.
 

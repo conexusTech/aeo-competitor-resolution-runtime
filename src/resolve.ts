@@ -628,6 +628,15 @@ async function resolveCounted(
   const noLongerSold = new Set<string>();
   const stillSold = (entry: { candidate: ParsedCandidate }): boolean =>
     !noLongerSold.has(entry.candidate.url);
+  /**
+   * Listings only the barcode search returned, and it did not prove, by id.
+   *
+   * 🔴 **Being returned for the barcode is no evidence.** Amazon sometimes
+   * answers a barcode it does not know with 48 unrelated listings (measured
+   * 2026-12-23), so one of these goes to a person only on part-number evidence,
+   * and they are not counted as a generic query running away.
+   */
+  const barcodeOnly = new Set<string>();
 
   /**
    * Add a found listing to the pool, the first finding of it winning.
@@ -643,6 +652,7 @@ async function resolveCounted(
     if (!isOwnHostUrl(candidate.url, adapter.hosts)) return;
     // A listing its own page said is no longer sold is not found again.
     if (noLongerSold.has(candidate.url)) return;
+    barcodeOnly.delete(candidate.itemId);
     if (!pool.has(candidate.itemId)) pool.set(candidate.itemId, candidate);
   };
 
@@ -880,6 +890,7 @@ async function resolveCounted(
         const agreeing = published === null ? null : agreeingIn(published);
         if (agreeing !== null) return proven(entry, agreeing, probeOutcomes);
       }
+      for (const id of pool.keys()) barcodeOnly.add(id);
     }
   }
 
@@ -1053,7 +1064,8 @@ async function resolveCounted(
       ) {
         break;
       }
-      if (pool.size > options.candidateFlood * 4) break; // runaway generic query
+      // Runaway generic query.
+      if (pool.size - barcodeOnly.size > options.candidateFlood * 4) break;
     }
   }
 
@@ -1346,7 +1358,12 @@ async function resolveCounted(
 
     // 🔴 No barcode at all is NOT a mismatch. Remember the best such listing:
     // if nothing verifies, this is an `unverifiable`, not an `unconfirmed`.
-    if (published.length === 0 && noBarcodeFound === null) {
+    if (
+      published.length === 0 &&
+      noBarcodeFound === null &&
+      (!barcodeOnly.has(entry.candidate.itemId) ||
+        hasPartNumberEvidence({ ...rankInput, candidate: entry.candidate }))
+    ) {
       noBarcodeFound = entry;
     }
     // Read in rank order, so among equals the better-ranked listing stays.
