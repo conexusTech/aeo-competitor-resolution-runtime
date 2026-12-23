@@ -273,22 +273,29 @@ export function looksLikePartNumber(model: string): boolean {
   );
 }
 
+/** The marks `isPreOwned` looks for. */
+const NOT_NEW: readonly RegExp[] = [
+  /(?<!\b(?:not|never|non|no)[ -](?:an? )?)\b(?:renewed|refurbished|recertified|reconditioned|open[ -]box|pre[ -]?owned)\b/i,
+  /[([]used\s*[)\],:]/i,
+  /(?<!\b(?:not|never|most|\w+ly)[ -])\bused\s*[-–—:]\s*(?:like new|very good|good|acceptable|fair|excellent)\b/i,
+  /^\s*used\s+(?!(?:in|on|for|with|by|to|as|at|from)\b)/i,
+];
+
 /**
- * Does a listing's title say it is not new — renewed, refurbished, used or
- * pre-owned?
+ * Does a listing's title carry a retailer's mark that it is not new — renewed,
+ * refurbished, recertified, reconditioned, open-box, pre-owned or used?
  *
  * 🔴 **Never proposed on a page's model alone** (the lead, 2026-11-12). The
  * committed Amazon search for `MH304LL/A` lists `B0H7LNKQ37`, "… (Renewed)",
  * beside the new iPad Air; a person accepting it would show a renewed price
  * as Amazon's price for the client's product.
  *
- * ⚠️ "Used for", "used with" or "can be used" describes what a NEW product is
- * for, so those say nothing about its condition.
+ * ⚠️ **"Used" alone says nothing**: "used in offices" or "most used" describes
+ * a NEW product. It counts only as a mark: `(Used)`, `Used - Like New`, or the
+ * title's first word. A negated mark ("Not Refurbished", "Never Used") does not.
  */
 export function isPreOwned(title: string): boolean {
-  return /\b(?:renewed|refurbished|pre-?owned|(?<!\bbe )used(?! (?:for|with|by|to|as)\b))\b/i.test(
-    title,
-  );
+  return NOT_NEW.some((mark) => mark.test(title));
 }
 
 /** A signal the scorer can credit. The keys of `WEIGHTS`, and nothing else. */

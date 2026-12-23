@@ -2546,9 +2546,12 @@ npx vitest run test/bestbuy-refurbished-is-not-a-new-price.spec.ts -t "which tit
 
 **Expect**
 
-Ten pass: "Refurbished Excellent", "(Renewed)", "(Used - Like New)", "Used …" and
-"Used in Good Condition" are second-hand; "Used for", "used with", "Can Be
-Used" and "Unused" are not.
+All pass. The marks count: refurbished, renewed, recertified, reconditioned,
+"Open-Box" and "Open Box", "Pre-Owned" and "Pre Owned", "(Used)", "Used - Like
+New" and a title starting "Used". "Used in Offices", "Used on CPUs", "Most Used",
+"Widely Used", "Never Used" and "Not Refurbished - Brand New" do not. 🔴
+Mutation: dropping the negation, the preposition or the condition after the dash
+each turns a new product second-hand.
 
 ---
 

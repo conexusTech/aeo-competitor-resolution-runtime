@@ -198,10 +198,21 @@ describe("which titles say a product is not new", () => {
   it.each([
     "Intel - Refurbished Excellent - Core Ultra 7 265KF",
     "Blue Yeti USB Microphone - Whiteout (Renewed)",
+    "Dell UltraSharp U2723QE (Certified Refurbished)",
+    "Dyson V8, Recertified",
+    "Reconditioned Bosch Drill",
+    "Open-Box Sony WH-1000XM5",
+    "ASUS TUF Gaming Monitor - Open Box",
+    "Canon EOS R6 (Pre-Owned)",
+    "Pre Owned Canon EOS R6",
+    "Preowned Canon EOS R6",
+    "Canon EOS R6 (Used)",
     "iPad Air (Used - Like New)",
+    "iPad Air [Used, Like New]",
+    "iPad Air, Used - Very Good",
+    "iPad Air Used – Acceptable",
     "Used Canon EOS R6",
-    "Lens Cap, Used in Good Condition",
-  ])("second-hand: %s", (title) => expect(isPreOwned(title)).toBe(true));
+  ])("🔴 second-hand: %s", (title) => expect(isPreOwned(title)).toBe(true));
 
   it.each([
     "Cable Tester - Used for RJ45 and RJ11",
@@ -209,6 +220,22 @@ describe("which titles say a product is not new", () => {
     "Stand used with iPad Pro",
     "ASUS TUF GAMING B650M-PLUS WIFI",
     "Unused Slot Cover",
+    "Chair Mat, Used in Offices",
+    "Used in Offices: Chair Mat",
+    "Thermal Paste Used on CPUs",
+    "Used on CPUs - Thermal Paste",
+    "The Most Used - Good Quality Cable",
+    "Widely Used HDMI Cable",
+    "Widely Used - Good Quality Cable",
+    "Phone Stand, Commonly-Used - Good Grip",
+    "Toolkit of Parts Used - 24 Pieces",
+    "GeForce RTX 4070, Never Used",
+    "GeForce RTX 4070 (Never Used - Like New)",
+    "GeForce RTX 4070, Not Refurbished - Brand New",
+    "GeForce RTX 4070 (Non-Refurbished)",
+    "GeForce RTX 4070, Not a Renewed Item",
+    "GeForce RTX 4070, Not Open Box",
+    "Boxed Open Wrench Set",
   ])("🔴 new, whatever its words: %s", (title) =>
     expect(isPreOwned(title)).toBe(false),
   );

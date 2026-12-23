@@ -1,5 +1,7 @@
 # OKF Log
 
+- **Update** — a title is second-hand by a retailer's mark, not by the word "used" (2026-12-24, `bestbuy-refurbished-is-not-a-new-price`, after review): "Used in Offices", "Most Used" and "Not Refurbished - Brand New" had lost their prices, and "Open-Box", "Recertified", "Reconditioned" and "Pre Owned" had kept theirs. Over the 1,623 distinct titles in the committed captures it flags 10, all "(Renewed)" at Amazon, the same 10 as before.
+
 - **Update** — a refurbished listing is proven only once every new one was read (2026-12-24, `bestbuy-refurbished-is-not-a-new-price`, after review): opening the new listing first was not enough. Where its page failed, the refurbished one was opened next and proven; where an earlier item had read the refurbished page, the new listing was never opened at all. Now the refurbished one is the fallback, and an unread new listing makes the item a failure the retry asks for again.
 
 - **Update** — an Amazon page with no product title is a page nobody read (2026-12-24, `a-retry-asks-again`, after review): its parser answered every body, so a robot check read as a listing without a barcode, was kept on the disk, and the item was filed as not carried with no failure. Every captured Amazon product page has the title, 56 of 56.
