@@ -4,12 +4,17 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { amazonAdapter } from "../src/adapters/amazon.js";
 import type {
   ParsedCandidate,
   RetailerAdapter,
 } from "../src/adapters/types.js";
 import { MAX_QUERY_ATTEMPTS } from "../src/query-plan.js";
-import { DEFAULT_OPTIONS } from "../src/resolve.js";
+import {
+  BARCODE_STAGE_PROBES,
+  DEFAULT_OPTIONS,
+  resolveItem,
+} from "../src/resolve.js";
 import {
   FetchFailed,
   type Fetcher,
@@ -410,15 +415,94 @@ describe("estimateRun", () => {
     // 🔑 **The claim survives; the datapoint does not, and the fix is to pin
     // the MECHANISM instead of a coincidence.** A mean is exceedable by
     // definition, and here the structure says by how much: one row that misses
-    // spends a search-engine lookup, every query variant, and its probe budget
-    // — 1 + `MAX_QUERY_ATTEMPTS` + `maxProbes` — which is far above the mean.
+    // spends a search-engine lookup, every query variant, and its probe budget,
+    // which is far above the mean. (The whole ceiling: the check below.)
     // A list with a worse hit rate than the spike's 53 rows therefore costs
     // more per row than this predicts, whatever the constant happens to be.
-    const worstOneRow = 1 + MAX_QUERY_ATTEMPTS + DEFAULT_OPTIONS.maxProbes;
-    expect(worstOneRow).toBeGreaterThan(perRow);
+    const oneMiss = 1 + MAX_QUERY_ATTEMPTS + DEFAULT_OPTIONS.maxProbes;
+    expect(oneMiss).toBeGreaterThan(perRow);
 
     // And the constant is fractional, which is what makes it a mean at all.
     expect(Number.isInteger(perRow)).toBe(false);
+  });
+
+  it("the true ceiling for one try at an item is the 20 pages main.ts states", async () => {
+    const barcode = "735858550444";
+    const card = (id: string): ParsedCandidate => ({
+      itemId: id,
+      url: `https://www.amazon.com/dp/${id}`,
+      title: "Desktop Processor",
+      brand: null,
+      model: null,
+      priceCents: null,
+      inStock: true,
+      isFirstParty: null,
+      sellerName: null,
+      imageUrl: null,
+      partialMatch: false,
+    });
+    const asked: string[] = [];
+    // Every page answers, and none of them helps.
+    const fetcher: Fetcher = {
+      liveRequestCount: 0,
+      pagesDelivered: 0,
+      fetch: (url) => {
+        asked.push(url);
+        const body = url.startsWith("https://www.google.com/")
+          ? "<h3>Intel BX80768265KF CPU</h3><h3>Intel BX80768265KF</h3>" +
+            "<h3>Intel CM8076806419 CPU</h3><h3>Intel CM8076806419</h3>"
+          : url;
+        return Promise.resolve({ url, body, cached: false, attempts: 1 });
+      },
+    };
+    await resolveItem(
+      {
+        barcode,
+        clientSku: "SKU-1",
+        brand: "Intel",
+        productName: "ULTRA 7 WF CPU",
+      },
+      {
+        ...amazonAdapter,
+        buildSearchUrl: (q) => `https://www.amazon.com/s?k=${q}`,
+        parseSearchResults: (url) =>
+          url.endsWith(barcode)
+            ? [card("B1"), card("B2"), card("B3")]
+            : url.includes("ULTRA")
+              ? []
+              : Array.from({ length: 12 }, (_, i) => card(`P${i}`)),
+        parseProductPage: () => ({
+          barcode: "036000291452",
+          additionalBarcodes: [],
+          priceCents: null,
+          inStock: null,
+          title: null,
+          sellerName: null,
+          isFirstParty: null,
+          unverifiableReason: null,
+          category: null,
+        }),
+      },
+      fetcher,
+      {
+        ...DEFAULT_OPTIONS,
+        clientCatalogueUrlTemplate: "https://client.test/p/{sku}",
+      },
+    );
+    const count = (part: string) =>
+      asked.filter((u) => u.includes(part)).length;
+    expect({
+      identity: count("client.test") + count("google.com"),
+      searches: count("/s?k="),
+      barcodePages: count("/dp/B"),
+      productPages: count("/dp/P"),
+    }).toEqual({
+      identity: 2,
+      searches: 1 + MAX_QUERY_ATTEMPTS + 1,
+      barcodePages: BARCODE_STAGE_PROBES,
+      productPages: DEFAULT_OPTIONS.maxProbes,
+    });
+    expect(asked).toHaveLength(20);
   });
 
   it("estimates zero for an empty list rather than dividing by zero", () => {

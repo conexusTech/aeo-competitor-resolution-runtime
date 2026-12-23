@@ -127,14 +127,23 @@ const runDir = (): string =>
  * coincidence**, which is the correction `test/run.spec.ts` already made and
  * this comment had not. A miss costs more than a hit: a verified row stops
  * as soon as a candidate is proven, while a not-found row spends a
- * search-engine lookup, every query variant and its whole probe budget —
- * `1 + MAX_QUERY_ATTEMPTS + maxProbes`, far above the mean. So a list with a
- * worse hit rate than the spike's costs MORE per row than this predicts,
- * whatever the constant happens to be.
+ * search-engine lookup, every query variant and its whole probe budget. So a
+ * list with a worse hit rate than the spike's costs MORE per row than this
+ * predicts, whatever the constant happens to be.
  *
- * ⚠️ A true ceiling is expressible — that sum is one — but it is not this
- * number, and pricing against it would overstate every ordinary run. So the
- * label is corrected rather than the arithmetic.
+ * ⚠️ **The true ceiling is 20 pages for one try at an item**, far above the mean:
+ *
+ * - 3 where the retailer answers a barcode: its search, then
+ *   `BARCODE_STAGE_PROBES` (2) pages;
+ * - 2 to identify the item: the client's catalogue page and one search-engine
+ *   lookup;
+ * - 7 searches: `MAX_QUERY_ATTEMPTS` (6), and the client's name spelled out;
+ * - 8 product pages: `maxProbes`, or 3 at Best Buy, B&H and Costco.
+ *
+ * An item that fails is tried once more after the run, so 40; and each page
+ * is up to `LIVE_DEFAULTS.attempts` (3) requests, so 120. Pricing against that
+ * would overstate every ordinary run, so the label is corrected rather than
+ * the arithmetic.
  */
 function announce(itemCount: number, adapter: RetailerAdapter): void {
   const { requests, usd } = estimateRun(itemCount, 0);
