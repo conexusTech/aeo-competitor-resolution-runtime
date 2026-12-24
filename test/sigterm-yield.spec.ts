@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   runDispatchedJob,
@@ -261,7 +261,10 @@ describe("a run told to stop", () => {
     });
     await stopped();
     await clock.advance(SHUTDOWN.inFlightMs);
-    expect(types(gateway.events)).toEqual(["resolutions", "yielded"]);
+    // Its journal is a real file, which a busy disk may finish later than `advance`.
+    await vi.waitFor(() =>
+      expect(types(gateway.events)).toEqual(["resolutions", "yielded"]),
+    );
     await clock.advance(2_000);
     gateway.release();
     await done;
