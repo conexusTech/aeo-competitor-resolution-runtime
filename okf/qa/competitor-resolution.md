@@ -3394,6 +3394,32 @@ as evidence each redden a named test.
 
 ---
 
+### Check: resolution-another-model-is-never-offered
+
+**Requirement:** Another model of the item's family is not offered to a person
+**Surface:** `couldBeTheProduct` (`src/ranking.ts`), `mayBeOffered` in `resolveItem`
+**Automated:** `test/match-review-offers-the-product.spec.ts` — "what Match Review may be offered", "a listing stating another model of the item's family"; `test/look-alike-goes-to-a-person.spec.ts` — "where something went unread, today's rule stands"
+
+**Do**
+
+```bash
+npx vitest run test/match-review-offers-the-product.spec.ts test/look-alike-goes-to-a-person.spec.ts -t "may be offered|another model of"
+```
+
+**Expect**
+
+All pass. Production's RTX 5090 is not offered for an RTX 5080, nor the 61-key Launchkey for
+the 49, nor five more of its cases that were (Alienware, Sapphire, Phanteks, Yeti, Bitspower).
+A listing that names the part number in its title, states it for another region, holds the one
+the client's file cut short, or states one another store proved, is. The item is not carried,
+or goes to a listing that looks like it, read beside the other or opened after it; it is a
+failure where a page or a search went unanswered; and the client's barcode still proves the
+listing. 🔴 Mutations: letting the start of a part number be enough again, not telling the
+check the part numbers other stores proved, and asking it of a listing that names the part
+number too each redden a named test.
+
+---
+
 ### Check: resolution-look-alike-one-page-more
 
 **Requirement:** One page more is opened for a listing that looks like the product
