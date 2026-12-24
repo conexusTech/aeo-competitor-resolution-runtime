@@ -156,9 +156,14 @@ const ANOTHER_PRODUCT: readonly Case[] = [
     "Geeki Tikis Disney The Haunted Mansion Ezra Ceramic Mug | Holds 12 Ounces - Green",
     "60090",
   ],
-];
-
-const COULD_BE: readonly Case[] = [
+  // Another model of the family the part number is in, stating its own.
+  [
+    "Zotac",
+    "ZT-B50800J2-10P",
+    "RTX5080 SOLID CORE OC 16G",
+    "ZOTAC - GeForce RTX 5090 SOLID OC 32GB GDDR7 Graphics Card, 2422 MHz, IceStorm 3.0 Cooling, DLSS 4, 8K, 3X DP 2.1, HDMI 2.1 - Black",
+    "ZT-B50900J-10P",
+  ],
   [
     "Alienware",
     "DACT1250-7663BL",
@@ -173,6 +178,30 @@ const COULD_BE: readonly Case[] = [
     "SAPPHIRE PULSE Radeon RX 9070 XT Graphics Card 11348-03-20G",
     "11348-03-20G",
   ],
+  [
+    "Phanteks",
+    "PH-ES620PC_BK03",
+    "ENTHOO PRO 2 SERVER V2 CL",
+    "Phanteks - Enthoo Pro series PH-ES614PC_BK Black Steel / Plastic ATX Full Tower Computer Case (non-power supply cover) - Black",
+    "PH-ES614PC_BK",
+  ],
+  [
+    "Logitech G",
+    "988-000104",
+    "**YETI MIC WHITEOUT",
+    "Blue Microphones - Yeti USB Microphone Bundle with Headphones and Pop Filter - 988-000101-K4",
+    "988-000101-K4",
+  ],
+  [
+    "Bitspower",
+    "BP-MBWP-C89",
+    "16MM FITTING MATT BLK",
+    'Bitspower G1/4" Advanced Multi-Link Fitting, for 16mm OD Rigid Tubing, Matte Black, 4-pack',
+    "BP-MBEMLA16-4P",
+  ],
+];
+
+const COULD_BE: readonly Case[] = [
   [
     "Audio-Technica",
     "ATH-GL3BK",
@@ -265,20 +294,6 @@ const COULD_BE: readonly Case[] = [
     "M6S-A23",
   ],
   [
-    "Phanteks",
-    "PH-ES620PC_BK03",
-    "ENTHOO PRO 2 SERVER V2 CL",
-    "Phanteks - Enthoo Pro series PH-ES614PC_BK Black Steel / Plastic ATX Full Tower Computer Case (non-power supply cover) - Black",
-    "PH-ES614PC_BK",
-  ],
-  [
-    "Logitech G",
-    "988-000104",
-    "**YETI MIC WHITEOUT",
-    "Blue Microphones - Yeti USB Microphone Bundle with Headphones and Pop Filter - 988-000101-K4",
-    "988-000101-K4",
-  ],
-  [
     "Zoom",
     "ZV3",
     "**V3 VOCAL PROCESSOR",
@@ -313,13 +328,6 @@ const COULD_BE: readonly Case[] = [
     'Bitspower G1/4" Temperature Sensor Stop Fitting, Silver Shining',
     "BP-WTP-CT",
   ],
-  [
-    "Bitspower",
-    "BP-MBWP-C89",
-    "16MM FITTING MATT BLK",
-    'Bitspower G1/4" Advanced Multi-Link Fitting, for 16mm OD Rigid Tubing, Matte Black, 4-pack',
-    "BP-MBEMLA16-4P",
-  ],
 ];
 
 const card = (
@@ -351,7 +359,18 @@ const MOUSE = card(
   "Razer DeathAdder V3 Wired Gaming Mouse, 8Khz, 59g, Black",
 );
 
-const couldBe = ([brand, partNumber, name, title, model]: Case): boolean =>
+const LAUNCHKEY_61: Case = [
+  "Novation",
+  "LAUNCHKEY49MK4",
+  "LAUNCHKEY 49 MK4",
+  "Novation Launchkey 61 MK4 USB MIDI Keyboard Controller (61 Keys)",
+  "LAUNCHKEY-61-MK4",
+];
+
+const couldBe = (
+  [brand, partNumber, name, title, model]: Case,
+  knownPartNumbers: readonly string[] = [],
+): boolean =>
   couldBeTheProduct({
     candidate: card("B0LISTING0", title, { model }),
     model,
@@ -359,6 +378,7 @@ const couldBe = ([brand, partNumber, name, title, model]: Case): boolean =>
     names: [name, ""],
     partNumber,
     partNumbers: [partNumber],
+    knownPartNumbers,
     barcode: "735858550444",
     answeredTheBarcode: false,
   });
@@ -397,11 +417,54 @@ describe("what Match Review may be offered", () => {
       "🔑 its own model name, and no part number",
       [...DEATHADDER, MOUSE.title, null],
     ],
+    [
+      "🔑 its part number for another region",
+      [
+        "Kensington",
+        "K72337US",
+        "ORBIT TRACKBALL",
+        "Kensington Orbit Optical Trackball",
+        "K72337WW",
+      ],
+    ],
+    [
+      "🔑 a model holding the part number the client's file cut short",
+      [
+        "Razer",
+        "RZ01-03600100-R",
+        "NAGA V2 HS WRLS MSE",
+        "Razer Naga HyperSpeed Wireless Mouse",
+        "RZ01-03600100-R3U1",
+      ],
+    ],
+    [
+      "🔑 its part number in the title, under another model",
+      [
+        "Zotac",
+        "ZT-B50800J2-10P",
+        "RTX5080 SOLID CORE OC 16G",
+        "ZOTAC GeForce RTX 5080 SOLID CORE ZT-B50800J2-10P",
+        "ZT-B50900J-10P",
+      ],
+    ],
   ])("%s", (_, pair) => {
     expect(couldBe(pair)).toBe(true);
   });
 
+  it("🔑 a model another store proved, though the client's is another", () => {
+    const pair: Case = [
+      "KLEVV",
+      "K02TBM2SP0-G56",
+      "G560 2TB GEN5 SSD",
+      "KLEVV CRAS 2TB, M.2 NVMe 2280, PCIe Gen5x4 with Heatsink",
+      "K02TBM2SP0-56G",
+    ];
+    expect(couldBe(pair, ["K02TBM2SP0-56G"])).toBe(true);
+    expect(couldBe(pair)).toBe(false);
+  });
+
   it.each<[string, Case]>([
+    ["a 61-key Launchkey for the 49", LAUNCHKEY_61],
     [
       "the brand, and only the start of the part number",
       [
@@ -495,7 +558,12 @@ const NO_BARCODE = page(null);
 
 /** One item, every search answering with the same listings. */
 async function resolve(
-  [brand, partNumber, productName]: readonly [string | null, string, string],
+  [brand, partNumber, productName, knownPartNumbers = []]: readonly [
+    brand: string | null,
+    partNumber: string,
+    productName: string,
+    knownPartNumbers?: readonly string[],
+  ],
   listings: readonly (readonly [ParsedCandidate, ParsedProduct | "unread"])[],
   options: Partial<typeof DEFAULT_OPTIONS> = {},
 ) {
@@ -518,6 +586,7 @@ async function resolve(
     brand,
     partNumber,
     productName,
+    knownPartNumbers,
   };
   const r = await resolveItem(
     request,
@@ -596,6 +665,66 @@ describe("a listing that is plainly another product is not carried", () => {
   ])("🔴 an accessory for the product: %s", async (_, says) => {
     const { r } = await resolve(LENOVO, [[SCREEN, says]]);
     expect(r).toMatchObject({ outcome: "not-found", failure: null });
+  });
+});
+
+describe("a listing stating another model of the item's family", () => {
+  const [brand, partNumber, name, title, model] = LAUNCHKEY_61;
+  const LAUNCHKEY = [brand, partNumber, name] as const;
+  const SIXTY_ONE = card("B0SIXTYONE", title, { model, isFirstParty: true });
+  const LOOKS_IT = card("B0LOOKSIT0", "Novation Launchkey 49 MK4 Keyboard");
+
+  it.each([
+    ["no barcode", NO_BARCODE],
+    ["another barcode", ANOTHER],
+  ])("🔴 is not carried: %s", async (_, says) => {
+    const { r } = await resolve(LAUNCHKEY, [[SIXTY_ONE, says]]);
+    expect(r).toMatchObject({
+      outcome: "not-found",
+      failure: null,
+      match: null,
+    });
+  });
+
+  it("🔴 but is a failure while its page is unread, and proven by its barcode", async () => {
+    const unread = await resolve(LAUNCHKEY, [[SIXTY_ONE, "unread"]]);
+    expect(unread.r.outcome).toBe("not-found");
+    expect(unread.r.failure).toMatch(/could not be read/);
+    const { r } = await resolve(LAUNCHKEY, [[SIXTY_ONE, page("735858550444")]]);
+    expect(r.outcome).toBe("verified");
+  });
+
+  it.each([
+    ["read beside it", {}],
+    ["opened after it", { maxProbes: 1 }],
+  ])(
+    "🔑 leaves its place to one that looks like it, %s",
+    async (_, options) => {
+      const { r } = await resolve(
+        LAUNCHKEY,
+        [
+          [SIXTY_ONE, NO_BARCODE],
+          [LOOKS_IT, NO_BARCODE],
+        ],
+        options,
+      );
+      expect(r).toMatchObject({
+        outcome: "unverifiable",
+        match: { itemId: "B0LOOKSIT0" },
+        alternatives: [],
+      });
+    },
+  );
+
+  it("🔑 goes to a person where another store proved that model", async () => {
+    const { r } = await resolve(
+      [...LAUNCHKEY, ["LAUNCHKEY-61-MK4"]],
+      [[SIXTY_ONE, ANOTHER]],
+    );
+    expect(r).toMatchObject({
+      outcome: "unconfirmed",
+      match: { itemId: "B0SIXTYONE" },
+    });
   });
 });
 

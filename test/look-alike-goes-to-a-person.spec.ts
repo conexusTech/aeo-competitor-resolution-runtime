@@ -839,6 +839,19 @@ describe("where something went unread, today's rule stands", () => {
     },
   );
 
+  it("🔴 nor is the item not carried where all it found is another model of its family", async () => {
+    const { r } = await resolve(itemOf(K10HE), {
+      searches: {
+        [K10HE.name]: [
+          card("B0FAMILY00", "Keychron K10 HE SE", { model: "K10H-F9" }),
+        ],
+      },
+      unread: [BARCODE],
+    });
+    expect(r).toMatchObject({ outcome: "not-found", match: null });
+    expect(r.failure).not.toBeNull();
+  });
+
   it("🔴 and a listing whose page nobody read is not one", async () => {
     const { r } = await resolve(itemOf(K10HE), {
       searches,

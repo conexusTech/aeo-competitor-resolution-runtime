@@ -755,14 +755,19 @@ export function lookAlikeWords(input: ItemAndListing): number {
  *   number, one no other brand is likely to use. Or it is of the item's brand,
  *   named anywhere before any "for", and names the part number: JOBY makes a
  *   bracket too. An unknown brand agrees with nothing here.
- * - And it has evidence of its own: of the part number, by its look, because the
- *   retailer answered the client's barcode with it, or its brand and the model
- *   its name states (`V3`, never a measure or a kit: `32GB`, `2X16`), where nothing contradicts it.
+ * - And it has evidence of its own: it names the part number, or the retailer
+ *   answered the client's barcode with it. Or, where nothing contradicts it: by
+ *   a part number that starts as the item's does, by its look, or by its brand
+ *   and the model its name states (`V3`, never a measure or a kit: `32GB`,
+ *   `2X16`). 🔴 The start is a family's: an RTX 5090 is `ZT-B50900J-10P`, and
+ *   the RTX 5080 it was offered for `ZT-B50800J2-10P`.
  */
 export function couldBeTheProduct(
   input: ItemAndListing & {
     /** The client's own. */
     readonly partNumber: string | null;
+    /** Those another store proved: a listing stating one contradicts nothing. */
+    readonly knownPartNumbers: readonly string[];
     readonly barcode: string;
     /** By a retailer whose answers to a barcode are never unrelated. */
     readonly answeredTheBarcode: boolean;
@@ -801,7 +806,11 @@ export function couldBeTheProduct(
   return (
     isOne &&
     (named ||
-      hasPartNumberEvidence(scored) ||
+      (hasPartNumberEvidence(scored) &&
+        !contradicts({
+          ...input,
+          partNumbers: [...partNumbers, ...input.knownPartNumbers],
+        })) ||
       lookAlikeWords(input) > 0 ||
       (agrees && found.some(isItsModel) && !contradicts(input)))
   );

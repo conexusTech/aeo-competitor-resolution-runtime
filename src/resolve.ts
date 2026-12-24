@@ -1782,6 +1782,7 @@ async function resolveCounted(
       names: [request.productName ?? "", request.knownName ?? ""],
       partNumber: supplied(request.partNumber),
       partNumbers,
+      knownPartNumbers: request.knownPartNumbers ?? [],
       barcode: request.barcode,
       answeredTheBarcode:
         adapter.querySupport.barcodeAnswersMayBeUnrelated !== true &&
