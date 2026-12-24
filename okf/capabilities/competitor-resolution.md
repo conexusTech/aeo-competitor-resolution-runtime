@@ -1007,12 +1007,12 @@ the largest, about 3 MB.
 
 **Checked by:** resolution-strict-empty-asked-another-way
 
-#### Scenario: Every search planned at Newegg is asked until a listing is the item's part number
+#### Scenario: Every search planned at Newegg is asked until a listing is the item's brand and part number
 - GIVEN an item whose first searches at Newegg came back as full pages of other products
 - WHEN the item is resolved
 - THEN every search planned for it is still asked: the client's part number, the number its barcode gives and the client's name
 - AND the product any one of them finds is proven
-- AND only a listing whose model is exactly one of the item's part numbers ends the plan sooner, never how many listings came back nor a model holding some of the barcode's digits
+- AND only a listing of the client's brand whose model is exactly one of the item's part numbers ends the plan sooner: never another brand's with the same number, nor any where the client gave no brand, nor how many listings came back, nor a model holding some of the barcode's digits
 - AND the item is "not carried" only after all of them were answered
 - AND at every other store the plan ends as before
 

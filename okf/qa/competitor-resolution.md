@@ -3980,7 +3980,7 @@ live in about 1,200 pages.
 
 ### Check: resolution-newegg-asks-its-whole-plan
 
-**Requirement:** Every search planned at Newegg is asked until a listing is the item's part number
+**Requirement:** Every search planned at Newegg is asked until a listing is the item's brand and part number
 **Surface:** the plan's loop in `resolveItem`, and `hasConclusiveCandidate`
 **Automated:** `test/a-strict-empty-is-asked-another-way.spec.ts` — "the whole plan is asked until a listing is the item's part number"; `test/run.spec.ts` — "the true ceiling is the 124 pages main.ts states, at Newegg"
 
@@ -3995,11 +3995,13 @@ npx vitest run test/a-strict-empty-is-asked-another-way.spec.ts -t "the whole pl
 All pass. After two searches answered with 36 or 70 other products each, and after one
 holding another product whose model has four of the barcode's digits, the number taken from
 the barcode and the client's name are still asked, and whichever finds the product proves
-it. A miss is clean with all four on its trail. A listing whose model is the part number
-ends the plan after one. The same store without other addresses still ends it past 60
-listings, or at such a model. An item can still cost 124 pages: that figure never counted
-on either stop. 🔴 Mutations: either stop back at Newegg, or either gone elsewhere, each
-redden a named test.
+it. A miss is clean with all four on its trail. A listing of the client's brand whose model
+is the part number ends the plan after one. Another maker's with that number does not, nor
+one the client gave no brand for, or a dash: the name is asked and proves the item. The same
+store without other addresses still ends it past 60 listings, or at such a model, whoever
+makes it. An item can still cost 124 pages: that figure never counted on any stop.
+🔴 Mutations: either stop back at Newegg, or either gone elsewhere; the brand not checked,
+or a missing one taken as agreeing, each redden a named test.
 
 ⚠️ **Not covered:** Amazon, B&H, Best Buy and Costco still end the plan at both, the
 client's name unasked. Everywhere, the plan holds six searches: a client who gives no part

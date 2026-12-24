@@ -53,14 +53,16 @@ import {
  *   hub, loses its two StarTech alternatives (`ST7202USB` and
  *   `5G7AS-USB-A-HUB`). Shown first to be the only difference in all four
  *   records.
- * - `a-strict-empty-is-asked-another-way` asks Newegg's whole plan, where a
- *   listing whose model held some of the barcode's digits used to end it: 8
- *   newegg-53 rows. Rows 085854213196, 035286302050, 619659102180 and
- *   619659113551 keep their outcome, listing and alternatives and gain the
- *   searches asked, and with them a score that counts those searches' words.
- *   ⚠️ Nobody recorded those 13 searches; `neweggCorpus` answers them as
- *   nothing. Rows 710931610239, 810830022031, 619659082321 and 097855124180
- *   already stopped at a corpus gap, and stop at an earlier one.
+ * - `a-strict-empty-is-asked-another-way` asks Newegg's whole plan, which a
+ *   listing whose model held some of the barcode's digits, or was a part
+ *   number of an item whose client gave no brand, used to end: 21 newegg-53
+ *   rows, none of which has a client's brand. 17 keep their outcome and
+ *   listing and gain the searches asked, with a score that counts those
+ *   searches' words; four of them also count more listings, and three offer
+ *   other alternatives. ⚠️ Nobody recorded 64 of those searches:
+ *   `neweggCorpus` answers them as nothing. Rows 710931610239, 810830022031,
+ *   619659082321 and 097855124180 already stopped at a corpus gap, and stop
+ *   at an earlier one.
  */
 
 const recorded = (name: (typeof REPLAYS)[number]): ReplayedRow[] =>

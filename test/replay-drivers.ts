@@ -211,34 +211,26 @@ export async function replay(name: ReplayName): Promise<ReplayedRow[]> {
 }
 
 /**
- * Searches that four of the 53 rows ask since Newegg's whole plan is asked, and
- * that nobody recorded: a listing whose model held some of the barcode's digits
- * used to end their plan. ⚠️ Answered as nothing, the page this corpus records
- * for a search that listed nothing, so the four rows are still compared.
+ * Newegg's 53 rows as recorded. ⚠️ A search a resolved row's record holds and
+ * nobody recorded a page for is answered as nothing, by the page this corpus
+ * holds for a search that listed nothing: these rows name no brand, so nothing
+ * ends their plan early any more. Any other search still stops its row.
  */
-const NEVER_RECORDED = [
-  "Case 21319",
-  "Case DCB306K",
-  "DCB306K",
-  "Case CASE-LOGIC-DCB-306-",
-  "Allsop Memory Foam Wrist Black",
-  "SanDisk 10218",
-  "SanDisk SDCZ48-064G-A46",
-  "SDCZ48-064G-A46",
-  "SanDisk 80MB",
-  "Sandisk 11355",
-  "Sandisk SDCZ48-128G-A46",
-  "SDCZ48-128G-A46",
-  "Sandisk 130MB",
-];
-
-/** Newegg's 53 rows as recorded, with the searches above. */
 export function neweggCorpus(): Corpus {
+  const { entries } = corpus("./corpus/launch-retailer-53.json.gz");
+  const recorded = new Set(entries.map((entry) => entry.url));
+  const rows = JSON.parse(
+    readFileSync(recordPath("newegg-53"), "utf8"),
+  ) as ReplayedRow[];
+  const missing = rows
+    .filter((row) => row.kind === "resolved")
+    .flatMap((row) => row.asked)
+    .filter((url) => url.includes("/p/pl?d=") && !recorded.has(url));
   return {
     entries: [
-      ...corpus("./corpus/launch-retailer-53.json.gz").entries,
-      ...NEVER_RECORDED.map((query) => ({
-        url: neweggAdapter.buildSearchUrl(query),
+      ...entries,
+      ...[...new Set(missing)].map((url) => ({
+        url,
         body: "<script>window.__initialState__ = {};</script>",
       })),
     ],

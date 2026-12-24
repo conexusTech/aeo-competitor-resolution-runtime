@@ -320,12 +320,29 @@ describe("the whole plan is asked until a listing is the item's part number", ()
     expect(r?.queriesTried).toEqual(PLAN.slice(0, 1));
   });
 
-  it("a store with one address for a search ends it as before: past 60 listings, or at such a model", async () => {
+  it.each([
+    ["another maker's", "Zenith"],
+    ["one the client gave no brand for", null],
+    ["one whose brand the client gave as a dash", "-"],
+  ])("🔴 but not where it is %s: the name proves it", async (_, brand) => {
+    const { r } = await run(
+      after(4, { [FAN.productName]: FOUND }, FAN.partNumber),
+      { A1: US },
+      { ...FAN, brand },
+    );
+    expect(r).toMatchObject({ outcome: "verified", match: { itemId: "A1" } });
+  });
+
+  it("a store with one address for a search ends it as before: past 60 listings, or at such a model, whoever makes it", async () => {
     const other: RetailerAdapter = { ...neweggAdapter };
     Reflect.deleteProperty(other, "strictSearch");
-    for (const page of [others(70, "P"), others(4, "P", "KX-9785")]) {
-      const { r } = await run(() => page, {}, FAN, other);
-      expect(r?.queriesTried).toEqual(PLAN.slice(0, 1));
+    for (const [page, brand] of [
+      [others(70, "P"), "Acme"],
+      [others(4, "P", "KX-9785"), "Acme"],
+      [others(4, "P", FAN.partNumber), "Zenith"],
+    ] as const) {
+      const { r } = await run(() => page, {}, { ...FAN, brand }, other);
+      expect(r?.queriesTried).toEqual([`${brand} ZX900TK`]);
       rmSync(dir, { recursive: true, force: true });
     }
   });

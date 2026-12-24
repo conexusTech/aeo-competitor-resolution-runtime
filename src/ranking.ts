@@ -456,7 +456,7 @@ export function hasConclusiveCandidate(
 }
 
 /** A brand's first word, upper-cased and stripped to letters and digits. */
-const brandWord = (value: string): string =>
+export const brandWord = (value: string): string =>
   (value.trim().split(/\s+/)[0] ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 /**

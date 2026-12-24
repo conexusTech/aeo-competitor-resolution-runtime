@@ -52,6 +52,7 @@ import {
 import {
   anotherColour,
   brandAgrees,
+  brandWord,
   couldBeTheProduct,
   hasConclusiveCandidate,
   hasPartNumberEvidence,
@@ -1689,9 +1690,16 @@ async function resolveCounted(
         ? []
         : [own, `${itemBrand ?? ""} ${own}`];
     // 🔴 Where an empty answer is asked for again, it comes back as a full page
-    // of other products: only the item's own part number ends the plan there,
-    // never how many were listed or four digits of the barcode in one's model.
+    // of other products: only the item's own part number under the client's
+    // brand ends the plan there. Never another maker's (a SteelSeries headset
+    // and an Uttermost lamp are both 61606), nor how many were listed, nor four
+    // digits of the barcode in one's model.
     const asksItAll = adapter.strictSearch !== undefined;
+    const clientBrand = request.brand ?? "";
+    const mayEndIt = (candidate: ParsedCandidate): boolean =>
+      isCandidate(candidate) &&
+      (!asksItAll ||
+        (brandWord(clientBrand) !== "" && brandAgrees(clientBrand, candidate)));
 
     for (const query of queries) {
       if (!canQuery(adapter.querySupport, query)) continue;
@@ -1706,7 +1714,7 @@ async function resolveCounted(
 
       if (
         hasConclusiveCandidate(
-          [...pool.values()].filter(isCandidate),
+          [...pool.values()].filter(mayEndIt),
           partNumbers,
           asksItAll ? null : request.barcode,
         )
