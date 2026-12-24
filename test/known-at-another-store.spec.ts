@@ -748,11 +748,44 @@ describe("a used listing settles nothing while a search went unanswered", () => 
     },
   );
 
-  it("an unanswered search of another store's words takes no proof from the client's", async () => {
-    const results = { [FULL]: null, [`AMD ${CUT}`]: [used(CUT)] };
-    const shop = retailer(NO_BARCODE, results, PAGES);
-    const r = await shop.resolve({ ...CLIENT, knownPartNumbers: [FULL] });
-    expect(r).toMatchObject({ outcome: "verified", match: { itemId: "USED" } });
+  it("🔴 another store's words, the used one found by the client's own", async () => {
+    const own = [used(CUT)];
+    const row = { ...CLIENT, knownPartNumbers: [FULL] };
+    const never = { [FULL]: null, [`AMD ${CUT}`]: own };
+    const [failed] = await retailer(NO_BARCODE, never, PAGES).run(row);
+    expect(failed).toMatchObject({ outcome: "not-found", match: null });
+    expect(failed?.failure).toMatch(/1 of \d searches went unanswered/);
+
+    const answer = droppedOnce([fresh(FULL)]);
+    const once = {
+      get [FULL]() {
+        return answer();
+      },
+      [`AMD ${CUT}`]: own,
+    };
+    const [r] = await retailer(NO_BARCODE, once, PAGES).run(row);
+    expect(r).toMatchObject(NEW_AT_ITS_PRICE);
+  });
+
+  it("🔴 and is not lost on the retry to new listings of other products", async () => {
+    const [A, B] = ["ZX-81-A", FULL];
+    const others = cards(2, "N", { model: A, brand: "AMD" });
+    const answer = droppedOnce(others);
+    const shop = retailer(
+      NO_BARCODE,
+      {
+        get [A]() {
+          return answer();
+        },
+        [B]: [card("USED", { model: B, brand: "AMD" })],
+      },
+      { USED: page(UPC, { secondHand: true }) },
+    );
+    const [r] = await shop.run({ ...CLIENT, knownPartNumbers: [A, B] });
+    expect(r).toMatchObject({
+      outcome: "verified",
+      match: { itemId: "USED", priceCents: null, inStock: null },
+    });
   });
 
   it("🔴 the failure says it was a search, not a page", async () => {
@@ -809,7 +842,7 @@ describe("a page opened for another store's words, and the client's own path", (
     expect(r).toMatchObject({ probes: 5, match: { itemId: "X4" } });
   });
 
-  it("🔴 one it says is used stays used for a later item, and proves it nothing", async () => {
+  it("🔴 one it says is used stays used for a later item, and is no more than its fallback", async () => {
     const memory = createProbeMemory();
     const own = `AMD ${CUT}`;
     const shop = retailer(
@@ -824,20 +857,16 @@ describe("a page opened for another store's words, and the client's own path", (
       { A: page(UPC), X: page(UPC, { secondHand: true }) },
     );
     await shop.resolve({ ...CLIENT, knownPartNumbers: [FULL] }, memory);
-    expect(memory.get("X")).toMatchObject({ barcodes: [], secondHand: true });
+    expect(memory.get("X")).toMatchObject({
+      barcodes: [UPC],
+      secondHand: true,
+    });
 
     const later = await shop.resolve(CLIENT, memory);
     expect(later.match).toMatchObject({ itemId: "A", priceCents: 1299 });
     expect(later.alternatives).toMatchObject([
       { itemId: "X", priceCents: null, inStock: null },
     ]);
-    // A later read of the page is remembered as it always was.
-    memory.remember("X", [UPC], false, FULL);
-    expect(memory.get("X")).toEqual({
-      barcodes: [UPC],
-      secondHand: true,
-      model: FULL,
-    });
   });
 
   it("🔴 one it says is used is never offered at a new price", async () => {
@@ -967,27 +996,6 @@ describe("🔴 the client's own path ends exactly as it does with nothing known"
       ["WIFI6"],
       "RIGHT",
     ],
-    [
-      "an unrelated listing nobody could read, beside a refurbished proof",
-      retailer(
-        BARCODE_FIRST,
-        {
-          "XQ-55": [card("LEAD")],
-          [`Samsung ${S}`]: [
-            card("REF", {
-              model: S,
-              brand: "Samsung",
-              title: "Galaxy Tab (Refurbished)",
-            }),
-          ],
-        },
-        { REF: page(UPC), LEAD: null },
-        3,
-      ),
-      TAB,
-      ["XQ-55"],
-      "REF",
-    ],
   ] as const)("%s", async (_, shop, row, knownPartNumbers, itemId) => {
     const before = await shop.resolve(row);
     expect(before.match?.itemId).toBe(itemId);
@@ -996,6 +1004,23 @@ describe("🔴 the client's own path ends exactly as it does with nothing known"
     expect(after.match).toEqual(before.match);
     expect(after.alternatives).toEqual(before.alternatives);
     expect(after.failure).toBeNull();
+  });
+
+  it("🔴 but a refurbished proof waits for a listing nobody could read", async () => {
+    const title = "Galaxy Tab (Refurbished)";
+    const shop = retailer(
+      BARCODE_FIRST,
+      {
+        "XQ-55": [card("LEAD")],
+        [`Samsung ${S}`]: [card("REF", { model: S, brand: "Samsung", title })],
+      },
+      { REF: page(UPC), LEAD: null },
+      3,
+    );
+    expect((await shop.resolve(TAB)).match?.itemId).toBe("REF");
+    const r = await shop.resolve({ ...TAB, knownPartNumbers: ["XQ-55"] });
+    expect(r).toMatchObject({ outcome: "not-found", match: null });
+    expect(r.failure).toMatch(/1 of \d product pages could not be read/);
   });
 
   it("a listing it was shown for a person stands, with no other store's beside it", async () => {
@@ -1178,6 +1203,7 @@ describe("Costco: its index is looked up by the known name, before the client's"
     proven: string,
     over: Partial<ResolveRequest>,
     itsPage: Partial<ParsedProduct> = {},
+    lookupFails = false,
   ): Promise<{ r: Resolution; opened: string[] }> => {
     const opened: string[] = [];
     const r = await resolveItem(
@@ -1198,6 +1224,8 @@ describe("Costco: its index is looked up by the known name, before the client's"
         pagesDelivered: 0,
         fetch: (url) => {
           opened.push(url);
+          if (lookupFails && url.startsWith("https://www.google.com/"))
+            return Promise.reject(new FetchFailed(url, undefined, null, 1));
           return Promise.resolve({
             url,
             body: url,
@@ -1273,6 +1301,15 @@ describe("Costco: its index is looked up by the known name, before the client's"
       failure: null,
       match: { itemId: air, priceCents: null },
     });
+    // Where the web search that identifies the item fails, its brand is enough
+    // to be looked up by; with none, nothing was looked up.
+    const used = { title: "MacBook Air 13 (Refurbished)" };
+    const row = { partNumber: null, knownName };
+    const branded = await resolve(air, row, used, true);
+    expect(branded.r).toMatchObject({ outcome: "verified", failure: null });
+    const bare = await resolve(air, { ...row, brand: null }, used, true);
+    expect(bare.r).toMatchObject({ outcome: "not-found", match: null });
+    expect(bare.r.failure).toMatch(/could not establish what this item is/);
   });
 
   it("is looked up once where both names are one", async () => {

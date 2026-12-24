@@ -673,7 +673,7 @@ terms forbid this use.
 - THEN it is still proven only after the new listings, and never with a price or a stock figure
 - AND where its page first fails and a later read says it is refurbished, it is proven by that read, never held back as a new listing nobody read
 - AND it is never sent to a person because its page states the part number
-- AND one whose page was opened for another store's part number is refurbished for a later item too, and that page proves it nothing
+- AND one whose page was opened for another store's part number is refurbished for a later item too: at most its fallback, with no price
 
 **Checked by:** resolution-second-hand-page-is-remembered
 

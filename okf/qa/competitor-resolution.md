@@ -2719,10 +2719,11 @@ files the refurbished one; ending the item at the barcode search loses the new o
 A search dropped on its first ask only, the client's part number or the barcode, ends
 on the new listing with its price, by the run's retry. With the account refused at
 the third request no used listing is filed. With every search answered, a used
-listing alone is still the item, with no price; an unanswered search for another
-store's words takes no proof from the client's. 🔴 Mutations: ignoring unanswered
-searches at either return, or counting another store's against the client's
-proof, each redden a named test.
+listing alone is still the item, with no price. Another store's words count the same:
+unanswered, they hold back a used listing the client's words prove, and on the retry
+the used one is not lost to new listings of other products. 🔴 Mutations: ignoring
+unanswered searches, unread pages or a failed identity lookup in `newMayBeUnseen`, or
+remembering a used page without its barcodes, each redden a named test.
 
 ---
 
