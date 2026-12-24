@@ -28,6 +28,8 @@ import { isNotNew } from "../ranking.js";
 import { safeImageUrl } from "./types.js";
 
 const INITIAL_STATE_ANCHOR = "window.__initialState__ =";
+/** Where every page says which country's shop it is; see `foreignShop`. */
+const SHOP_STATE_ANCHOR = "window.__neweggState__ =";
 
 /**
  * Warehouse-stocked item ids look like `42-301-682` and are addressed publicly
@@ -61,13 +63,16 @@ interface InitialState {
 }
 
 /** The embedded state, or `null` when the page carries none we can read. */
-export function extractInitialState(html: string): InitialState | null {
-  const start = html.indexOf(INITIAL_STATE_ANCHOR);
+export const extractInitialState = (html: string): InitialState | null =>
+  embeddedState(html, INITIAL_STATE_ANCHOR);
+
+function embeddedState(html: string, anchor: string): object | null {
+  const start = html.indexOf(anchor);
   if (start < 0) return null;
   const end = html.indexOf("</script>", start);
   if (end < 0) return null;
   const json = html
-    .slice(start + INITIAL_STATE_ANCHOR.length, end)
+    .slice(start + anchor.length, end)
     .trim()
     .replace(/;$/, "");
   try {
@@ -96,6 +101,24 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 }
 
 /**
+ * What a page says where it is not the US shop's, or not in dollars; else
+ * `null`, as for a page that names neither.
+ *
+ * 🔴 **Such a page is one nobody read**, by every reader below. Asked for with
+ * no country, Newegg Thailand answered 1 of 316 saved requests and Newegg New
+ * Zealand another, and a $454 processor's price in baht was filed as $18,791.86.
+ */
+function foreignShop(html: string): string | null {
+  const state = asRecord(embeddedState(html, SHOP_STATE_ANCHOR));
+  const country = str(asRecord(state?.["country"])?.["alpha3"]) ?? "USA";
+  const currency =
+    str(asRecord(state?.["currency"])?.["currencyCode"]) ?? "USD";
+  return country === "USA" && currency === "USD"
+    ? null
+    : `not Newegg's US shop in dollars: ${country}, ${currency}`;
+}
+
+/**
  * Whether a card's `ItemCell`, or a page's `ItemDetail`, states a copy that is
  * not new. What Newegg writes beside each type, on the saved pages: 2
  * "Refurbished", 3 and 4 "Open Box", 5 "Used - Like New", 6 "Used - Very Good",
@@ -116,14 +139,15 @@ function statesSecondHand(item: Record<string, unknown> | null): boolean {
  * the retailer's ordinary "nothing matched" into an error on 58% of searches.
  *
  * 🔴 **`null` only when the page carries no embedded state at all** — a block
- * page, an error page, a truncated body. Every one of the 211 search pages in
- * the committed 53-row corpus carries the state, so this changes no measured
- * outcome; what it changes is that a page that is not a results page can no
- * longer be read as "the retailer does not carry this".
+ * page, an error page, a truncated body — or it is another country's shop.
+ * Every one of the 211 search pages in the committed 53-row corpus carries the
+ * state, so this changes no measured outcome; what it changes is that a page
+ * that is not a results page can no longer be read as "the retailer does not
+ * carry this".
  */
 export function parseSearchResults(html: string): ParsedCandidate[] | null {
   const state = extractInitialState(html);
-  if (state === null) return null;
+  if (state === null || foreignShop(html) !== null) return null;
   const products = state.Products;
   if (!Array.isArray(products)) return [];
 
@@ -228,7 +252,8 @@ const titleOf = (item: Record<string, unknown> | null): string | null =>
 
 /**
  * The fields resolution needs from a product page, or `null` where the body has
- * no `UPCCode` key: a block, or another page, never a listing without a barcode.
+ * no `UPCCode` key, or is another country's: a block, or another page, never a
+ * listing without a barcode.
  *
  * 🔴 **An empty barcode is a different answer from an absent one, and from a
  * disagreeing one.** Measured: all 255 captured product pages carry the
@@ -240,7 +265,7 @@ const titleOf = (item: Record<string, unknown> | null): string | null =>
  * lets the pipeline tell them apart.
  */
 export function parseProductPage(html: string): ParsedProduct | null {
-  if (!html.includes(BARCODE_KEY)) return null;
+  if (!html.includes(BARCODE_KEY) || foreignShop(html) !== null) return null;
   const match = BARCODE_FIELD.exec(html);
   const raw = match?.[1] ?? null;
   const detail = itemDetail(html);
@@ -372,6 +397,8 @@ export function breadcrumbCategory(html: string): ListingCategory | null {
  * 299.99 struck through and offers 199.99), and stock is `ItemDetail.Instock`.
  */
 export function readListingPage(html: string): ListingPageResult {
+  const foreign = foreignShop(html);
+  if (foreign !== null) return { kind: "not-a-product-page", detail: foreign };
   const detail = itemDetail(html);
   if (detail === null) {
     return {
@@ -487,6 +514,8 @@ function isCategoryState(state: Record<string, unknown>): boolean {
  * is the end. A body naming another page within M is a failure.
  */
 export function readCategoryPage(html: string, n: number): CategoryPageResult {
+  const foreign = foreignShop(html);
+  if (foreign !== null) return { kind: "not-a-category-page", detail: foreign };
   const state = asRecord(extractInitialState(html));
   if (state === null) {
     return { kind: "not-a-category-page", detail: "no embedded state" };
@@ -601,9 +630,9 @@ export const neweggAdapter: RetailerAdapter & ListingReader & CategoryReading =
     querySupport: QUERY_SUPPORT,
     // Three, as before the registry carried a figure (the lead, 2026-11-10).
     pacing: { pagesAtOnce: 3 },
-    // The vendor's defaults: no country, no client timeout — as before profiles
-    // existed, so the request body is byte for byte what it was.
-    fetchProfile: { country: null, timeoutMs: null },
+    // From the US, or another country's shop can answer: see `foreignShop`. The
+    // wait is the vendor's own.
+    fetchProfile: { country: "us", timeoutMs: null },
     // The run's default, as before the limit was per competitor.
     maxProbes: null,
     // It answers a search, so its candidates come from searching.

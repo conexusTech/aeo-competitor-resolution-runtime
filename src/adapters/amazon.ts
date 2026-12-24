@@ -108,6 +108,18 @@ const IMAGE = /<img[^>]*\sclass="[^"]*\bs-image\b[^"]*"[^>]*\ssrc="([^"]+)"/;
 const PRICE =
   /<span class="a-price"[^>]*>\s*<span class="a-offscreen">([^<]*)</;
 
+/** The currency the page's header says it is priced in. */
+const PAGE_CURRENCY = /"currencyInfo":\{"code":"([A-Z]{3})"/;
+/**
+ * What a page says where it is not priced in dollars; else `null`, as for a
+ * page that names no currency. 🔴 It is a page nobody read: its prices would be
+ * filed as dollars. All 398 saved pages name one, and it is USD.
+ */
+const foreignCurrency = (html: string): string | null => {
+  const code = PAGE_CURRENCY.exec(html)?.[1] ?? "USD";
+  return code === "USD" ? null : `priced in ${code}, not in dollars`;
+};
+
 /**
  * A row of the product-details table.
  *
@@ -246,7 +258,8 @@ export function splitResultCells(html: string): string[] {
  * `null` for a page that is not a results page — see the seam's contract.
  */
 export function parseSearchResults(html: string): ParsedCandidate[] | null {
-  if (!html.includes(RESULTS_CONTAINER)) return null;
+  if (!html.includes(RESULTS_CONTAINER) || foreignCurrency(html) !== null)
+    return null;
 
   const cells = splitResultCells(html);
   // No cells: an answer only if Amazon said "no results" in so many words.
@@ -311,7 +324,13 @@ export function parseSearchResults(html: string): ParsedCandidate[] | null {
  */
 export function parseProductPage(html: string): ParsedProduct | null {
   const title = html.indexOf(PRODUCT_TITLE);
-  if (title < 0 || !html.includes("</html>", title)) return null;
+  if (
+    title < 0 ||
+    !html.includes("</html>", title) ||
+    foreignCurrency(html) !== null
+  ) {
+    return null;
+  }
 
   const values: string[] = [];
   /** Each part-number label's first value, by label. */
@@ -579,9 +598,11 @@ export function readListingPage(html: string): ListingPageResult {
   if (product === null) {
     return {
       kind: "not-a-product-page",
-      detail: html.includes(PRODUCT_TITLE)
-        ? "a product page cut short before its end"
-        : "no product title",
+      detail:
+        foreignCurrency(html) ??
+        (html.includes(PRODUCT_TITLE)
+          ? "a product page cut short before its end"
+          : "no product title"),
     };
   }
 
@@ -692,6 +713,8 @@ const ASIN_SHAPE = /^[A-Z0-9]{10}$/;
  * estimate that shifts between pages of the same grid.
  */
 export function readCategoryPage(html: string, n: number): CategoryPageResult {
+  const foreign = foreignCurrency(html);
+  if (foreign !== null) return { kind: "not-a-category-page", detail: foreign };
   if (!html.includes(RESULTS_CONTAINER)) {
     return { kind: "not-a-category-page", detail: "no results grid" };
   }
@@ -755,9 +778,8 @@ export const amazonAdapter: RetailerAdapter & ListingReader & CategoryReading =
     querySupport: QUERY_SUPPORT,
     // Three, as before the registry carried a figure (the lead, 2026-11-10).
     pacing: { pagesAtOnce: 3 },
-    // The vendor's defaults: no country, no client timeout — as before profiles
-    // existed, so the request body is byte for byte what it was.
-    fetchProfile: { country: null, timeoutMs: null },
+    // From the US, so its prices are in dollars. The wait is the vendor's own.
+    fetchProfile: { country: "us", timeoutMs: null },
     // The run's default, as before the limit was per competitor.
     maxProbes: null,
     // It answers a search, so its candidates come from searching.

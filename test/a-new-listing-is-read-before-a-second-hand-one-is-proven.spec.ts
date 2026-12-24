@@ -260,6 +260,27 @@ it.each([
   },
 );
 
+it.each([
+  ["Best Buy", false],
+  ["Amazon, whose barcode answers may be unrelated", true],
+])(
+  "🔴 a new listing the client's words find is proven where the barcode's own could not be read (%s)",
+  async (_, barcodeAnswersMayBeUnrelated) => {
+    // The item used to end here, on the second-hand one, its words never asked.
+    const s = new Shop(
+      {
+        [UPC]: [REFURB, listing("3", "Logitech - M310 3")],
+        [PART_SEARCH]: [FRESH],
+      },
+      { 1: [AGREES], 2: [AGREES], 3: ["fails"] },
+      { barcodeIsSearchable: true, barcodeAnswersMayBeUnrelated },
+    );
+    const r = await s.resolve();
+    expect(r).toMatchObject({ outcome: "verified", match: { itemId: "2" } });
+    expect(s.opened).toEqual(["3", "1", "2"]);
+  },
+);
+
 it("🔴 a second-hand listing behind two new ones that disagree is opened, and proven with no price", async () => {
   const others = ["3", "4"].map((id) => listing(id, `Logitech - M310 ${id}`));
   const s = new Shop(

@@ -91,6 +91,13 @@ const NEWEGG_BREADCRUMBS = /class="breadcrumbs"><ol>[\s\S]{0,8000}?<\/ol>/;
 /** Newegg's own words for the type, not read: they say what a number means. */
 const NEWEGG_CONDITION = /class="product-condition"><strong>[^<]*<\/strong>/;
 
+/** Which country's shop served the page, and in which currency. */
+const NEWEGG_SHOP = fields({
+  country: fields({ name: true, alpha3: true, currency: true }),
+  currency: fields({ countryCode: true, currencyCode: true }),
+});
+const NEWEGG_SHOP_STATE = /window\.__neweggState__ = (\{.*?\});?\s*<\/script>/s;
+
 const NEWEGG_PAGINATION =
   /list-tool-pagination-text">Page(?:<!-- -->)?\s*<strong>\d+(?:<!-- -->)?\/(?:<!-- -->)?\d+<\/strong>/;
 
@@ -108,11 +115,16 @@ function distilNewegg(html) {
     (element) => element.exec(html)?.[0] ?? [],
   );
   // The state is JSON, so `</script>` cannot occur inside it once escaped.
-  const json = JSON.stringify(kept).replace(/<\//g, "<\\/");
+  const embed = (value) => JSON.stringify(value).replace(/<\//g, "<\\/");
+  const shop = NEWEGG_SHOP_STATE.exec(html)?.[1];
   return (
     "<!doctype html><!-- distilled Newegg page: only the fields the adapter " +
     "reads; see scripts/distil-category.mjs --><html><head><script>" +
-    `window.__initialState__ = ${json};</script></head><body>` +
+    `window.__initialState__ = ${embed(kept)};</script>` +
+    (shop === undefined
+      ? ""
+      : `<script>window.__neweggState__ = ${embed(NEWEGG_SHOP(JSON.parse(shop)))};</script>`) +
+    "</head><body>" +
     // The marker starts inside its element's class attribute, so it is
     // reopened there: `<div class="list-tool-pagination-text">Page …</strong>`.
     (pagination === "" ? "" : `<div class="${pagination}</div>`) +

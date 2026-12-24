@@ -192,12 +192,14 @@ describe("Best Buy's condition of the listing", () => {
 describe("B&H's condition of the listing", () => {
   // ⚠️ Only `NewCondition` was ever captured, on 9 of 9 whole pages, so the
   // statement is put on a committed page where the whole ones carry it.
-  const page = (condition: string): string =>
+  const offering = (offers: unknown): string =>
     edited(
       raw("bh-pdp-m310"),
       '{"@type":"Product",',
-      `{"@type":"Product","offers":{"itemCondition":"https://schema.org/${condition}"},`,
+      `{"@type":"Product","offers":${JSON.stringify(offers)},`,
     );
+  const page = (condition: string): string =>
+    offering({ itemCondition: `https://schema.org/${condition}` });
 
   it.each(["UsedCondition", "RefurbishedCondition", "DamagedCondition"])(
     "🔴 a daily read of a page stating %s has no price and no stock",
@@ -210,6 +212,27 @@ describe("B&H's condition of the listing", () => {
       });
     },
   );
+
+  const USED_URL = "https://schema.org/UsedCondition";
+  it.each([
+    ["offers in a list", [{ itemCondition: USED_URL }], true],
+    ["a list of conditions", { itemCondition: [USED_URL] }, true],
+    ["the bare word", { itemCondition: "UsedCondition" }, true],
+    [
+      "another word that ends so",
+      { itemCondition: "NeverUsedCondition" },
+      false,
+    ],
+    ["no condition", [{ price: "9.99" }, null], false],
+    [
+      "a used offer beside a new one",
+      [{ itemCondition: "NewCondition" }, { itemCondition: USED_URL }],
+      false,
+    ],
+  ])("reads %s, in any form schema.org allows", (_, offers, secondHand) => {
+    const html = offering(offers);
+    expect(bhAdapter.parseProductPage(html)?.secondHand).toBe(secondHand);
+  });
 
   it("one stating NewCondition keeps both", () => {
     const html = page("NewCondition");
@@ -323,6 +346,61 @@ describe("a run at Newegg, over its real answer for the RX 9070 XT", () => {
       [REFURBISHED, null, null],
       [NEW, 133998, true],
     ]);
+  });
+
+  describe("behind more new listings than the item has pages", () => {
+    const [fresh, used] = cardsOf(neweggAdapter, SEARCH);
+    /** Listings of other products, or a copy of the used one, by id. */
+    const copies = (ids: readonly string[], of = fresh): ParsedCandidate[] =>
+      ids.flatMap((itemId, i) =>
+        of === undefined
+          ? []
+          : [
+              {
+                ...of,
+                itemId,
+                url: `https://www.newegg.com/p/${itemId}`,
+                model: of === used ? of.model : `RTX-${i}00`,
+              },
+            ],
+      );
+    const NINE = Array.from({ length: 9 }, (_, i) => `OTHER${i}`);
+    const others = Object.fromEntries(NINE.map((id) => [id, OTHER_PAGE]));
+    const answering = (cards: readonly ParsedCandidate[]) => ({
+      adapter: { ...neweggAdapter, parseSearchResults: () => [...cards] },
+    });
+
+    it("🔴 the used one is opened after them, and proven with no price", async () => {
+      const { r, opened } = await run(
+        OWN,
+        { ...others, [USED]: USED_PAGE },
+        answering([...copies([USED], used), ...copies(NINE)]),
+      );
+      expect(r).toMatchObject({
+        outcome: "verified",
+        failure: null,
+        match: { itemId: USED, priceCents: null, inStock: null },
+      });
+      expect(opened).toEqual([...NINE.slice(0, 8), USED]);
+    });
+
+    it("one of them only, and none past the pages where one was opened within them", async () => {
+      const second = edited(USED_PAGE, ITEM.barcode, "036000291452");
+      const pages = { ...others, U1: second, U2: second, U3: second };
+      const usedOnes = copies(["U1", "U2", "U3"], used);
+      const past = await run(
+        OWN,
+        pages,
+        answering([...usedOnes, ...copies(NINE)]),
+      );
+      expect(past.opened).toEqual([...NINE.slice(0, 8), "U1"]);
+      const within = await run(
+        OWN,
+        pages,
+        answering([...usedOnes, ...copies(NINE.slice(0, 7))]),
+      );
+      expect(within.opened).toEqual([...NINE.slice(0, 7), "U1"]);
+    });
   });
 
   describe("🔴 the other two are offered with no price or stock", () => {

@@ -624,7 +624,6 @@ export async function resolveItem(
   // 🔑 Counted as the probes happen and stamped on whatever comes back, so
   // no return below can report a figure from before its last probe.
   const tally: Tally = {
-    probes: 0,
     unanswered: 0,
     unfetched: 0,
     notAResultsPage: 0,
@@ -716,8 +715,7 @@ type Counted = Omit<Resolution, "queryTrail">;
 
 /** What was counted for one item, whichever return it ends at. */
 interface Tally {
-  probes: number;
-  /** Of those, how many answered nothing. */
+  /** How many probes answered nothing. */
   unanswered: number;
   /**
    * 🔴 **How many searches the retailer did NOT answer, and why.** A miss is a
@@ -885,19 +883,27 @@ async function resolveCounted(
    * whose search shows no price it is the only source.
    */
   const pages = new Map<string, ParsedProduct>();
+  /**
+   * What the pages opened for words that are not the client's own say, by url:
+   * `null` where nobody read one. See `askApart`.
+   */
+  const openedApart = new Map<string, ParsedProduct | "gone" | null>();
 
   /** The new listings whose page could not be read when last asked for. */
   const unreadNew = new Set<string>();
+  /** The same, of those opened for words that are not the client's own. */
+  const unreadApart = new Set<string>();
   /**
    * Second-hand by what its search result says, or its page, read for this item
    * or for an earlier one. 🔴 The one test of it: every choice below, and the
    * evidence's price, asks this.
    */
   const isSecondHand = (candidate: ParsedCandidate): boolean => {
-    const page = pages.get(candidate.url);
+    const apart = openedApart.get(candidate.url) ?? null;
+    const page = pages.get(candidate.url) ?? (apart === "gone" ? null : apart);
     return (
       isNotNew(candidate) ||
-      (page !== undefined && isNotNew(page)) ||
+      (page !== null && isNotNew(page)) ||
       memory?.get(candidate.itemId)?.secondHand === true
     );
   };
@@ -946,15 +952,20 @@ async function resolveCounted(
         `pages could not be fetched or were not product pages`
       : null;
 
-  /** Buy one listing's page and read every barcode it publishes. */
+  /**
+   * Read every barcode one listing's page publishes, buying the page unless
+   * it was read apart already.
+   */
   const probe = async (
     candidate: ParsedCandidate,
   ): Promise<readonly string[] | null> => {
-    const product = await readListing(fetcher, adapter, candidate.url);
-    probes++;
-    tally.probes = probes;
+    const held = openedApart.get(candidate.url) ?? null;
+    if (held === null) probes++;
+    const product =
+      held ?? (await readListing(fetcher, adapter, candidate.url));
     // What an earlier ask left is settled by this one.
     unreadNew.delete(candidate.url);
+    unreadApart.delete(candidate.url);
     const unread = (): null => {
       tally.unanswered++;
       probed.set(candidate.url, null);
@@ -1059,31 +1070,23 @@ async function resolveCounted(
         entry: { candidate: ParsedCandidate; score: number },
         agreeing: string,
         probedSoFar: ReadonlyMap<string, ProbeOutcome>,
-      ): Counted => {
-        const found = {
-          ...base,
-          identity: null,
-          queriesTried: tried,
-          candidatesSeen,
-          probes,
-          requests: fetcher.liveRequestCount,
-        };
-        const failure = secondHandFailure(entry.candidate);
-        if (failure !== null)
-          return { ...found, outcome: "not-found", failure };
-        return {
-          ...found,
-          outcome: "verified",
-          match: evidenceOf(entry, agreeing, "verified"),
-          alternatives: alternativesFor({
-            ranked: stageRanked.filter(stillSold),
-            chosen: entry.candidate,
-            probed: probedSoFar,
-            scoreInput: stageInput,
-            isSecondHand,
-          }),
-        };
-      };
+      ): Counted => ({
+        ...base,
+        outcome: "verified",
+        identity: null,
+        queriesTried: tried,
+        candidatesSeen,
+        probes,
+        requests: fetcher.liveRequestCount,
+        match: evidenceOf(entry, agreeing, "verified"),
+        alternatives: alternativesFor({
+          ranked: stageRanked.filter(stillSold),
+          chosen: entry.candidate,
+          probed: probedSoFar,
+          scoreInput: stageInput,
+          isSecondHand,
+        }),
+      });
 
       const remembered = rememberedAgreement(stageRanked);
       if (remembered !== null && !isSecondHand(remembered.entry.candidate)) {
@@ -1121,15 +1124,15 @@ async function resolveCounted(
           return proven(entry, agreeing, probeOutcomes);
         fallback ??= { entry, known: agreeing };
       }
-      // Where the stage had no page left for a new listing, the searches
-      // below open it first.
+      // 🔴 Where the stage had no page left for a new listing, or could not read
+      // one, the client's own words are asked first: they can find the item new.
       const everyNewOpened = stageRanked.every(
         ({ candidate }) =>
           candidate.partialMatch ||
           isSecondHand(candidate) ||
           probed.has(candidate.url),
       );
-      if (fallback !== null && everyNewOpened)
+      if (fallback !== null && everyNewOpened && unreadNew.size === 0)
         return proven(fallback.entry, fallback.known, probeOutcomes);
       if (adapter.querySupport.barcodeAnswersMayBeUnrelated === true) {
         setAside = [...pool.values()];
@@ -1186,8 +1189,12 @@ async function resolveCounted(
   }
 
   // ── Words that are not the client's own, asked apart from its path ────
-  /** The pages opened for them, by url. */
-  const openedApart = new Set<string>();
+  /** A second-hand listing that agrees, where the item is otherwise not found. */
+  let secondHandApart: {
+    candidate: ParsedCandidate;
+    page: ParsedProduct | undefined;
+    agreeing: string;
+  } | null = null;
   /** A listing for a person, where the item is otherwise a miss. */
   let forAPerson: { candidate: ParsedCandidate; page: ParsedProduct } | null =
     null;
@@ -1213,20 +1220,24 @@ async function resolveCounted(
    * listing a barcode proves, or `null`.
    *
    * 🔴 **Nothing found here reaches the client's own path**: not its pool, its
-   * ranking, its pages, or what the run remembers. So an item that path proves
-   * is proven still, whatever these words find. Ranked among the client's own
+   * ranking, or what the run remembers. So an item that path proves is proven
+   * still, whatever these words find. Ranked among the client's own
    * (2026-12-24), a family name's siblings took the pages of the item itself.
+   * A page read here is not bought again where that path finds the listing too.
    *
    * 🔴 **Proof is what it always is**: a barcode the retailer's own page
    * publishes, on a listing that is new and still sold. Short of that these
-   * words change nothing but a miss: one of them that nobody answered makes it
-   * a failure, and a listing of the item's brand that states exactly what was
-   * asked for, and publishes no barcode, goes to a person.
+   * words change nothing but an item not found: a second-hand listing that
+   * agrees is the item, once no new listing's page is left unread (the lead,
+   * 2026-12-24); one of them that nobody answered makes a miss a failure; and
+   * a listing of the item's brand that states exactly what was asked for, and
+   * publishes no barcode, goes to a person.
    *
    * `APART_PAGES` pages at most: the first listing of each answer that states
    * what was asked for, before the next question; then the others that do;
-   * then the rest. Of those that do, the retailer's own offers come first, a
-   * marketplace one carrying its seller's barcode; else the retailer's order.
+   * then the rest; and the second-hand ones last. Of those that do, the
+   * retailer's own offers come first, a marketplace one carrying its seller's
+   * barcode; else the retailer's order.
    */
   const askApart = async (
     queries: readonly string[],
@@ -1250,24 +1261,33 @@ async function resolveCounted(
     ): Promise<ResolutionEvidence | null> => {
       for (const candidate of listings) {
         const { url } = candidate;
+        // One is enough: another second-hand listing proves nothing more.
+        if (secondHandApart !== null && isSecondHand(candidate)) continue;
         const known = agreeingIn(memory?.get(candidate.itemId)?.barcodes ?? []);
-        if (known !== null) return evidenceApart(candidate, undefined, known);
         let page = pages.get(url);
-        if (page === undefined) {
+        if (known === null && page === undefined) {
           if (probed.has(url) || openedApart.has(url)) continue;
           if (pagesLeft === 0) continue;
           pagesLeft--;
-          openedApart.add(url);
+          probes++;
           const read = await readListing(fetcher, adapter, url);
-          tally.probes = ++probes;
-          if (read === null) tally.unanswered++;
+          openedApart.set(url, read);
+          if (read === null) {
+            tally.unanswered++;
+            if (!isSecondHand(candidate)) unreadApart.add(url);
+          }
           if (read === null || read === "gone") continue;
           page = read;
         }
-        if (isNotNew(page)) continue;
-        const published = barcodesOn(page);
-        const agreeing = agreeingIn(published);
-        if (agreeing !== null) return evidenceApart(candidate, page, agreeing);
+        const published = page === undefined ? [] : barcodesOn(page);
+        const agreeing = known ?? agreeingIn(published);
+        if (agreeing !== null) {
+          if (!isSecondHand(candidate))
+            return evidenceApart(candidate, page, agreeing);
+          secondHandApart = { candidate, page, agreeing };
+          continue;
+        }
+        if (page === undefined || isSecondHand(candidate)) continue;
         // The page's own word for its model, else its card's.
         const model =
           supplied(normalisePageModel(page.model ?? "")) ??
@@ -1298,16 +1318,18 @@ async function resolveCounted(
       const openable = (answer ?? []).filter(
         (candidate) =>
           isOwnHostUrl(candidate.url, adapter.hosts) &&
-          !isSecondHand(candidate) &&
           (!candidate.partialMatch || isExact(candidate)),
       );
-      const proven = await provenAmong(exactOf(openable).slice(0, 1));
+      const proven = await provenAmong(
+        exactOf(openable.filter((c) => !isSecondHand(c))).slice(0, 1),
+      );
       if (proven !== null) return proven;
       found.push(...openable);
     }
+    const ordered = [...exactOf(found), ...found.filter((c) => !isExact(c))];
     return provenAmong([
-      ...exactOf(found),
-      ...found.filter((candidate) => !isExact(candidate)),
+      ...ordered.filter((c) => !isSecondHand(c)),
+      ...ordered.filter(isSecondHand),
     ]);
   };
 
@@ -1334,6 +1356,26 @@ async function resolveCounted(
   const { identity, partNumbers, phrase, fetchFailed } =
     await establishIdentity(request, fetcher, options);
   const itemBrand = identity?.brand ?? null;
+
+  /**
+   * The item not found — or verified, with no price, on the second-hand listing
+   * `askApart` found to agree, once no new listing's page is left unread.
+   */
+  const notFound = (failure: string | null): Counted => {
+    const found = {
+      ...base,
+      identity,
+      queriesTried: tried,
+      candidatesSeen,
+      probes,
+      requests: fetcher.liveRequestCount,
+    };
+    if (secondHandApart === null || unreadNew.size + unreadApart.size > 0)
+      return { ...found, outcome: "not-found", failure };
+    const { candidate, page, agreeing } = secondHandApart;
+    const match = evidenceApart(candidate, page, agreeing);
+    return { ...found, outcome: "verified", match };
+  };
 
   // Back in on part-number evidence: its card's, or the model its page states.
   for (const candidate of setAside) {
@@ -1382,22 +1424,15 @@ async function resolveCounted(
     if (itemBrand === null && productName === null) {
       // The index path's twin of an empty query plan, and the same rule: a
       // failure, never a clean miss, because nothing was looked up.
-      return {
-        ...base,
-        outcome: "not-found",
-        identity,
-        queriesTried: tried,
-        candidatesSeen,
-        probes,
-        requests: fetcher.liveRequestCount,
-        failure: fetchFailed
+      return notFound(
+        fetchFailed
           ? `could not establish what this item is: a source needed to ` +
-            `identify it could not be fetched, so it was never looked up in ` +
-            `the retailer's product index`
+              `identify it could not be fetched, so it was never looked up in ` +
+              `the retailer's product index`
           : `neither a brand nor a name could be found for this item, and ` +
-            `the retailer is looked up by one or the other in its product ` +
-            `index, so it was never looked up`,
-      };
+              `the retailer is looked up by one or the other in its product ` +
+              `index, so it was never looked up`,
+      );
     }
     const lookup = `index:${itemBrand ?? productName}`;
     tried.push(lookup);
@@ -1447,21 +1482,14 @@ async function resolveCounted(
       //
       // ⚠️ Unreachable after a barcode search: the plan puts that same query
       // first, so a plan that asked it is never empty.
-      return {
-        ...base,
-        outcome: "not-found",
-        identity,
-        queriesTried: tried,
-        candidatesSeen,
-        probes,
-        requests: fetcher.liveRequestCount,
-        failure: fetchFailed
+      return notFound(
+        fetchFailed
           ? `could not establish what this item is: a source needed to identify ` +
-            `it could not be fetched, so no search was attempted`
+              `it could not be fetched, so no search was attempted`
           : `no searchable identity could be derived for this item and the ` +
-            `retailer does not accept a barcode search, so no search was ` +
-            `attempted`,
-      };
+              `retailer does not accept a barcode search, so no search was ` +
+              `attempted`,
+      );
     }
 
     for (const query of queries) {
@@ -1599,23 +1627,20 @@ async function resolveCounted(
     return kinds.length === 0 ? "nothing" : kinds.join(" and ");
   };
   /**
-   * The item as a miss — unless every question was answered and a listing found
+   * The item not found — unless every question was answered and a listing found
    * by words that are not the client's own can go to a person instead.
    */
   const miss = (): Counted => {
-    const failure = missFailure();
-    const shown = failure === null ? forAPerson : null;
-    return {
-      ...base,
-      outcome: shown === null ? "not-found" : "unverifiable",
-      identity,
-      queriesTried: tried,
-      candidatesSeen,
-      probes,
-      requests: fetcher.liveRequestCount,
-      match: shown && evidenceApart(shown.candidate, shown.page, null),
-      failure,
-    };
+    const ended = notFound(missFailure());
+    if (
+      ended.outcome === "verified" ||
+      ended.failure !== null ||
+      forAPerson === null
+    ) {
+      return ended;
+    }
+    const match = evidenceApart(forAPerson.candidate, forAPerson.page, null);
+    return { ...ended, outcome: "unverifiable", match };
   };
 
   /**
@@ -1767,14 +1792,24 @@ async function resolveCounted(
   let fallback = remembered;
   /** Probes after identity: the item's `maxProbes`, the barcode stage's apart. */
   let itemProbes = 0;
+  let openedSecondHand = false;
   for (const entry of newFirst(ranked)) {
-    if (fallback !== null && isSecondHand(entry.candidate)) continue;
-    // 🔑 A listing the barcode stage already opened costs nothing here: its
-    // answer is reused, never bought again, and it spends no probe.
+    const secondHand = isSecondHand(entry.candidate);
+    if (fallback !== null && secondHand) continue;
+    // 🔑 A listing already opened, by the barcode or for another store's words,
+    // costs nothing here: its answer is reused, never bought again, and it
+    // spends no probe.
     let published = probed.get(entry.candidate.url);
     if (published === undefined) {
-      if (itemProbes >= maxProbes) continue;
-      itemProbes++;
+      if ((openedApart.get(entry.candidate.url) ?? null) === null) {
+        // 🔴 One second-hand listing past the item's pages, where they held
+        // none: a product sold only used stood behind eight new listings of
+        // other products, and failed on every run.
+        const allowed = secondHand && !openedSecondHand;
+        if (itemProbes >= maxProbes && !allowed) continue;
+        itemProbes++;
+        openedSecondHand ||= secondHand;
+      }
       published = await probe(entry.candidate);
     }
     if (published === null) continue;
@@ -2003,25 +2038,21 @@ async function resolveCounted(
     // likely to be this item was never compared by barcode, so this is an
     // item nobody managed to look at — `runList` retries it after the rest of
     // the list, and the gateway files it as an error.
-    return {
-      ...base,
-      outcome: "not-found",
-      identity,
-      queriesTried: tried,
-      candidatesSeen,
-      probes,
-      requests: fetcher.liveRequestCount,
-      // The run's own account of what went unread follows, in the words
-      // every other miss over an unread page uses.
-      failure:
+    const why = missFailure();
+    return notFound(
+      `the best candidate's page ` +
+        (probed.has(best.candidate.url)
+          ? `could not be read`
+          : `was never opened: the item's ${itemProbes} product pages went ` +
+            `to other listings`) +
         (lastAttempt
-          ? `the best candidate's page could not be read, and no listing ` +
-            `that was read clears the evidence floor, so none is proposed: `
-          : `the best candidate's page could not be read, so the item is ` +
-            `left for the run's retry rather than proposed: `) +
-        (missFailure() ??
-          `${tally.unanswered} of ${probes} product pages could not be read`),
-    };
+          ? `, and no listing that was read clears the evidence floor, so ` +
+            `none is proposed`
+          : `, so the item is left for the run's retry rather than proposed`) +
+        // The run's own account of what went unread follows, in the words
+        // every other miss over an unread page uses.
+        (why === null ? "" : `: ${why}`),
+    );
   }
 
   return {

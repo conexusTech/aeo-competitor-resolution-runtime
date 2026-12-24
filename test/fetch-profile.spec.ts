@@ -31,9 +31,9 @@ import { DEFAULT_OPTIONS, resolveItem } from "../src/resolve.js";
  * How a competitor's pages are fetched: a country, and a client timeout.
  *
  * 🔑 **Facts about the retailer, so they are on the adapter** (the lead,
- * 2026-11-10). Newegg and Amazon state the vendor's defaults, and the check
- * that matters most for them is that the request they send is byte for byte
- * what it was before profiles existed.
+ * 2026-11-10). Newegg and Amazon state a country alone: with none, Newegg
+ * Thailand answered one search, and its price was filed in dollars. Nothing
+ * else about their requests is new.
  */
 
 let cacheDir: string;
@@ -95,7 +95,7 @@ const hangs = (init: RequestInit): Promise<Response> =>
 
 describe("the live fetcher sends the profile", () => {
   for (const adapter of [neweggAdapter, amazonAdapter]) {
-    it(`🔴 sends ${adapter.slug}'s request byte for byte as before profiles`, async () => {
+    it(`🔴 asks for ${adapter.slug}'s page from the US, and changes nothing else`, async () => {
       vendorAnswering(page);
       const url = `https://www.${adapter.slug}.com/p/X`;
       await new LiveFetcher(opts({ serveFromCache: false })).fetch(
@@ -104,16 +104,19 @@ describe("the live fetcher sends the profile", () => {
       );
       await new LiveFetcher(opts({ serveFromCache: false })).fetch(url);
 
-      const today = `{"zone":"z","url":"${url}","format":"raw"}`;
-      expect(sent.map((init) => init.body)).toEqual([today, today]);
+      // The second names no profile: the vendor's default, as it always was.
+      expect(sent.map((init) => init.body)).toEqual([
+        `{"zone":"z","url":"${url}","format":"raw","country":"us"}`,
+        `{"zone":"z","url":"${url}","format":"raw"}`,
+      ]);
       // No signal either: the init is what it was, not only the body.
       expect(sent.every((init) => !("signal" in init))).toBe(true);
     });
   }
 
-  it("states the vendor's defaults for Newegg and Amazon", () => {
+  it("states the US and the vendor's own wait for Newegg and Amazon", () => {
     for (const adapter of [neweggAdapter, amazonAdapter]) {
-      expect(adapter.fetchProfile).toEqual({ country: null, timeoutMs: null });
+      expect(adapter.fetchProfile).toEqual({ country: "us", timeoutMs: null });
     }
   });
 
@@ -378,14 +381,17 @@ describe("a screenshot is taken with the competitor's profile too", () => {
   });
 
   for (const adapter of [neweggAdapter, amazonAdapter]) {
-    it(`CONTROL: ${adapter.slug}'s screenshot request is byte for byte as before profiles`, async () => {
+    it(`CONTROL: ${adapter.slug}'s screenshot is asked for from the US, and nothing else changes`, async () => {
       vendorAnswering(png);
       const url = `https://www.${adapter.slug}.com/p/X`;
       await new LiveFetcher(opts()).fetchScreenshot(url, adapter.fetchProfile);
       await new LiveFetcher(opts()).fetchScreenshot(url);
 
-      const today = `{"zone":"z","url":"${url}","format":"raw","data_format":"screenshot"}`;
-      expect(sent.map((init) => init.body)).toEqual([today, today]);
+      const shot = `"zone":"z","url":"${url}","format":"raw","data_format":"screenshot"`;
+      expect(sent.map((init) => init.body)).toEqual([
+        `{${shot},"country":"us"}`,
+        `{${shot}}`,
+      ]);
       expect(sent.every((init) => !("signal" in init))).toBe(true);
     });
   }

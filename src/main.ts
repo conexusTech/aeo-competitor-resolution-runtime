@@ -131,7 +131,7 @@ const runDir = (): string =>
  * list with a worse hit rate than the spike's costs MORE per row than this
  * predicts, whatever the constant happens to be.
  *
- * ⚠️ **The true ceiling is 25 pages for one try at an item**, far above the mean:
+ * ⚠️ **The true ceiling is 26 pages for one try at an item**, far above the mean:
  *
  * - 4 where the retailer answers a barcode: its search, then
  *   `BARCODE_STAGE_PROBES` (2) pages, and one second-hand listing's;
@@ -140,13 +140,14 @@ const runDir = (): string =>
  * - 4 for what other stores state: `MAX_KNOWN_PART_NUMBERS` (2) searches, and
  *   `APART_PAGES` (2) pages;
  * - 7 searches: `MAX_QUERY_ATTEMPTS` (6), and the client's name spelled out;
- * - 8 product pages: `maxProbes`, or 3 at Best Buy, B&H and Costco.
+ * - 9 product pages: `maxProbes` (8, or 3 at Best Buy, B&H and Costco), and one
+ *   second-hand listing's past them.
  *
  * A store that answers no barcode spends none of the first four, and up to three
  * instead on a part number the client's file cut short, asked without its end.
  *
- * An item that fails is tried once more after the run, so 50; and each page
- * is up to `LIVE_DEFAULTS.attempts` (3) requests, so 150. Pricing against that
+ * An item that fails is tried once more after the run, so 52; and each page
+ * is up to `LIVE_DEFAULTS.attempts` (3) requests, so 156. Pricing against that
  * would overstate every ordinary run, so the label is corrected rather than
  * the arithmetic.
  */

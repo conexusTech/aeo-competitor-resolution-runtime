@@ -282,6 +282,20 @@ Read a Newegg product page, the most populated search page, a search with no res
 
 Each is not-a-category-page: the product page as "a product page", the search as "a search results page, not a category", the hub as having no listing pagination. 🔴 Mutation: accepting a search page's breadcrumb as a category turns this red.
 
+### Check: category-read-foreign-shop-is-a-failure
+
+**Requirement:** A page that is not a category page is a failure, never an empty category
+**Surface:** `neweggAdapter` and `amazonAdapter`'s `categoryReader.readCategoryPage`; `walkCategory`
+**Automated:** test/another-countrys-shop-is-not-read.spec.ts
+
+**Do**
+
+Walk a Newegg category whose page says it is Newegg New Zealand's, and read Amazon's memory grid saying it is priced in baht. ⚠️ Made up: no category page of another country was captured.
+
+**Expect**
+
+The walk is failed, saying `NZL, NZD`; no card is priced and the watched listing is left to be read from its own page. Amazon's grid is not-a-category-page. 🔴 Mutation: reading the page prices the listing from it.
+
 ### Check: category-read-newegg-other-page-is-a-failure
 
 **Requirement:** A page that is not a category page is a failure, never an empty category

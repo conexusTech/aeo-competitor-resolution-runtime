@@ -240,14 +240,18 @@ describe("a Newegg page that is not a product page", () => {
     partNumber: listing?.model ?? "",
     brand: listing?.brand ?? "",
   };
+  const SEARCH_URL = neweggAdapter.buildSearchUrl(
+    `${ITEM.brand} ${ITEM.partNumber}`,
+  );
   const BLOCKED = whole(
     "<html><head><title>Are you a human?</title></head><body></body></html>",
   );
-  const neweggRun = (pages: readonly string[]) => {
+  const neweggRun = (
+    pages: readonly string[],
+    searches: readonly string[] = [SEARCH_RESULTS],
+  ) => {
     const seen = vendor({
-      [neweggAdapter.buildSearchUrl(`${ITEM.brand} ${ITEM.partNumber}`)]: [
-        SEARCH_RESULTS,
-      ],
+      [SEARCH_URL]: searches,
       [URL_P]: pages,
     });
     return runList([ITEM], neweggAdapter, live(), {
@@ -263,6 +267,28 @@ describe("a Newegg page that is not a product page", () => {
     const { r, seen } = await neweggRun([BLOCKED, PAGE]);
     expect(r).toMatchObject({ outcome: "verified", failure: null });
     expect(seen.times(URL_P)).toBe(2);
+  });
+
+  it("🔴 so is a page of another country's Newegg, and its price is never filed", async () => {
+    const THAILAND =
+      '<script>window.__neweggState__ = {"country":{"alpha3":"THA"}};</script>';
+    const page = await neweggRun([THAILAND + PAGE, PAGE]);
+    expect(page.r).toMatchObject({ outcome: "verified", failure: null });
+    expect(page.seen.times(URL_P)).toBe(2);
+
+    rmSync(dir, { recursive: true, force: true });
+    const inBaht = THAILAND + SEARCH_RESULTS.replaceAll('"FinalPrice":', "$&9");
+    const search = await neweggRun([PAGE], [inBaht, SEARCH_RESULTS]);
+    expect(search.r).toMatchObject({
+      outcome: "verified",
+      match: { priceCents: listing?.priceCents },
+    });
+    expect(search.seen.times(SEARCH_URL)).toBe(2);
+
+    rmSync(dir, { recursive: true, force: true });
+    const { r } = await neweggRun([PAGE], [inBaht]);
+    expect(r).toMatchObject({ outcome: "not-found", match: null });
+    expect(r?.failure).toMatch(/not a results page/);
   });
 
   it("🔴 blocked on both tries, the item is a failure, never a finding", async () => {

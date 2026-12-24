@@ -553,8 +553,9 @@ answer as data, and nothing above the seam names it.
 - AND the best candidate is never proposed as a match while its page is unread
 - AND on the run's first pass an unread best is a failure even when a lower listing was read and qualifies, so the retry after the run reads it again
 - AND only on that retry is a lower listing, read and naming the part number, proposed in its place
+- AND a best candidate the item had no page left for is said to have been never opened, not to have been unreadable
 
-**Checked by:** resolution-unread-product-page-is-a-failure, resolution-costco-unread-pages-are-a-failure, resolution-unread-best-never-proposed, resolution-unread-best-retried-first, resolution-unread-best-sibling-on-retry
+**Checked by:** resolution-unread-product-page-is-a-failure, resolution-costco-unread-pages-are-a-failure, resolution-unread-best-never-proposed, resolution-unread-best-retried-first, resolution-unread-best-sibling-on-retry, resolution-unopened-best-is-not-called-unread
 
 #### Scenario: Every request the vendor was asked for is counted
 - GIVEN a run whose fetches are sometimes retried, sometimes answered with a body too short to be a page, and sometimes refused on every attempt
@@ -580,7 +581,16 @@ without a rebuild: it arrives with the job, from the gateway's retailer
 registry. The country a page is fetched from, how long one attempt may take and
 how many product pages one item may open are facts about the competitor's
 website, so they stay with the adapter. Newegg and Amazon read 3 pages at once,
-fetched exactly as before.
+asked for from the US since 2026-12-24.
+
+#### Scenario: A page of another country's shop is a page nobody read
+- GIVEN a run at Newegg or Amazon, which has every page asked for from the US
+- WHEN a search or a product page says it is another country's Newegg, or is priced in another currency
+- THEN it is an unanswered search or an unread page: never a price, never "no results", never a listing without a barcode
+- AND the item it fails is asked for again after the run, and proven at its US price where a US page answers
+- AND a page that names neither a country nor a currency is read as it always was
+
+**Checked by:** resolution-foreign-shop-is-not-read, resolution-foreign-shop-is-asked-again
 
 ## Best Buy
 
@@ -631,7 +641,8 @@ terms forbid this use.
 - GIVEN a refurbished listing whose page publishes the client's barcode, read for this item or for an earlier one in the run
 - WHEN a new listing found for the item has not been read
 - THEN the new listing is opened first, by a barcode search and by a part-number search alike
-- AND where its page cannot be read, the item is a failure that the run's retry asks for again, and stays one if it still cannot be read
+- AND where its page cannot be read, the client's other words are still asked, and a new listing they find that agrees is proven
+- AND where they find none, the item is a failure that the run's retry asks for again, and stays one if it still cannot be read
 - AND where every new listing the item had pages for was read and none agrees, the refurbished listing is proven, with no price
 - AND where neither is proven, the listing sent to a person is chosen as before, whatever order the pages were opened in
 
@@ -645,6 +656,14 @@ terms forbid this use.
 - AND with new listings still unopened at Amazon, the item's other searches are asked first: a new listing they find is opened ahead of those, and proven in its place
 
 **Checked by:** resolution-sold-only-second-hand-is-found
+
+#### Scenario: A product sold only used is found however many new listings are found with it
+- GIVEN a part-number search that returns more new listings of other products than the item has pages, and a used listing publishing the client's barcode
+- WHEN none of the new listings the item had pages for agrees
+- THEN one used listing is opened past those pages, the best of them, and is proven with no price and no stock figure
+- AND none is opened past them where one was opened within them
+
+**Checked by:** resolution-used-listing-past-the-items-pages
 
 #### Scenario: A listing only its own page calls refurbished stays refurbished for the whole run
 - GIVEN a listing whose search result looks new and whose own page says it is refurbished
@@ -794,7 +813,7 @@ the largest, about 3 MB.
 #### Scenario: What another store proved decides what is asked, never what is proven
 - GIVEN an item whose barcode another store's page proved, and the part numbers that store states for it, at most two
 - WHEN the item is resolved at the next store, and its barcode proves nothing there
-- THEN each of them is searched as it is written, before the client's own part number, and at most two product pages are opened for them: a listing of the item's brand stating one of them first, the store's own offer before a marketplace seller's, then the store's own order
+- THEN each of them is searched as it is written, before the client's own part number, and at most two product pages are opened for them: a listing of the item's brand stating one of them first, the store's own offer before a marketplace seller's, then the store's own order, and second-hand listings only after the new ones
 - AND the item ends there only where a page publishes its barcode, on a listing that is new and still sold
 - AND none is asked twice, whether as what the client's row says, as the other one, or as the barcode in another width, and none under 4 letters or digits is asked
 - AND a job whose values are not a list of at most two part numbers, or whose name is not text of at most 512 characters, is refused naming the item
@@ -806,8 +825,18 @@ the largest, about 3 MB.
 - WHEN another store's part numbers for it find other products, listings no longer sold, pages nobody could read, or nothing
 - THEN the client's own words are searched as before, with every page they had, and the same listing is filed with the same alternatives
 - AND nothing another store proved makes that result a failure
+- AND a page opened for another store's words is not bought again and takes none of the item's own pages, and a listing it says is used is never offered at a price
 
-**Checked by:** resolution-known-part-number-loses-nothing
+**Checked by:** resolution-known-part-number-loses-nothing, resolution-known-page-is-not-bought-twice
+
+#### Scenario: A product another store's part number finds only second-hand is that listing
+- GIVEN an item the client's own words do not find, and a second-hand listing found by another store's part number whose own page publishes the client's barcode
+- WHEN every new listing asked for was read and none agrees
+- THEN the item is proven on the second-hand listing, with no price and no stock figure
+- AND where a new listing's page is still unread, the item fails and is asked again
+- AND where the client's own words prove a listing, or show one to a person, that listing stands
+
+**Checked by:** resolution-known-part-number-finds-it-second-hand
 
 #### Scenario: A miss counts what another store proved
 - GIVEN an item the client's own words do not find

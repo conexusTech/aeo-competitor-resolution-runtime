@@ -1362,23 +1362,42 @@ npx vitest run test/fetch-profile.spec.ts -t "abandons an attempt after the prof
 Two pass. An attempt still unanswered at the profile's timeout is abandoned as
 a failed attempt, counted as sent, and retried like any other failure.
 
-### Check: listing-reads-newegg-amazon-requests-unchanged
+### Check: listing-reads-newegg-amazon-ask-from-the-us
 
 **Requirement:** A competitor's listing pages are fetched the way its website must be fetched
 **Surface:** `LiveFetcher`
-**Automated:** `test/fetch-profile.spec.ts` — "sends newegg's request byte for byte as before profiles", "sends amazon's …", "states the vendor's defaults for Newegg and Amazon"
+**Automated:** `test/fetch-profile.spec.ts` — "asks for newegg's page from the US, and changes nothing else", "asks for amazon's …", "newegg's screenshot is asked for from the US", "states the US and the vendor's own wait for Newegg and Amazon"
 
 **Do**
 
 ```bash
-npx vitest run test/fetch-profile.spec.ts -t "byte for byte as before profiles|vendor's defaults for Newegg and Amazon"
+npx vitest run test/fetch-profile.spec.ts -t "from the US|states the US"
 ```
 
 **Expect**
 
-The request bodies for Newegg and Amazon, fetched and as screenshots, are
-byte for byte what they were before fetch profiles: no `country`, no client
-timeout. Both state the vendor's defaults.
+Five pass. The request bodies for Newegg and Amazon, fetched and as screenshots, end
+in `"country":"us"` and are otherwise byte for byte what they were before fetch
+profiles, with no client timeout. A fetch with no profile still names no country.
+
+### Check: listing-reads-foreign-shop-is-a-failed-reading
+
+**Requirement:** A page of another country's shop is a failed reading, never a price
+**Surface:** `readListing`, over `readListingPage` at Newegg and Amazon
+**Automated:** `test/another-countrys-shop-is-not-read.spec.ts` — "a daily read of one is a failed reading, with no price and no barcode", "a page priced in another currency is read as nothing at all"
+
+**Do**
+
+```bash
+npx vitest run test/another-countrys-shop-is-not-read.spec.ts -t "a daily read of one|priced in another currency"
+```
+
+**Expect**
+
+Two pass. Newegg New Zealand's real page of `0VN-00G9-00004` is a reading that failed,
+`not-a-product-page: … NZL, NZD`, with no price and no barcode: read as a page it was
+$99,999.00, out of stock. ⚠️ Such a page is not asked for again in the same read run,
+as no page that is not a product page is; the next day's read asks for it.
 
 
 ### Check: listing-read-stop-takes-no-new-listing

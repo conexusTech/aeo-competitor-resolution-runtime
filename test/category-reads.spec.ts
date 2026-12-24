@@ -691,7 +691,7 @@ describe("the committed Newegg pages and Amazon category pages", () => {
     .map((n) => n.replace(/\.html\.gz$/, ""));
 
   it("🔴 carry no session value", () => {
-    expect(names).toHaveLength(8);
+    expect(names).toHaveLength(10);
     for (const name of names)
       expect([name, leaks(raw(name))]).toEqual([name, []]);
   });

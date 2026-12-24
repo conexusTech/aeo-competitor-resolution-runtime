@@ -2392,6 +2392,27 @@ read and its barcode disagreeing, is `unconfirmed` on it as before.
 
 ---
 
+### Check: resolution-unopened-best-is-not-called-unread
+
+**Requirement:** A product page that could not be read is a failure, never "not carried", and the best candidate is never proposed unread
+**Surface:** `resolveItem`'s failure text
+**Automated:** `test/unread-best-candidate.spec.ts` — "is never said to be unread where nobody asked for it"
+
+**Do**
+
+```bash
+npx vitest run test/unread-best-candidate.spec.ts -t "nobody asked for it"
+```
+
+**Expect**
+
+Two pass. Three listings no longer sold take the item's three pages, and the fourth is
+the best left. The failure says its page was never opened, because the item's 3 product
+pages went to other listings, and nowhere says a page could not be read. 🔴 Mutation:
+one text for both reddens it.
+
+---
+
 ### Check: resolution-unread-best-retried-first
 
 **Requirement:** A product page that could not be read is a failure, never "not carried", and the best candidate is never proposed unread
@@ -2600,7 +2621,9 @@ All pass. Newegg's real answer for one part number is a new card, a used one (ty
 and a refurbished one (type 2), and no title says which. Types 2 to 8 are second-hand
 on the card and on the page; 1, 0, 9 and none are not, unless the title says so. Best
 Buy's "refurbished excellent" counts with the title's words taken out. ⚠️ B&H's
-non-new values are schema.org's: every page captured states `NewCondition`. 🔴
+non-new values are schema.org's: every page captured states `NewCondition`. Each is
+read as an address or the bare word, alone or in a list, and so are the offers; a
+used offer beside a new one leaves the listing new. 🔴
 Mutations: a range ending at 7 or starting at 3, and dropping any one store's
 condition, each redden a named test.
 
@@ -2629,12 +2652,12 @@ are open-box, and it reads as new, $189.99 and in stock.
 
 **Requirement:** A listing the store says is used is second-hand, whatever its title says
 **Surface:** `resolveItem`, by another store's part number and by the client's own
-**Automated:** `test/second-hand-is-read-by-its-condition.spec.ts` — "a run at Newegg, over its real answer for the RX 9070 XT"; `test/known-at-another-store.spec.ts` — "stated used by its card", "stated used by its page"
+**Automated:** `test/second-hand-is-read-by-its-condition.spec.ts` — "a run at Newegg, over its real answer for the RX 9070 XT"
 
 **Do**
 
 ```bash
-npx vitest run test/second-hand-is-read-by-its-condition.spec.ts -t "over its real answer" && npx vitest run test/known-at-another-store.spec.ts -t "stated used by its"
+npx vitest run test/second-hand-is-read-by-its-condition.spec.ts -t "over its real answer"
 ```
 
 **Expect**
@@ -2642,8 +2665,8 @@ npx vitest run test/second-hand-is-read-by-its-condition.spec.ts -t "over its re
 All pass. The new listing is proven at $1,339.98 and neither other page is opened. With
 its page unread the item fails and is asked again, never filed at $503.52 or $649.99.
 Where it is another product, the used one is the match, with no price and no stock.
-Where only the used listing's page states it, the known part number proves nothing by
-it and a later item of the run remembers it. 🔴 Mutations: ignoring the condition in
+Where only the used listing's page states it, no price is filed from it either, and a
+later item of the run remembers it. 🔴 Mutations: ignoring the condition in
 the first pick, in the known stage or in the run's memory each redden a named test.
 
 ---
@@ -2685,11 +2708,12 @@ npx vitest run test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spe
 
 All pass, by barcode search and by part-number search. With the new listing's page
 failing, the item is not found with a failure, on the first attempt and on the
-last, and the run's retry proves the new listing once its page answers. A
-refurbished page remembered from an earlier item still has the new listing
+last, and the run's retry proves the new listing once its page answers. Where the
+barcode's own new listing cannot be read, one the part number finds is proven
+instead. A refurbished page remembered from an earlier item still has the new listing
 opened. Once the new one disagrees, the refurbished one is proven with no price.
 🔴 Mutations: proving on the remembered page, or ignoring an unread new listing,
-files the refurbished one.
+files the refurbished one; ending the item at the barcode search loses the new one.
 
 ---
 
@@ -2697,7 +2721,7 @@ files the refurbished one.
 
 **Requirement:** A product sold only as refurbished is found behind new listings that are not it
 **Surface:** `resolveItem`'s barcode stage and `setAside`; the ceiling `src/main.ts` states
-**Automated:** `test/amazon-is-asked-the-barcode-first.spec.ts` — "a product Amazon's barcode search finds only as renewed"; `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts` — "a second-hand listing behind two new ones that disagree is opened, and proven with no price"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 25 pages main.ts states"
+**Automated:** `test/amazon-is-asked-the-barcode-first.spec.ts` — "a product Amazon's barcode search finds only as renewed"; `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts` — "a second-hand listing behind two new ones that disagree is opened, and proven with no price"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 26 pages main.ts states"
 
 **Do**
 
@@ -2711,9 +2735,33 @@ Eight pass. Behind two unrelated new listings the renewed one is proven with no
 price for one search and three pages, and nothing else is asked. Behind 48, two of
 them and one renewed listing are opened, then the searches run; a new listing they
 find is proven at $339.99, and with none found the renewed one is proven with no
-price. An item can cost 25 pages, one of them this one. 🔴 Mutations: no page past
+price. An item can cost 26 pages, one of them this one. 🔴 Mutations: no page past
 the two files it as not carried; keeping the 48 as candidates once the renewed one
 agreed loses the $339.99.
+
+---
+
+### Check: resolution-used-listing-past-the-items-pages
+
+**Requirement:** A product sold only used is found however many new listings are found with it
+**Surface:** `resolveItem`'s probe loop; the ceiling `src/main.ts` states
+**Automated:** `test/second-hand-is-read-by-its-condition.spec.ts` — "behind more new listings than the item has pages"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 26 pages main.ts states"
+
+**Do**
+
+```bash
+npx vitest run test/second-hand-is-read-by-its-condition.spec.ts test/run.spec.ts -t "behind more new listings|true ceiling"
+```
+
+**Expect**
+
+Three pass. `GV-R907XGAMINGOCICE-16GD` is answered with one used card and nine new
+ones of other products: eight new pages are opened, then the used one, and the item is
+proven on it with no price and no stock. Before, it failed on every run. Three used
+ones that do not agree cost one page past the eight; with seven new ones the used one
+is the eighth, and none is opened past it. An item can cost 26 pages, one of them this
+one. 🔴 Mutations: no page past the eight, one for every used listing, and one more
+where one was opened within the eight each redden a named test.
 
 ---
 
@@ -3236,7 +3284,7 @@ beginning `4` would pass the check above and lose real European barcodes.
 
 **Requirement:** What another store proved decides what is asked, never what is proven
 **Surface:** `knownQueries` and `askApart` in `resolveItem`
-**Automated:** `test/known-at-another-store.spec.ts` — "what another store proved is asked apart from the client's own words"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 25 pages main.ts states"
+**Automated:** `test/known-at-another-store.spec.ts` — "what another store proved is asked apart from the client's own words"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 26 pages main.ts states"
 
 **Do**
 
@@ -3251,7 +3299,7 @@ every search and page the item had without them; `100-100001973WOF` finds the li
 the client's cut `100-100001973WO` does not, in two requests. One the client's row
 says already, the barcode as 14 digits, or `1` is not asked, `MGZ-NDSG-N07M-R2` is
 asked beside `MGZNDSGN07MR2`, and one query is never paid for twice. An item can cost
-25 pages, four more than before. 🔴 Mutations: dropping any one of those rules
+26 pages, four of them these. 🔴 Mutations: dropping any one of those rules
 reddens a named test.
 
 ---
@@ -3270,12 +3318,13 @@ npx vitest run test/known-at-another-store.spec.ts -t "only a proof ends the ite
 
 **Expect**
 
-All pass. A listing that is second-hand by its card or its page, no longer sold,
-another barcode's, a partial answer naming nothing, or off the store's own site
-proves nothing, and the item stays a clean miss. Two pages in all: each value's first
+All pass. A listing that is no longer sold, another barcode's, a partial answer
+naming nothing, or off the store's own site proves nothing, and the item stays a
+clean miss. Two pages in all: each value's first
 listing of the item's brand that states it, then the others that do, then the store's
 own order; of those that state it, the store's own offer comes before a marketplace
-one. A page an earlier item of the run read is free. 🔴 Mutations: accepting any of
+one. A page an earlier item of the run read is free, and one the barcode's answer
+opened, read or no longer sold, is not opened again. 🔴 Mutations: accepting any of
 those listings, one page or three, and the store's order alone each redden a named
 test.
 
@@ -3303,6 +3352,101 @@ person stays the one shown, and a junk `1` leaves a clean miss. Every one of the
 was lost or changed by the first version. 🔴 Mutations: putting the known listings in the
 client's list, taking their pages from the item's own, ruling out what they found no
 longer sold, and letting an unread one hold back a proof each redden a named test.
+
+---
+
+### Check: resolution-known-page-is-not-bought-twice
+
+**Requirement:** An item found by the client's own words is found whatever another store proved
+**Surface:** `askApart`, `probe` and `isSecondHand` in `resolveItem`
+**Automated:** `test/known-at-another-store.spec.ts` — "a page opened for another store's words, and the client's own path", "asks one query once, whichever path asks it first"
+
+**Do**
+
+```bash
+npx vitest run test/known-at-another-store.spec.ts -t "and the client's own path|asks one query once"
+```
+
+**Expect**
+
+Three pass. Five listings stating the client's part number, two of them opened already
+for another store's, cost five pages with three an item: none twice, and the fifth is
+proven. A listing whose page said it is used is offered beside the proven one with no
+price and no stock, though its card shows both. 🔴 Mutations: buying the page again,
+counting it against the item's three, and judging it by its card each redden a named
+test.
+
+---
+
+### Check: resolution-known-part-number-finds-it-second-hand
+
+**Requirement:** A product another store's part number finds only second-hand is that listing
+**Surface:** `askApart` and `notFound` in `resolveItem`
+**Automated:** `test/known-at-another-store.spec.ts` — "a second-hand listing that agrees, found by what another store states"
+
+**Do**
+
+```bash
+npx vitest run test/known-at-another-store.spec.ts -t "a second-hand listing that agrees"
+```
+
+**Expect**
+
+All pass. Second-hand by its title or its store's condition, on its card or only on its
+page, the listing is the item with no price and no stock, after the client's own words
+were asked in full. New listings have the two pages first, and a used one only what
+they leave, and one that agrees is enough. With a new listing's page unread by either
+path the item fails; read when the client's words find it again, it no longer holds the
+used one back. A listing the client's words prove, or show to a person, stands. 🔴
+Mutations: opening the used one first, opening a second, ignoring an unread page of
+either path, and ending the item before the client's words are asked each redden a
+named test.
+
+---
+
+### Check: resolution-foreign-shop-is-not-read
+
+**Requirement:** A page of another country's shop is a page nobody read
+**Surface:** `parseSearchResults`, `parseProductPage`, `readListingPage` and `readCategoryPage` at Newegg and Amazon; their `fetchProfile`
+**Automated:** `test/another-countrys-shop-is-not-read.spec.ts`; `test/fetch-profile.spec.ts` — "states the US and the vendor's own wait for Newegg and Amazon"
+
+**Do**
+
+```bash
+npx vitest run test/another-countrys-shop-is-not-read.spec.ts && npx vitest run test/fetch-profile.spec.ts -t "states the US"
+```
+
+**Expect**
+
+All pass. Newegg Thailand's real answer for `100-100001973WOF`, 18,791.86 baht for a
+$454 processor, is no answer, and Newegg New Zealand's real product page is no page:
+with their words for the country and the currency changed to the US's, both are read
+and priced in dollars. A country other than USA with dollars, or the USA with another
+currency, is refused by all four readers; one naming neither is read as before. ⚠️ No
+Amazon page in another currency was ever captured, so its statement is put on
+committed pages. 🔴 Mutations: dropping the country, the currency, or the check in any
+one reader reddens a named test.
+
+---
+
+### Check: resolution-foreign-shop-is-asked-again
+
+**Requirement:** A page of another country's shop is a page nobody read
+**Surface:** `runList` with the real live fetcher and its disk cache
+**Automated:** `test/a-retry-asks-again.spec.ts` — "so is a page of another country's Newegg, and its price is never filed"
+
+**Do**
+
+```bash
+npx vitest run test/a-retry-asks-again.spec.ts -t "another country's Newegg"
+```
+
+**Expect**
+
+One passes. A product page, then a search, first answered by another country's shop is
+asked for a second time after the run, and the item is proven at the US answer's price.
+Where the search is never answered by the US shop, the item is a failure, never a miss
+and never a price.
 
 ---
 

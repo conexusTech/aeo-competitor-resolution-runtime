@@ -341,6 +341,44 @@ describe("the best candidate's page was never read", () => {
     expect(r.match?.itemId).toBe("BEST");
   });
 
+  it.each([
+    [false, "so the item is left for the run's retry rather than proposed"],
+    [true, "and no listing that was read clears the evidence floor"],
+  ])(
+    "🔴 is never said to be unread where nobody asked for it (last attempt: %s)",
+    async (lastAttempt, then) => {
+      // Three listings no longer sold take the item's three pages.
+      const gone = ["G1", "G2", "G3"].map((itemId) => ({
+        ...BEST,
+        itemId,
+        url: `https://r.test/${itemId}`,
+      }));
+      const adapter: RetailerAdapter = {
+        ...retailer(SEARCH, { [QUERY]: [...gone, BEST] }, DISAGREEING, 3),
+        isNoLongerSoldPage: (html) => html === "gone",
+      };
+      const fetcher = new Scripted(
+        Object.fromEntries(gone.map(({ url }) => [url, ["gone"]])),
+      );
+      const r = await resolveItem(
+        REQUEST,
+        adapter,
+        fetcher,
+        OPTIONS,
+        undefined,
+        undefined,
+        lastAttempt,
+      );
+      expect(fetcher.timesAsked(BEST.url)).toBe(0);
+      expect(r).toMatchObject({ outcome: "not-found", probesUnanswered: 0 });
+      expect(r.failure).toContain(
+        "the best candidate's page was never opened: the item's 3 product " +
+          `pages went to other listings, ${then}`,
+      );
+      expect(r.failure).not.toMatch(/could not be read/);
+    },
+  );
+
   it("is read once more within the budget, and settles on what it says", async () => {
     const adapter = retailer(
       SEARCH,

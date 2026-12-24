@@ -192,8 +192,8 @@ slug the image does not carry is refused before anything is bought. Behaviour:
 
 | Slug | Found by | Barcode search | Pages at once (fallback) | Country | One attempt | Probes per item | Hosts |
 |---|---|---|---|---|---|---|---|
-| `newegg` | search | no | 3 | vendor's | vendor's | run default, 8 | `newegg.com`, `www.newegg.com` |
-| `amazon` | search, barcode first | yes | 3 | vendor's | vendor's | run default, 8 | `amazon.com`, `www.amazon.com` |
+| `newegg` | search | no | 3 | `us` | vendor's | run default, 8 | `newegg.com`, `www.newegg.com` |
+| `amazon` | search, barcode first | yes | 3 | `us` | vendor's | run default, 8 | `amazon.com`, `www.amazon.com` |
 | `bestbuy` | search, barcode first | yes | 4 | `us` | 150 s | 3 | `bestbuy.com`, `www.bestbuy.com` |
 | `bh` | search, barcode first; a part number needs its brand | yes | 4 | `us` | 150 s | 3 | `www.bhphotovideo.com` |
 | `costco` | its product index | no | 4 | `us` | 280 s | 3 | `www.costco.com` |
@@ -292,7 +292,10 @@ an attempt is abandoned and retried as an ordinary failure. An optional
 Costco's 1,547-byte sitemap index. Resolution passes the profile on the
 competitor's own pages only (searches, probes, the index), never on the
 client's catalogue or the search engine; a read run and a capture pass the
-reader's. Newegg's and Amazon's requests are byte for byte what they were.
+reader's. Newegg and Amazon state the country and leave the wait to the vendor.
+🔴 A page that says it is another country's Newegg, or is priced at either in
+another currency, is one nobody read, by every reader: asked for with no country,
+Newegg Thailand answered one search, and its price in baht was filed as dollars.
 
 **The client's part number and brand are on the job.** Each job item may carry
 `partNumber` and `brand` from the client's own list. They are the item's
@@ -307,11 +310,14 @@ characters, refuses the job.
 and `knownName` are what other retailers' listings proven for this barcode state.
 Each known part number is searched bare right after the barcode, or Costco's index
 is looked up by the known name, and at most two product pages are opened for them,
-on an allowance of their own. 🔴 They end an item only as proven, by the barcode this
-retailer's own page publishes; nothing else they find reaches the client's own path,
-which then runs exactly as with nothing known. Only where that path ends in a miss do
-they count again: one that went unanswered makes it a failure, and a listing of the
-item's brand stating a known part number, with no barcode published, goes to a person.
+on an allowance of their own, new listings first. 🔴 They end an item only as proven,
+by the barcode this retailer's own page publishes; nothing else they find reaches the
+client's own path, which then runs as with nothing known, and buys none of their pages
+again. Only where that path does not find the item do they count again: a second-hand
+listing whose page publishes the barcode is the item, with no price, once no new
+listing's page is left unread; a search or page that went unanswered makes a miss a
+failure; and a listing of the item's brand stating a known part number, with no barcode
+published, goes to a person.
 Absent or `null` means nothing is known. A finding proven on Amazon carries the
 model its page states, which is where the next store's known part number comes from.
 

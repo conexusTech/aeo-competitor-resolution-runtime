@@ -432,7 +432,7 @@ function ldProducts(html: string): Json[] {
  * The conditions that are not new, in schema.org's words. ⚠️ B&H's whole pages
  * all state `NewCondition` (9 of 9): no page of a used item was ever captured.
  */
-const NOT_NEW_CONDITION = /\/(?:Used|Refurbished|Damaged)Condition$/;
+const NOT_NEW_CONDITION = /(?:^|\/)(?:Used|Refurbished|Damaged)Condition$/;
 
 /**
  * A rendered "UPC:" line, its value trimmed by the caller.
@@ -507,9 +507,15 @@ function pageItem(html: string): PageItem | null {
   for (const node of ld) {
     const url = strAt(node, "url");
     if (url !== null && !url.includes(`/${skuNo}-`)) continue;
-    secondHand ||= NOT_NEW_CONDITION.test(
-      strAt(obj(node, "offers"), "itemCondition") ?? "",
-    );
+    // schema.org allows one value or a list of them, in both places. A new
+    // offer beside a used one leaves it new.
+    const conditions = [node["offers"]]
+      .flat()
+      .flatMap((offer) => (isObj(offer) ? offer["itemCondition"] : []))
+      .flatMap((condition) => str(condition) ?? []);
+    secondHand ||=
+      conditions.length > 0 &&
+      conditions.every((condition) => NOT_NEW_CONDITION.test(condition));
     for (const field of ["gtin", "gtin8", "gtin12", "gtin13", "gtin14"]) {
       if (!(field in node)) continue;
       hasUpcField = true;

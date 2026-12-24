@@ -40,7 +40,7 @@ import type { Resolution } from "../src/resolve.js";
 
 const PAGE = "<html><body>a competitor product page</body></html>";
 
-/** The vendor's defaults — Newegg's and Amazon's profile. */
+/** The vendor's defaults: no country, no client timeout. */
 const NO_PROFILE: FetchProfile = { country: null, timeoutMs: null };
 
 const resolution = (over: Partial<Resolution> = {}): Resolution =>

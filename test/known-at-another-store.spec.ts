@@ -390,8 +390,10 @@ describe("what another store proved is asked apart from the client's own words",
     );
     expect(r.queryTrail).toEqual(before.queryTrail);
     expect(r.candidatesSeen).toBe(before.candidatesSeen);
-    // And what it was answered with still reaches the client's own path.
-    expect(shop.opened()).toEqual(["T0", "T1", "T0", "T1", "T2"]);
+    // And what it was answered with still reaches the client's own path, as if
+    // asked by it, and the client's path goes
+    // on, without buying again the two pages opened for it.
+    expect(shop.opened()).toEqual(["T0", "T1", "T2"]);
   });
 
   it("is asked beside an item its own row gives nothing to ask by", async () => {
@@ -465,10 +467,6 @@ describe("two pages in all, and only a proof ends the item", () => {
   });
 
   it.each([
-    ["second-hand by its card", { title: "AMD Ryzen (Renewed)" }, page(UPC)],
-    ["second-hand by its page", {}, page(UPC, { title: "Ryzen, Refurbished" })],
-    ["stated used by its card", { secondHand: true }, page(UPC)],
-    ["stated used by its page", {}, page(UPC, { secondHand: true })],
     ["no longer sold", {}, "gone"],
     ["another barcode's", {}, page(OTHER_UPC)],
     ["a partial answer naming nothing", { partialMatch: true }, page(UPC)],
@@ -486,9 +484,7 @@ describe("two pages in all, and only a proof ends the item", () => {
       // 🔴 Answered, every one of them: a clean miss, never a failure.
       expect(r.failure).toBeNull();
       expect(shop.opened()).toEqual(
-        ["title", "url", "partialMatch", "secondHand"].some((k) => k in over)
-          ? []
-          : ["L"],
+        ["url", "partialMatch"].some((k) => k in over) ? [] : ["L"],
       );
     },
   );
@@ -508,15 +504,22 @@ describe("two pages in all, and only a proof ends the item", () => {
     expect(shop.opened()).toEqual(["CPU"]);
   });
 
-  it("never opens again what the barcode's answer already opened", async () => {
-    const shop = retailer(BARCODE_FIRST, {
-      [UPC]: [exact("A")],
-      [FULL]: [exact("A"), exact("B")],
-    });
-    const { probes } = await shop.resolve(known);
-    expect(shop.opened()).toEqual(["A", "B"]);
-    expect(probes).toBe(2);
-  });
+  it.each([
+    ["read", page(OTHER_UPC)],
+    ["found no longer sold", "gone"],
+  ] as const)(
+    "never opens again what the barcode's answer already %s",
+    async (_, read) => {
+      const shop = retailer(
+        BARCODE_FIRST,
+        { [UPC]: [exact("A")], [FULL]: [exact("A"), exact("B")] },
+        { A: read },
+      );
+      const { probes } = await shop.resolve(known);
+      expect(shop.opened()).toEqual(["A", "B"]);
+      expect(probes).toBe(2);
+    },
+  );
 
   it("a page an earlier item read proves it for free, whatever its place", async () => {
     const memory = createProbeMemory();
@@ -528,6 +531,182 @@ describe("two pages in all, and only a proof ends the item", () => {
     expect(shop.opened()).toEqual(["K0", "K1"]);
     // 🔴 What it opened is kept from the later items' own paths.
     expect(memory.get("K0")).toBeUndefined();
+  });
+});
+
+/**
+ * 🔴 **Second-hand is the fallback here too** (the lead, 2026-12-24): a product
+ * the client's words do not find, sold only used, failed on every run.
+ */
+describe("a second-hand listing that agrees, found by what another store states", () => {
+  const known = { ...CLIENT, knownPartNumbers: [FULL] };
+  const NO_PRICE = { priceCents: null, priceSource: null, inStock: null };
+  const used = (id: string) =>
+    card(id, { model: FULL, brand: "AMD", secondHand: true });
+  const fresh = (id: string) => card(id, { model: FULL, brand: "AMD" });
+
+  it.each([
+    ["by its card's title", { title: "AMD Ryzen (Renewed)" }, page(UPC)],
+    ["by its page's title", {}, page(UPC, { title: "Ryzen, Refurbished" })],
+    ["stated by its card", { secondHand: true }, page(UPC)],
+    ["stated by its page", {}, page(UPC, { secondHand: true })],
+  ])(
+    "🔴 is the item, with no price or stock, where the client's path finds nothing: %s",
+    async (_, over, read) => {
+      const found = { [FULL]: [card("L", over)] };
+      const shop = retailer(NO_BARCODE, found, { L: read });
+      const r = await shop.resolve(known);
+      expect(r).toMatchObject({
+        outcome: "verified",
+        failure: null,
+        match: { itemId: "L", retailerBarcode: UPC, ...NO_PRICE },
+      });
+      expect(shop.opened()).toEqual(["L"]);
+      // The client's own path was asked first, whole.
+      expect(r.queriesTried.length).toBeGreaterThan(1);
+      expect(r.identity).not.toBeNull();
+      // And where that path had nothing to ask.
+      const bare = await shop.resolve({ knownPartNumbers: [FULL] });
+      expect(bare).toMatchObject({ outcome: "verified", failure: null });
+    },
+  );
+
+  it("🔴 the new ones have the stage's two pages first", async () => {
+    const pages = { USED: page(UPC) };
+    const two = [used("USED"), fresh("N1"), card("N2")];
+    const full = retailer(NO_BARCODE, { [FULL]: two }, pages);
+    expect(await full.resolve(known)).toMatchObject({
+      outcome: "not-found",
+      failure: null,
+    });
+    expect(full.opened()).toEqual(["N1", "N2"]);
+
+    const one = [used("USED"), used("USED2"), card("N2")];
+    const left = retailer(NO_BARCODE, { [FULL]: one }, pages);
+    expect((await left.resolve(known)).match?.itemId).toBe("USED");
+    expect(left.opened()).toEqual(["N2", "USED"]);
+  });
+
+  it("one that agrees is enough: no second is opened", async () => {
+    const two = [used("USED"), used("USED2")];
+    const pages = { USED: page(UPC), USED2: page(UPC) };
+    const shop = retailer(NO_BARCODE, { [FULL]: two }, pages);
+    expect((await shop.resolve(known)).match?.itemId).toBe("USED");
+    expect(shop.opened()).toEqual(["USED"]);
+  });
+
+  it("🔴 not while a new listing's page is unread, by either path", async () => {
+    const answers = { [FULL]: [used("USED"), card("N1")] };
+    const unread = { USED: page(UPC), N1: null };
+    const apart = await retailer(NO_BARCODE, answers, unread).resolve(known);
+    expect(apart).toMatchObject({ outcome: "not-found", match: null });
+    expect(apart.failure).toMatch(/1 of 2 product pages could not be read/);
+
+    const own = { [FULL]: [used("USED")], [`AMD ${CUT}`]: [card("N1")] };
+    const later = await retailer(NO_BARCODE, own, unread).resolve(known);
+    expect(later).toMatchObject({ outcome: "not-found", match: null });
+    expect(later.failure).not.toBeNull();
+
+    // Read when the client's path asks again: the new one is ruled out.
+    const again = { ...answers, [`AMD ${CUT}`]: [card("N1")] };
+    const shop = retailer(NO_BARCODE, again, {
+      USED: page(UPC),
+      get N1() {
+        return shop.opened().length < 3 ? null : page(OTHER_UPC);
+      },
+    });
+    expect((await shop.resolve(known)).match?.itemId).toBe("USED");
+    expect(shop.opened()).toEqual(["N1", "USED", "N1"]);
+  });
+
+  it("a listing of the client's own words nobody opened does not hold it back", async () => {
+    // As it holds back none that path finds: three no longer sold had its pages.
+    const own = cards(4, "G", { model: CUT, brand: "AMD" });
+    const shop = retailer(
+      NO_BARCODE,
+      { [FULL]: [used("USED")], [`AMD ${CUT}`]: own },
+      { USED: page(UPC), G0: "gone", G1: "gone", G2: "gone" },
+      3,
+    );
+    const r = await shop.resolve(known);
+    expect(shop.opened()).toEqual(["USED", "G0", "G1", "G2"]);
+    expect(r).toMatchObject({ outcome: "verified", match: { itemId: "USED" } });
+  });
+
+  it("an unread second-hand page does not hold it back", async () => {
+    const answers = { [FULL]: [used("U1"), used("U2")] };
+    const shop = retailer(NO_BARCODE, answers, { U1: null, U2: page(UPC) });
+    expect((await shop.resolve(known)).match?.itemId).toBe("U2");
+  });
+
+  it("read for an earlier item, it costs no page", async () => {
+    const memory = createProbeMemory();
+    memory.remember("USED", [UPC], true);
+    const shop = retailer(NO_BARCODE, { [FULL]: [fresh("USED")] });
+    const r = await shop.resolve(known, memory);
+    expect(r).toMatchObject({ outcome: "verified", match: NO_PRICE });
+    expect(shop.opened()).toEqual([]);
+  });
+
+  it("🔴 the client's path has its say first: its own proof, or its listing for a person", async () => {
+    const answers = { [FULL]: [used("USED")], [`AMD ${CUT}`]: [card("OWN")] };
+    const proven = { USED: page(UPC), OWN: page(UPC) };
+    const shop = retailer(NO_BARCODE, answers, proven);
+    expect((await shop.resolve(known)).match).toMatchObject({
+      itemId: "OWN",
+      priceCents: 1299,
+    });
+    const shown = { USED: page(UPC), OWN: page(null, { model: CUT }) };
+    const r = await retailer(NO_BARCODE, answers, shown).resolve(known);
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
+      match: { itemId: "OWN" },
+    });
+  });
+});
+
+describe("a page opened for another store's words, and the client's own path", () => {
+  const S = "CUT-900";
+  const row = { partNumber: S, brand: "AMD", knownPartNumbers: ["FULL-900X"] };
+
+  it("🔴 is not bought again, and takes none of that path's pages", async () => {
+    const own = cards(3, "X", { model: "FULL-900X", brand: "AMD" });
+    const shop = retailer(
+      NEEDS_BRAND,
+      {
+        "FULL-900X": own.slice(0, 2),
+        [S]: cards(5, "X", { model: S, brand: "AMD" }),
+      },
+      { X4: page(UPC) },
+      3,
+    );
+    const r = await shop.resolve(row);
+    expect(shop.opened()).toEqual(["X0", "X1", "X2", "X3", "X4"]);
+    expect(r).toMatchObject({ probes: 5, match: { itemId: "X4" } });
+  });
+
+  it("🔴 one it says is used is never offered at a new price", async () => {
+    const shop = retailer(
+      NEEDS_BRAND,
+      {
+        "FULL-900X": [
+          card("A", { model: "FULL-900X", brand: "AMD" }),
+          card("X", { model: S, brand: "AMD" }),
+        ],
+        [S]: [
+          card("X", { model: S, brand: "AMD" }),
+          card("R", { model: S, brand: "AMD" }),
+        ],
+      },
+      { R: page(UPC), X: page(OTHER_UPC, { secondHand: true }) },
+      3,
+    );
+    const r = await shop.resolve(row);
+    expect(shop.opened()).toEqual(["A", "X", "R"]);
+    expect(r.match).toMatchObject({ itemId: "R", priceCents: 1299 });
+    expect(r.alternatives).toMatchObject([
+      { itemId: "X", priceCents: null, inStock: null },
+    ]);
   });
 });
 
@@ -843,6 +1022,7 @@ describe("Costco: its index is looked up by the known name, before the client's"
   const resolve = async (
     proven: string,
     over: Partial<ResolveRequest>,
+    itsPage: Partial<ParsedProduct> = {},
   ): Promise<{ r: Resolution; opened: string[] }> => {
     const opened: string[] = [];
     const r = await resolveItem(
@@ -855,7 +1035,8 @@ describe("Costco: its index is looked up by the known name, before the client's"
       },
       {
         ...costcoAdapter,
-        parseProductPage: (url) => page(url.includes(proven) ? UPC : OTHER_UPC),
+        parseProductPage: (url) =>
+          url.includes(proven) ? page(UPC, itsPage) : page(OTHER_UPC),
       },
       {
         liveRequestCount: 0,
@@ -921,6 +1102,22 @@ describe("Costco: its index is looked up by the known name, before the client's"
     });
     expect(proven.r.match?.itemId).toBe(pro);
     expect(proven.opened).toHaveLength(2);
+  });
+
+  it("🔴 refurbished, it is still the item where the client's row names nothing to look up", async () => {
+    const air = id(/^macbook air laptop 13 inch with apple m5/);
+    const knownName =
+      "Apple - MacBook Air 13-inch Laptop - Apple M5 chip - 16GB Memory - 1TB SSD - Silver";
+    const { r } = await resolve(
+      air,
+      { brand: null, partNumber: null, knownName },
+      { title: "MacBook Air 13 (Refurbished)" },
+    );
+    expect(r).toMatchObject({
+      outcome: "verified",
+      failure: null,
+      match: { itemId: air, priceCents: null },
+    });
   });
 
   it("is looked up once where both names are one", async () => {

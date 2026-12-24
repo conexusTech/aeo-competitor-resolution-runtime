@@ -283,8 +283,8 @@ export class LiveFetcher implements Fetcher {
     profile?: FetchProfile,
   ): Promise<Screenshot> {
     // 🔑 The same profile rule `fetch` keeps: the country LAST and only when
-    // set, a client timeout only when set, so the vendor-default profile sends
-    // exactly the body it always did.
+    // set, a client timeout only when set, so a profile that sets neither
+    // sends exactly the body it always did.
     const country = profile?.country ?? null;
     const timeoutMs = profile?.timeoutMs ?? null;
     const requestBody = JSON.stringify({
@@ -373,8 +373,7 @@ export class LiveFetcher implements Fetcher {
   ): Promise<FetchResult> {
     const cached = this.cachePath(url);
     // 🔑 Built once, and with the country LAST and only when set, so a fetch
-    // with no profile — or the vendor-default one Newegg and Amazon state —
-    // sends exactly the body it always did.
+    // with no profile sends exactly the body it always did.
     const country = profile?.country ?? null;
     const timeoutMs = profile?.timeoutMs ?? null;
     const requestBody = JSON.stringify({

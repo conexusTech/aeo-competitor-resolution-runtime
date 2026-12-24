@@ -1198,6 +1198,34 @@
         "distilled": "Distilled by scripts/distil-bestbuy.mjs: only the fields the adapter reads are kept (the GraphQL search and product results, the JSON-LD Product's sku, UPC and seller, and each rendered card's link, title and price), and the adapter's three parsers were proven to give identical output on the raw capture and on this file. Every session value the raw page carried — the vendor's egress addresses in x-forwarded-for, the visitor token, cookies (SID, CTT, __gpi, s_ecid) and analytics ids — is gone by construction, and test/bestbuy-fixtures.spec.ts checks that none remains. Each listing's own condition is kept too, and beside it the open-box offers and their itemCondition, which the adapter does not read."
       },
       "gzBytes": 745
+    },
+    {
+      "name": "newegg-search-thailand",
+      "why": "Newegg Thailand's answer to a part number, served to a request that named no country: its one price is in baht",
+      "facts": {
+        "url": "https://www.newegg.com/p/pl?d=100-100001973WOF",
+        "barcode": "730143318280",
+        "country": "THA",
+        "currency": "THB",
+        "capturedOn": "2026-12-24",
+        "capturedThrough": "the vendor, no country, by the lead's session (trial2)",
+        "distilled": "Distilled by scripts/distil-category.mjs: only the fields the adapter reads are kept, with the country and the currency of the shop the page says it is, and every parser was proven to give identical output on the raw capture and on this file. Every session value the raw page carried is gone by construction, and test/category-reads.spec.ts checks that none remains."
+      },
+      "gzBytes": 596
+    },
+    {
+      "name": "newegg-pdp-new-zealand",
+      "why": "a product page of Newegg New Zealand, served to a request that named no country: its price is in New Zealand dollars",
+      "facts": {
+        "itemId": "0VN-00G9-00004",
+        "barcode": "718037887029",
+        "country": "NZL",
+        "currency": "NZD",
+        "capturedOn": "2026-12-24",
+        "capturedThrough": "the vendor, no country, by the lead's session (trial2)",
+        "distilled": "Distilled by scripts/distil-category.mjs: only the fields the adapter reads are kept, with the country and the currency of the shop the page says it is, and every parser was proven to give identical output on the raw capture and on this file. Every session value the raw page carried is gone by construction, and test/category-reads.spec.ts checks that none remains."
+      },
+      "gzBytes": 740
     }
   ]
 }

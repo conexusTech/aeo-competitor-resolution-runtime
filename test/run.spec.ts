@@ -428,7 +428,7 @@ describe("estimateRun", () => {
     expect(Number.isInteger(perRow)).toBe(false);
   });
 
-  it("the true ceiling for one try at an item is the 25 pages main.ts states", async () => {
+  it("the true ceiling for one try at an item is the 26 pages main.ts states", async () => {
     const barcode = "735858550444";
     const card = (
       id: string,
@@ -479,7 +479,10 @@ describe("estimateRun", () => {
               ]
             : url.includes("ULTRA")
               ? []
-              : Array.from({ length: 12 }, (_, i) => card(`P${i}`)),
+              : [
+                  ...Array.from({ length: 12 }, (_, i) => card(`P${i}`)),
+                  ...["P12", "P13"].map((id) => card(id, "CPU (Renewed)")),
+                ],
         parseProductPage: () => ({
           barcode: "036000291452",
           additionalBarcodes: [],
@@ -510,9 +513,10 @@ describe("estimateRun", () => {
       searches: 1 + MAX_KNOWN_PART_NUMBERS + MAX_QUERY_ATTEMPTS + 1,
       // The new listings' two, and one second-hand listing's.
       barcodePages: BARCODE_STAGE_PROBES + 1,
-      productPages: APART_PAGES + DEFAULT_OPTIONS.maxProbes,
+      // And one second-hand listing's again, past the item's own.
+      productPages: APART_PAGES + DEFAULT_OPTIONS.maxProbes + 1,
     });
-    expect(asked).toHaveLength(25);
+    expect(asked).toHaveLength(26);
   });
 
   it("estimates zero for an empty list rather than dividing by zero", () => {

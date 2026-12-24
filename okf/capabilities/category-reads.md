@@ -131,13 +131,14 @@ to stop part-way says nothing and prices nothing; the gateway plans it again.
 **Checked by:** category-read-amazon-says-empty
 
 #### Scenario: A page that is not a category page is a failure, never an empty category
-- GIVEN a body that is not the category page asked for — a refusal, a robot check, an empty or short body, a product page, a search page, a hub page, a page cut short, a page naming another page number, or a page 1 listing no products whatever count it states
+- GIVEN a body that is not the category page asked for — a refusal, a robot check, an empty or short body, a product page, a search page, a hub page, a page cut short, a page of another country's shop, a page naming another page number, or a page 1 listing no products whatever count it states
 - WHEN it is read
 - THEN the reading is not-a-category-page, with why
 - AND never a page 1 with no products, and never the end of the category
 
 **Checked by:** category-read-bh-not-a-category
 **Checked by:** category-read-newegg-not-a-category
+**Checked by:** category-read-foreign-shop-is-a-failure
 **Checked by:** category-read-newegg-other-page-is-a-failure
 **Checked by:** category-read-amazon-not-a-category
 **Checked by:** category-read-amazon-empty-grid-unsaid
