@@ -691,7 +691,7 @@ terms forbid this use.
 - AND look-alikes every time are Best Buy's ordinary "nothing": the search found no listing, and the item is not failed for it
 - AND one of those asks nobody answered is passed over, and is no failure either
 - AND every ask is counted as the item's request
-- AND a barcode, a name, a derived number and another store's part number are asked once, as is everything at every other store
+- AND a barcode, one given as the part number in any width, a name, a derived number and another store's part number are asked once, as is everything at every other store
 
 **Checked by:** resolution-bestbuy-look-alikes-asked-again
 

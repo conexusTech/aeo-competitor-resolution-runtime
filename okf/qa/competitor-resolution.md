@@ -2844,9 +2844,11 @@ npx vitest run test/a-best-buy-look-alike-answer-is-asked-again.spec.ts
 All pass, over Best Buy's captured pages, the real fetcher and its disk cache. Look-alikes
 once or twice and then results prove the M310, asked two or three times. Look-alikes every
 time are asked three times, reported as 0 listings, and end as not carried with no failure.
-The barcode, the name, the derived number and another store's part number are asked once,
+The barcode, a part number that is the barcode in another width, the name, the derived
+number and another store's part number are asked once,
 and so is a part number answered with an empty page. 🔴 Mutations: reading the stored page
-again, filing the last look-alikes as a failure, or asking every query again, each redden a
+again, filing the last look-alikes as a failure, asking every query again, or counting the
+barcode in another width as a part number, each redden a
 named test.
 
 ---

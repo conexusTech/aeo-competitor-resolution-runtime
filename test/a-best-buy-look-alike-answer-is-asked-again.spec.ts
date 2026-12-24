@@ -161,6 +161,14 @@ describe("look-alikes for the client's own part number are asked again", () => {
     );
   });
 
+  it("🔴 so is a part number that is the barcode in another width", async () => {
+    const wider = `00${M310.barcode}`;
+    const { r, times } = await run({}, { partNumber: wider });
+    expect(r?.queriesTried).toContain(`${M310.brand} ${wider}`);
+    for (const query of r?.queriesTried ?? [])
+      expect([query, times(query)]).toEqual([query, 1]);
+  });
+
   it("an ask nobody answered is passed over, and is no failure", async () => {
     const refused = [null, null, null]; // one ask, tried three times
     const found = await run({ [BRANDED]: [LOOK_ALIKES, ...refused, RESULTS] });

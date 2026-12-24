@@ -1681,9 +1681,13 @@ async function resolveCounted(
       );
     }
 
-    // The client's own part number, bare and with the brand, as the plan asks it.
+    // The client's own part number, bare and with the brand, as the plan asks
+    // it: never the barcode in another width, which a store answers reliably.
     const own = supplied(request.partNumber);
-    const ownQueries = own === null ? [] : [own, `${itemBrand ?? ""} ${own}`];
+    const ownQueries =
+      own === null || gtinMatches(request.barcode, own)
+        ? []
+        : [own, `${itemBrand ?? ""} ${own}`];
     /** Those, and the client's name, as written or spelled out. */
     const isClientsOwn = (query: string): boolean =>
       ownQueries.includes(query) ||
