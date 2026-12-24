@@ -3410,12 +3410,13 @@ npx vitest run test/match-review-offers-the-product.spec.ts test/look-alike-goes
 
 All pass. Production's RTX 5090 is not offered for an RTX 5080, nor the 61-key Launchkey for
 the 49, nor seven more of its cases that were (Alienware, Sapphire, Phanteks, Yeti, Bitspower,
-SanDisk's 128GB card for the 32GB, WD's black drive for the blue one). A listing that names the part number in its title, states
-it for another region (`-NA`, `-WW`, HP's `#ABA`; a colour's `-BK` is none), holds the one the
-client's file cut short, or states one another store proved, is. So is one whose title holds
-the model its name states and every other number of it (LG's C4, Montech's RX120 PRO), until its
-page, read for this item or an earlier one, shows another product's barcode; while nobody opened
-that page the item is a failure, never not carried. Otherwise the item is not carried,
+SanDisk's 128GB card for the 32GB, WD's black drive for the blue one). A listing that names the
+part number in its title, states it for another region (`-NA`, `-WW`, HP's `#ABA`; a colour's
+`-BK` is none), holds the one the client's file cut short, or states one another store proved,
+is. So is one whose title holds the model its name states and every other number of it (LG's C4,
+Montech's RX120 PRO), until its page, read for this item or an earlier one, shows another
+product's barcode; while nobody opened that page the item is a failure, never not carried.
+Otherwise the item is not carried,
 or goes to a listing that looks like it, read beside the other or opened after it; it is a
 failure where a page or a search went unanswered; and the client's barcode still proves the
 listing. 🔴 Mutations: letting the start of a part number be enough again, not telling the
@@ -3423,6 +3424,31 @@ check the part numbers other stores proved, asking it of a listing that names th
 too, reading no region or taking any two letters for one, dropping the name's model, asking for
 the model without its other numbers or for the numbers without a model, and not telling it of
 another barcode, or only of this item's, each redden a named test.
+
+---
+
+### Check: resolution-another-model-is-opened-last
+
+**Requirement:** Another model of the item's family is opened last
+**Surface:** `isAnotherModel` (`src/ranking.ts`), the page loop of `resolveItem`
+**Automated:** `test/match-review-offers-the-product.spec.ts` — "what is another model of the item's family", "another model of the item's family is opened last"
+
+**Do**
+
+```bash
+npx vitest run test/match-review-offers-the-product.spec.ts -t "another model of the item's family"
+```
+
+**Expect**
+
+All pass. With three pages to open, LG's C4 comes before the B6, G6 and C6: the client's barcode
+on it proves the item in one page, and another product's leaves it not carried after three. A G6
+is still opened where only it is left, and proven if it publishes the client's barcode. The two
+products production proved under another part number (Razer's Atlas Pro, SanDisk's 32GB card) are
+opened before four unrelated listings. 🔴 Mutations: opening in the old order; and dropping any
+one condition (the evidence, the part number named, the contradiction, the region, the known part
+numbers, a name to go by, a number the title lacks, every name rather than one) each redden a
+named test.
 
 ---
 

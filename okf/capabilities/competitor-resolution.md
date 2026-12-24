@@ -855,6 +855,15 @@ the largest, about 3 MB.
 
 **Checked by:** resolution-another-model-is-never-offered
 
+#### Scenario: Another model of the item's family is opened last
+- GIVEN a listing whose part number only starts as the item's does, and is neither the item's for another region nor one another store proved
+- WHEN its title also lacks a number of the item's name: LG's G6 and C6 for the C4
+- THEN every other listing's page is opened before its own, for no page more, and it is still opened where nothing else is left
+- AND a listing whose title holds those numbers, or an item whose name has none, keeps its place: two listings proven under another part number do (a 32GB card, a mouse mat)
+- AND whichever is opened, only the client's barcode proves it
+
+**Checked by:** resolution-another-model-is-opened-last
+
 #### Scenario: One page more is opened for a listing that looks like the product
 - GIVEN an item nothing proved, none of whose opened listings looks like the product
 - WHEN a listing nobody opened does, by its search result
