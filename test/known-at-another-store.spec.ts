@@ -869,6 +869,22 @@ describe("a page opened for another store's words, and the client's own path", (
     ]);
   });
 
+  it("🔴 one it says is no longer sold is never offered beside the match", async () => {
+    const gone = card("GONE", { model: S, brand: "AMD" });
+    const other = card("OTHER", { model: S, brand: "AMD" });
+    const shop = retailer(
+      NO_BARCODE,
+      {
+        "FULL-900X": [{ ...gone, model: "FULL-900X" }],
+        [`AMD ${S}`]: [card("NEW", { model: S, brand: "AMD" }), gone, other],
+      },
+      { GONE: "gone", NEW: page(UPC) },
+    );
+    const r = await shop.resolve(row);
+    expect(r.match?.itemId).toBe("NEW");
+    expect(r.alternatives.map((a) => a.itemId)).toEqual(["OTHER"]);
+  });
+
   it("🔴 one it says is used is never offered at a new price", async () => {
     const shop = retailer(
       NEEDS_BRAND,
@@ -1002,7 +1018,10 @@ describe("🔴 the client's own path ends exactly as it does with nothing known"
     const after = await shop.resolve({ ...row, knownPartNumbers });
     expect(after.outcome).toBe("verified");
     expect(after.match).toEqual(before.match);
-    expect(after.alternatives).toEqual(before.alternatives);
+    // But for one its own page said is no longer sold: never offered.
+    expect(after.alternatives).toEqual(
+      before.alternatives.filter(({ itemId }) => itemId !== "GONE"),
+    );
     expect(after.failure).toBeNull();
   });
 

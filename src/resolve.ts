@@ -1270,6 +1270,8 @@ async function resolveCounted(
             tally.unanswered++;
             if (!isSecondHand(candidate)) unreadApart.add(url);
           }
+          // Ruled out for the client's path too, and never an alternative.
+          if (read === "gone") noLongerSold.add(url);
           if (read === null || read === "gone") continue;
           page = read;
         }
@@ -1382,8 +1384,7 @@ async function resolveCounted(
 
   /**
    * The item not found — or verified, with no price, on the second-hand listing
-   * `askApart` found to agree, once no new listing's page is left unread and
-   * every search was answered.
+   * `askApart` found to agree, once no new listing may be unseen.
    */
   const notFound = (failure: string | null): Counted => {
     const found = {
