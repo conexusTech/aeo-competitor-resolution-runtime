@@ -811,9 +811,9 @@ the largest, about 3 MB.
 - WHEN the listing's brand agrees and its title holds 75% of the telling words of the client's name, or of the name another store uses: two at least, or one with a digit, and every one with a digit ("RTX 5070" is not "RTX 5080")
 - THEN it goes to a person instead of being filed as not carried, or instead of a listing whose page publishes another barcode, with the reason "matched by brand and name only: the page publishes no barcode", after the page's own reason where it gives one
 - AND one whose page states the client's part number after all is filed as matched by part number, without that reason
-- AND it is never a match, and one that is proven, that names the part number, or that states it as its model under another barcode, keeps its place over it
+- AND it is never a match, and one that is proven, that names the part number, or that states it as its model under another barcode, whatever its hyphens, keeps its place over it
 - AND of two that look alike, one of another colour than the client's comes second, and is still proposed where it is the only one
-- AND an accessory ("Skates for Lamzu Maya"), another capacity (a kit counts as its total: 2 x 32GB is 64GB), a second-hand listing, a partial match or one publishing another barcode is never one
+- AND an accessory ("Skates for Lamzu Maya"), another capacity (a kit counts as its total: 2 x 32GB and 32GB x 2 are 64GB), a second-hand listing, a partial match or one publishing another barcode is never one
 - AND an item with an unanswered search or an unread page is a failure and is asked again, as before, on the last try too
 
 **Checked by:** resolution-look-alike-goes-to-a-person, resolution-look-alike-never-replaces-better

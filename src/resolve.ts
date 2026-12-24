@@ -57,6 +57,7 @@ import {
   lookAlikeWords,
   looksLikePartNumber,
   namesThePartNumber,
+  lettersAndDigits,
   normalisePageModel,
   MIN_EVIDENCE_TO_REPORT,
   MIN_PAGE_MODEL_CHARS,
@@ -2246,14 +2247,15 @@ async function resolveCounted(
   });
   // Not where the best candidate's own page was never opened: it may still
   // prove the pairing. Nor where the listing states the client's part number:
-  // that, under another barcode, says more than a name.
-  const own = normalisePageModel(request.partNumber ?? "");
+  // that, under another barcode, says more than a name. By letters and digits
+  // alone, as the gateway compares them.
+  const own = lettersAndDigits(request.partNumber ?? "");
   const { candidate } = proposal;
   const statesIt =
     own !== "" &&
     brandAgrees(itemBrand, candidate) &&
     [pages.get(candidate.url)?.model, candidate.model].some(
-      (model) => normalisePageModel(model ?? "") === own,
+      (model) => lettersAndDigits(normalisePageModel(model ?? "")) === own,
     );
   return bestRead === null || statesIt
     ? unconfirmed()

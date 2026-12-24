@@ -3302,10 +3302,11 @@ capacity test or the other-part-number test each redden a named test.
 
 Every word with a digit has to be in the title: an X870-PLUS for a B650M-PLUS, an RTX 5080
 for a 5070, a 265F or 265KF for a 265K, a 27" for a 32" and a 64GB kit for 32GB count no
-words, while "990 PRO 2 TB" counts for `990 PRO 2TB` and "SN850X 8TB" is 8TB, not 850 of
+words, whether it reads "2 x 32GB", "32GB x 2" or "2 pcs 32GB"; a decimal is one word, so
+"USB 3.0" is found and "USB 3.2" holds no 32; "990 PRO 2 TB" counts for `990 PRO 2TB` and "SN850X 8TB" is 8TB, not 850 of
 them. A title and a name are read to 512 characters. The page's own reason is kept before
 ours, within 200 characters, and the client's colour comes first of two alike. 🔴 Mutations:
-dropping the digit-word rule, the 512 cut or the colour order each redden a named test.
+dropping the digit-word rule, the decimal rule, the 512 cut or the colour order each redden a named test.
 
 ---
 
@@ -3325,7 +3326,7 @@ npx vitest run test/look-alike-goes-to-a-person.spec.ts -t "better answer|unconf
 
 All pass. A verified listing wins though the look-alike was read first; a listing with
 the part number and no barcode keeps its place, and one publishing another barcode does
-not, unless it states the client's part number as its model (B&H's `TUFB650MPLUSWF`). With a search unanswered or a page unread the item is a failure on the first try
+not, unless it states the client's part number as its model, hyphens or not (B&H's `TUFB650MPLUSWF`). With a search unanswered or a page unread the item is a failure on the first try
 and the last. 🔴 Mutations: dropping the unread test
 reddens both unread cases; dropping the model test reddens "keeps its place over a look-alike".
 

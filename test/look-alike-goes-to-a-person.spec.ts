@@ -352,6 +352,37 @@ describe("the words of a look-alike", () => {
       "Corsair Vengeance DDR5 32GB (2 x 16GB) 6000MHz",
       4,
     ],
+    [
+      "Corsair",
+      "VENGEANCE 32GB DDR5 6000",
+      "Corsair Vengeance DDR5 64GB (32GB x 2) 6000MHz",
+      0,
+    ],
+    [
+      "Corsair",
+      "VENGEANCE 32GB DDR5 6000",
+      "Corsair Vengeance DDR5 6000MHz 64GB Kit 2 pcs 32GB",
+      0,
+    ],
+    [
+      "Corsair",
+      "VENGEANCE 64GB DDR5 6000",
+      "Corsair Vengeance DDR5 64GB (32GBx2) 6000MHz",
+      4,
+    ],
+    [
+      "Sandisk",
+      "64GB ULTRA USB 3.0",
+      "SanDisk 64GB Ultra USB 3.0 Flash Drive",
+      4,
+    ],
+    ["Sandisk", "64GB ULTRA USB 3.0", "SanDisk 64GB Ultra USB 3.1", 0],
+    [
+      "Logitech",
+      "G432 7.1 SURROUND WIRED",
+      "Logitech G432 Wired Gaming Headset 7.1 Surround",
+      4,
+    ],
     // Not 850 pieces of 8TB.
     [
       "WD",
@@ -730,13 +761,13 @@ describe("an unconfirmed listing stating the client's part number", () => {
     partNumber: "TUFB650MPLUSWF",
   };
   const title = "ASUS TUF GAMING B650M-PLUS WIFI Motherboard";
-  const at = (model: string) =>
+  const at = (model: string, partNumber = ASUS.partNumber) =>
     resolve(
-      ASUS,
+      { ...ASUS, partNumber },
       {
         searches: {
-          [ASUS.partNumber]: [
-            card("B0PARTNO00", `${title} TUFB650MPLUSWF`, { model }),
+          [partNumber]: [
+            card("B0PARTNO00", `${title} ${partNumber}`, { model }),
             card("B0LOOKSIT0", title),
           ],
         },
@@ -745,8 +776,11 @@ describe("an unconfirmed listing stating the client's part number", () => {
       { adapter: { ...bhAdapter, hosts: amazonAdapter.hosts } },
     );
 
-  it("🔴 keeps its place over a look-alike", async () => {
-    const { r } = await at("tufb650mpluswf");
+  it.each([
+    ["TUFB650MPLUSWF", "tufb650mpluswf"],
+    ["TUF-B650M-PLUS-WF", "TUFB650MPLUSWF"],
+  ])("🔴 keeps its place over a look-alike: %s, %s", async (own, model) => {
+    const { r } = await at(model, own);
     expect(r.outcome).toBe("unconfirmed");
     expect(r.match).toMatchObject({
       itemId: "B0PARTNO00",

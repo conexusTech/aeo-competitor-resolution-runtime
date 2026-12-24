@@ -1,5 +1,6 @@
 # OKF Log
 
+- **Fix** — a decimal in a name is one word (2026-12-24, `a-look-alike-with-no-barcode-goes-to-a-person`): "USB 3.0" was read as 30 in the name and as 3 and 0 in the title, so 349 of 8,951 catalogue names were refused even against themselves. A kit written "32GB x 2" or "2 pcs 32GB" counts as 64GB, and a model under another barcode is compared with the client's part number by letters and digits alone.
 - **Update** — the look-alike rule after its review (2026-12-24, `a-look-alike-with-no-barcode-goes-to-a-person`). Every word of the name with a digit has to be in the title, so an RTX 5080 is not proposed for an RTX 5070; a kit's capacity is its total; a listing stating the client's part number as its model keeps its place under another barcode; the page's own reason is kept before ours, and one whose page states the part number is filed as that; the one page more is never a listing the run already read another barcode on; the client's colour comes first of two alike; and a title or name is read to 512 characters. The same 10 Amazon and 2 B&H misses move over the saved pages, and every proven control stays proven.
 - **Learning** — ⚠️ **`x` before a capacity is not always a count.** "SN850X 8TB" read as 850 × 8TB and refused WD's own drive; only the replay over saved pages showed it, with every test green.
 

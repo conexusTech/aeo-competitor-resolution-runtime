@@ -515,22 +515,30 @@ export function anotherColour(name: string, title: string): boolean {
 const MADE_FOR = /\b(?:for|fits|compatible)\b/i;
 const whatItIs = (text: string): string => text.split(MADE_FOR)[0] ?? "";
 
-const lettersAndDigits = (text: string): string =>
+export const lettersAndDigits = (text: string): string =>
   text.toUpperCase().replace(/[^A-Z0-9]/g, "");
+/** A decimal is one word, its point kept as a letter: `3.0` is `3P0`, not 30. */
 const wordsOf = (text: string, between: RegExp): string[] =>
-  text.split(between).map(lettersAndDigits).filter(Boolean);
+  text
+    .replace(/(\d)\.(?=\d)/g, "$1P")
+    .split(between)
+    .map(lettersAndDigits)
+    .filter(Boolean);
 
 /**
  * Does the title state another capacity, and not one the name states? A kit is
- * what its pieces add up to: `2 x 32GB` is 64GB, but `SN850X 8TB` is 8TB.
+ * what its pieces add up to: `2 x 32GB`, `2 pcs 32GB` and `32GB x 2` are 64GB,
+ * but `SN850X 8TB` is 8TB.
  */
 function anotherCapacity(name: string, title: string): boolean {
   const capacities = (text: string): string[] =>
     [
-      ...text.matchAll(/(?:\b(\d\d?)\s*[x×]\s*)?(\d+(?:\.\d+)?)\s*([GT]B)\b/gi),
+      ...text.matchAll(
+        /(?:\b(\d\d?)\s*(?:[x×]|pcs?)\s*)?(\d+(?:\.\d+)?)\s*([GT]B)(?:\s*[x×]\s*(\d\d?))?\b/gi,
+      ),
     ].map(
-      ([, pieces, size, unit]) =>
-        `${Number(pieces ?? 1) * Number(size)}${unit?.toUpperCase()}`,
+      ([, before, size, unit, after]) =>
+        `${Number(before ?? after ?? 1) * Number(size)}${unit?.toUpperCase()}`,
     );
   const [ours, theirs] = [capacities(name), capacities(title)];
   return (
