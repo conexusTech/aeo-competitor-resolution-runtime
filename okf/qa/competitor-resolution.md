@@ -3409,14 +3409,20 @@ npx vitest run test/match-review-offers-the-product.spec.ts test/look-alike-goes
 **Expect**
 
 All pass. Production's RTX 5090 is not offered for an RTX 5080, nor the 61-key Launchkey for
-the 49, nor five more of its cases that were (Alienware, Sapphire, Phanteks, Yeti, Bitspower).
-A listing that names the part number in its title, states it for another region, holds the one
-the client's file cut short, or states one another store proved, is. The item is not carried,
+the 49, nor seven more of its cases that were (Alienware, Sapphire, Phanteks, Yeti, Bitspower,
+SanDisk's 128GB card for the 32GB, WD's black drive for the blue one). A listing that names the part number in its title, states
+it for another region (`-NA`, `-WW`, HP's `#ABA`; a colour's `-BK` is none), holds the one the
+client's file cut short, or states one another store proved, is. So is one whose title holds
+the model its name states and every other number of it (LG's C4, Montech's RX120 PRO), until its
+page, read for this item or an earlier one, shows another product's barcode; while nobody opened
+that page the item is a failure, never not carried. Otherwise the item is not carried,
 or goes to a listing that looks like it, read beside the other or opened after it; it is a
 failure where a page or a search went unanswered; and the client's barcode still proves the
 listing. 🔴 Mutations: letting the start of a part number be enough again, not telling the
-check the part numbers other stores proved, and asking it of a listing that names the part
-number too each redden a named test.
+check the part numbers other stores proved, asking it of a listing that names the part number
+too, reading no region or taking any two letters for one, dropping the name's model, asking for
+the model without its other numbers or for the numbers without a model, and not telling it of
+another barcode, or only of this item's, each redden a named test.
 
 ---
 

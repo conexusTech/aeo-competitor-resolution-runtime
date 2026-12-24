@@ -848,7 +848,8 @@ the largest, about 3 MB.
 - GIVEN an item nothing proved, and a listing whose part number only starts as the item's does
 - WHEN it states a different part number, and its title does not name the item's own
 - THEN it is never offered, as the match or beside one that is not proven: not an RTX 5090 (`ZT-B50900J-10P`) for an RTX 5080 (`ZT-B50800J2-10P`), nor a 61-key Launchkey for the 49
-- AND a listing naming the item's part number in its title, stating it for another region, holding it where the client's file cut it short, or stating one another store proved for the item, is still offered
+- AND a listing naming the item's part number in its title, stating it for another region (`CP-9020231-WW` for `CP-9020231-NA`), holding it where the client's file cut it short, or stating one another store proved for the item, is still offered
+- AND one whose title holds the model the item's name states, and every other number of that name, is still offered under another part number until its page shows another product's barcode: `OLED55C4PUA` for LG's C4, `OLED55C4AUA`
 - AND a listing that looks like the product is offered in its place; with none, the item is not carried only where every search was answered and every page read, and is a failure otherwise
 - AND such a listing publishing the client's barcode is still a match
 
