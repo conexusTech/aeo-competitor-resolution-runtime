@@ -276,6 +276,23 @@ function toCandidate(
  */
 const LOOKALIKES_ONLY = "dvsOnly";
 
+/** A page's `data.search` payloads: none where it is no results page. */
+const searchesOn = (html: string): Json[] =>
+  extractApolloData(html)
+    .map((data) => obj(data, "search"))
+    .filter((search) => search !== null);
+
+/** See `LOOKALIKES_ONLY`. */
+const onlyLookAlikes = (searches: readonly Json[]): boolean =>
+  searches
+    .map((search) =>
+      strAt(obj(obj(search, "track"), "analyticsData"), "recallStrategy"),
+    )
+    .find((value) => value !== null) === LOOKALIKES_ONLY;
+
+export const isLookAlikesOnly = (html: string): boolean =>
+  onlyLookAlikes(searchesOn(html));
+
 /**
  * Candidates from a search page: `[]` for a results page that answers with no
  * listing matching the query, and `null` for a body that is not a results page
@@ -292,20 +309,9 @@ const LOOKALIKES_ONLY = "dvsOnly";
  * nothing — every hydrated one — is kept for the barcode to decide.
  */
 export function parseSearchResults(html: string): ParsedCandidate[] | null {
-  const searches: Json[] = [];
-  for (const data of extractApolloData(html)) {
-    const search = obj(data, "search");
-    if (search !== null) searches.push(search);
-  }
+  const searches = searchesOn(html);
   if (searches.length === 0) return null;
-
-  const recall =
-    searches
-      .map((search) =>
-        strAt(obj(obj(search, "track"), "analyticsData"), "recallStrategy"),
-      )
-      .find((value) => value !== null) ?? null;
-  if (recall === LOOKALIKES_ONLY) return [];
+  if (onlyLookAlikes(searches)) return [];
 
   const cards = htmlCards(html);
   const organic: ParsedCandidate[] = [];
@@ -594,6 +600,7 @@ export const bestbuyAdapter: RetailerAdapter & ListingReader & CategoryReading =
     buildSearchUrl: (query) =>
       `https://www.bestbuy.com/site/searchpage.jsp?st=${encodeURIComponent(query)}`,
     parseSearchResults,
+    isLookAlikesOnly,
     parseProductPage,
     hosts: ["www.bestbuy.com", "bestbuy.com"],
     readListingPage,

@@ -684,6 +684,17 @@ terms forbid this use.
 
 **Checked by:** resolution-bestbuy-lookalike-page-is-not-a-match
 
+#### Scenario: Look-alikes for the client's own part number are asked again at Best Buy
+- GIVEN a Best Buy search for the client's own part number, with the brand or without, answered with look-alikes only
+- WHEN a run resolves the item
+- THEN the same search is sent again, twice at most and never read from a stored page, and the first answer that is anything else counts
+- AND look-alikes every time are Best Buy's ordinary "nothing": the search found no listing, and the item is not failed for it
+- AND one of those asks nobody answered is passed over, and is no failure either
+- AND every ask is counted as the item's request
+- AND a barcode, a name, a derived number and another store's part number are asked once, as is everything at every other store
+
+**Checked by:** resolution-bestbuy-look-alikes-asked-again
+
 #### Scenario: A Best Buy page that counts results and shows none was not read
 - GIVEN a Best Buy search page that says how many results it found, and carries none of them
 - WHEN a run reads it

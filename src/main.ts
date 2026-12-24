@@ -144,6 +144,10 @@ const runDir = (): string =>
  * - 10 product pages: `maxProbes` (8, or 3 at Best Buy, B&H and Costco), and past
  *   them one second-hand listing's and one that looks like the item by its name.
  *
+ * Best Buy can ask the client's part number, with the brand and without, twice
+ * more each (`RetailerAdapter.isLookAlikesOnly`); with five product pages fewer
+ * it stays under 27.
+ *
  * A store that answers none can cost 28. It spends none of the first four, and
  * up to three instead on a part number the client's file cut short, asked
  * without its end, and up to four on the name another store uses: one search,

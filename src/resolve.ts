@@ -912,19 +912,27 @@ async function resolveCounted(
    * 🔴 A strict empty (`RetailerAdapter.strictSearch`) is asked at the next
    * address, one at a time, and one of those that goes unread is passed over.
    * A first address nobody answered is left to the run's retry, as ever.
+   *
+   * 🔴 Look-alikes only (`RetailerAdapter.isLookAlikesOnly`) for the client's own
+   * part number is asked again at the same address, and repeated it is nothing.
    */
   const ask = async (
     query: string,
+    isOwnPartNumber = false,
   ): Promise<readonly ParsedCandidate[] | null> => {
     const held = answers.get(query);
     if (held !== undefined) return held;
     const { strictSearch } = adapter;
     const isStrict = (page: string): boolean =>
       strictSearch?.isStrictEmpty(page) === true;
+    const isUnsure = (page: string): boolean =>
+      isOwnPartNumber && adapter.isLookAlikesOnly?.(page) === true;
     // A robot check or an error page is no more an answer than a failed
     // fetch. The adapter says which it got; it never guesses `[]`.
     const read = (page: string): readonly ParsedCandidate[] | null =>
-      isStrict(page) ? null : adapter.parseSearchResults(page);
+      isStrict(page) || isUnsure(page)
+        ? null
+        : adapter.parseSearchResults(page);
     const askAt = async (url: string) =>
       (
         await tryFetch(
@@ -934,17 +942,25 @@ async function resolveCounted(
           (page) => read(page) !== null,
         )
       ).body;
+    /** The first answer of these, asked one at a time, or `null`. */
+    const firstOf = async (addresses: readonly string[]) => {
+      for (const address of addresses) {
+        const page = await askAt(address);
+        const found = page === null ? null : read(page);
+        if (found !== null) return found;
+      }
+      return null;
+    };
 
-    const body = await askAt(adapter.buildSearchUrl(query));
+    const url = adapter.buildSearchUrl(query);
+    const body = await askAt(url);
     let candidates = body === null ? null : read(body);
     if (body === null) tally.unfetched++;
     else if (isStrict(body)) {
-      for (const url of strictSearch?.otherSearchUrls(query) ?? []) {
-        const again = await askAt(url);
-        candidates = again === null ? null : read(again);
-        if (candidates !== null) break;
-      }
+      candidates = await firstOf(strictSearch?.otherSearchUrls(query) ?? []);
       if (candidates === null) tally.strictOnly.add(query);
+    } else if (isUnsure(body)) {
+      candidates = (await firstOf([url, url])) ?? [];
     } else if (candidates === null) tally.notAResultsPage++;
     candidatesSeen += candidates?.length ?? 0;
     answeredWith.set(query, candidates?.length ?? null);
@@ -955,9 +971,12 @@ async function resolveCounted(
   const foundNothing = (query: string): boolean =>
     answeredWith.get(query) === 0 || tally.strictOnly.has(query);
   /** Ask one of the client's own queries, adding what it answers to the pool. */
-  const search = async (query: string): Promise<boolean> => {
+  const search = async (
+    query: string,
+    isOwnPartNumber = false,
+  ): Promise<boolean> => {
     tried.push(query);
-    const candidates = await ask(query);
+    const candidates = await ask(query, isOwnPartNumber);
     for (const candidate of candidates ?? []) admit(candidate);
     return candidates !== null;
   };
@@ -1653,6 +1672,10 @@ async function resolveCounted(
       );
     }
 
+    // The client's own part number, bare and with the brand, as the plan asks it.
+    const own = supplied(request.partNumber);
+    const ownQueries = own === null ? [] : [own, `${itemBrand ?? ""} ${own}`];
+
     for (const query of queries) {
       if (!canQuery(adapter.querySupport, query)) continue;
       // The barcode stage's query has been asked; never twice.
@@ -1662,7 +1685,7 @@ async function resolveCounted(
       // after the name as written found nothing.
       const opener = askedOnlyIfEmpty.get(query);
       if (opener !== undefined && !foundNothing(opener)) continue;
-      if (!(await search(query))) continue;
+      if (!(await search(query, ownQueries.includes(query)))) continue;
 
       if (
         hasConclusiveCandidate(

@@ -198,11 +198,11 @@ slug the image does not carry is refused before anything is bought. Behaviour:
 | `bh` | search, barcode first; a part number needs its brand | yes | 4 | `us` | 150 s | 3 | `www.bhphotovideo.com` |
 | `costco` | its product index | no | 4 | `us` | 280 s | 3 | `www.costco.com` |
 
-🔑 **Every field of the seam is required** but three,
+🔑 **Every field of the seam is required** but four,
 `barcodeAnswersMayBeUnrelated`, `marketplaceCodesMayBeTheSellers` (Newegg's
-only: a marketplace listing's model and barcode may be its seller's own) and
-`strictSearch` (Newegg's only, below), each
-absent where it is not so. The next adapter must
+only: a marketplace listing's model and barcode may be its seller's own),
+`strictSearch` (Newegg's only) and `isLookAlikesOnly` (Best Buy's only), both
+below, each absent where it is not so. The next adapter must
 state an answer rather than inherit one: `querySupport` (including
 `barcodeIsSearchable`, `partNumberNeedsBrand` and
 `partNumberPunctuationMatters`), `pacing`, `hosts`,
@@ -342,6 +342,14 @@ proved an item, the client's part number and those other stores proved are asked
 their letters and digits alone, one word of six or more, after the plan and before
 another store's name. Only a listing whose title or model states one is opened, two at
 most.
+
+**Best Buy's look-alikes for the client's own part number are asked again.** It can
+answer one part number with the product line and, a moment later, with look-alikes only
+(`dvsOnly`, read as nothing). So a query of the client's part number, bare or with the
+brand, answered that way is asked at the same address up to twice more, never from the
+stored page; the first other answer wins, and look-alikes three times are its ordinary
+"nothing", a clean miss. Barcodes (60 of 60 reliable), names and every other query are
+asked once.
 
 **Every attempt is a request.** The meter counts each attempt sent to the
 vendor, retries, short bodies, timeouts and failures included, and reports

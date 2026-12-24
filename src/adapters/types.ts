@@ -579,6 +579,17 @@ export interface RetailerAdapter {
   };
 
   /**
+   * Whether a results page answered with look-alikes only, which
+   * `parseSearchResults` reads as `[]`. Absent = this retailer never says so.
+   *
+   * 🔴 **Measured at Best Buy** (2026-12-25): one part number, asked four times
+   * at one address, was answered so twice and with the product line twice. So
+   * the client's own part number is asked again, twice at most. Others were
+   * answered so every time: repeated, it is the retailer's ordinary "nothing".
+   */
+  isLookAlikesOnly?(html: string): boolean;
+
+  /**
    * Raw search-page body -> candidates. Pure.
    *
    * 🔴 **Two empty answers, and they must not be confused.** `[]` is the
