@@ -22,7 +22,7 @@ import {
   type Fetcher,
   type FetchProfile,
 } from "./fetcher/types.js";
-import { gtinMatches } from "./gtin.js";
+import { gtinMatches, isManufacturersGtin } from "./gtin.js";
 import { identityFromBarcode } from "./identity/from-barcode.js";
 import { identityFromSearchResults } from "./identity/from-search-results.js";
 import { identityFromStructuredData } from "./identity/from-structured-data.js";
@@ -138,14 +138,19 @@ export interface ResolutionEvidence {
   readonly sellerName: string | null;
   /** The retailer's own product photo, absolute https URL, or `null`. */
   readonly imageUrl: string | null;
-  /** The barcode the retailer published, verbatim. `null` if it published none. */
+  /**
+   * The barcode the retailer published, verbatim. `null` if it published none,
+   * or only the seller's own code (`SELLERS_CODE_REASON`): the gateway reads a
+   * value here as a barcode that was compared.
+   */
   readonly retailerBarcode: string | null;
   /** Evidence score at the moment it was chosen. */
   readonly score: number;
   /**
    * Why the listing publishes no barcode, in the retailer page's own terms,
-   * where the adapter can say, then `LOOK_ALIKE_REASON` or `SUB_BRAND_REASON`
-   * where the listing is a look-alike — and only on an `unverifiable` pairing.
+   * where the adapter can say, then `LOOK_ALIKE_REASON`, `SELLERS_CODE_REASON`
+   * or `SUB_BRAND_REASON` where the listing is a look-alike — and only on an
+   * `unverifiable` pairing.
    * `null` everywhere else, and on one matched by part number whose page gives
    * no reason.
    *
@@ -339,6 +344,8 @@ export const NAME_PAGES = 3;
 /** What a person reads beside a look-alike, after its own page's reason. */
 export const LOOK_ALIKE_REASON =
   "matched by brand and name only: the page publishes no barcode";
+export const SELLERS_CODE_REASON =
+  "matched by brand and name only: the page shows only the seller's own code";
 export const SUB_BRAND_REASON =
   "matched by part number under another brand: the page publishes no barcode";
 
@@ -1751,6 +1758,11 @@ async function resolveCounted(
     rankCandidates([...pool.values()].filter(isCandidate), rankInput),
   );
 
+  /** May the listing's model and barcode be its seller's own? */
+  const codesMayBeTheSellers = (candidate: ParsedCandidate): boolean =>
+    adapter.querySupport.marketplaceCodesMayBeTheSellers === true &&
+    candidate.isFirstParty === false;
+
   /**
    * May a person be offered this listing (`couldBeTheProduct`)? 🔴 Not asked of
    * a product index's: its lead word is their floor (`leadWordFloor`).
@@ -1768,6 +1780,7 @@ async function resolveCounted(
       names: [request.productName ?? "", request.knownName ?? ""],
       partNumber: supplied(request.partNumber),
       partNumbers,
+      codesMayBeTheSellers: codesMayBeTheSellers(candidate),
       barcode: request.barcode,
       answeredTheBarcode:
         adapter.querySupport.barcodeAnswersMayBeUnrelated !== true &&
@@ -1936,6 +1949,11 @@ async function resolveCounted(
    * looks like it, ONE page more is opened, past `maxProbes`: it can prove the
    * item, and unread it makes the miss a failure as any other page does. Never
    * one this run already read another barcode on, for whichever item.
+   *
+   * 🔑 A marketplace listing with only its seller's own model or barcode against
+   * it (`codesMayBeTheSellers`) is one too, but after every other, opened or
+   * not: that page may still prove the item. It never takes an unconfirmed
+   * listing's own place, whose barcode a person is shown.
    */
   const orLookAlike = async (answer: () => Counted): Promise<Counted> => {
     const held = answer();
@@ -1974,18 +1992,21 @@ async function resolveCounted(
             adapter.querySupport.partNumberNeedsBrand &&
             !brandAgrees(itemBrand, candidate) &&
             isUniquePartNumber(model ?? "", request.partNumber ?? "");
-          const words = subBrand
-            ? Number.MAX_SAFE_INTEGER
-            : lookAlikeWords({
-                candidate,
-                model,
-                brand: itemBrand,
-                names: [request.productName ?? "", request.knownName ?? ""],
-                partNumbers: [
-                  ...partNumbers,
-                  ...(request.knownPartNumbers ?? []),
-                ],
-              });
+          const wordsWhere = (sellers: boolean): number =>
+            subBrand
+              ? Number.MAX_SAFE_INTEGER
+              : lookAlikeWords({
+                  candidate,
+                  model,
+                  brand: itemBrand,
+                  names: [request.productName ?? "", request.knownName ?? ""],
+                  partNumbers: [
+                    ...partNumbers,
+                    ...(request.knownPartNumbers ?? []),
+                  ],
+                  codesMayBeTheSellers: sellers,
+                });
+          const mayBeSellers = codesMayBeTheSellers(candidate);
           const published =
             page !== undefined
               ? barcodesOn(page)
@@ -1993,33 +2014,50 @@ async function resolveCounted(
           const another =
             published.length > 0 &&
             (page !== undefined || agreeingIn(published) === null);
+          const ruledOut =
+            another && !(mayBeSellers && !published.some(isManufacturersGtin));
           const off = anotherColour(request.productName ?? "", candidate.title);
           return {
             ...entry,
             page,
-            words: another ? 0 : words,
+            words: ruledOut ? 0 : wordsWhere(mayBeSellers),
+            last: Number(another || wordsWhere(false) === 0),
+            unread: Number(page === undefined),
             offColour: Number(off),
             subBrand,
+            sellersCode: another,
           };
         })
         .filter(({ words }) => words > 0)
-        .sort((a, b) => b.words - a.words || a.offColour - b.offColour);
+        .sort(
+          (a, b) =>
+            a.last - b.last ||
+            a.unread - b.unread ||
+            b.words - a.words ||
+            a.offColour - b.offColour,
+        );
 
-    let found = lookAlikes().find(({ page }) => page !== undefined);
-    if (found === undefined) {
-      const [unopened] = lookAlikes();
-      if (unopened === undefined) return held;
-      const agreeing = agreeingIn((await probe(unopened.candidate)) ?? []);
-      if (agreeing !== null) return verifiedOn(unopened, agreeing);
+    let [found] = lookAlikes();
+    if (found === undefined) return held;
+    if (found.page === undefined) {
+      const { url } = found.candidate;
+      const agreeing = agreeingIn((await probe(found.candidate)) ?? []);
+      if (agreeing !== null) return verifiedOn(found, agreeing);
       found = lookAlikes().find(({ page }) => page !== undefined);
-      if (found?.page === undefined) return answer();
+      // Unread, it may still be the item: no other listing settles it.
+      if (found === undefined || unreadNew.has(url)) return answer();
     }
     const { candidate, page } = found;
+    if (candidate.url === held.match?.url) return answer();
     if (page !== undefined) pages.set(candidate.url, page);
     // One whose page states the part number after all is filed as that.
     const stated = found.subBrand ? null : statedOnPage(found, []);
     const match = evidenceOf(stated ?? found, null, "unverifiable");
-    const why = found.subBrand ? SUB_BRAND_REASON : LOOK_ALIKE_REASON;
+    const why = found.subBrand
+      ? SUB_BRAND_REASON
+      : found.sellersCode
+        ? SELLERS_CODE_REASON
+        : LOOK_ALIKE_REASON;
     const reasons = [match.unverifiableReason, stated === null ? why : null];
     const reason = reasons.filter((r) => r !== null).join("; ");
     return {

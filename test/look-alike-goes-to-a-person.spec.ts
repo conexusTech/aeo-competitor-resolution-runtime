@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { amazonAdapter } from "../src/adapters/amazon.js";
+import { bestbuyAdapter } from "../src/adapters/bestbuy.js";
 import { bhAdapter } from "../src/adapters/bh.js";
+import { neweggAdapter } from "../src/adapters/newegg.js";
 import {
   MAX_UNVERIFIABLE_REASON_LENGTH,
   type ParsedCandidate,
@@ -19,6 +21,7 @@ import {
   DEFAULT_OPTIONS,
   LOOK_ALIKE_REASON,
   type ProbeMemory,
+  SELLERS_CODE_REASON,
   SUB_BRAND_REASON,
   resolveItem,
   type ResolveRequest,
@@ -663,7 +666,7 @@ describe("a listing that looks like the product and publishes no barcode", () =>
     expect(r.outcome).toBe("unverifiable");
   });
 
-  it.each([LOOK_ALIKE_REASON, SUB_BRAND_REASON])(
+  it.each([LOOK_ALIKE_REASON, SELLERS_CODE_REASON, SUB_BRAND_REASON])(
     "🔴 the reason fits the gateway's limit: %s",
     (reason) => {
       expect(reason.length).toBeLessThanOrEqual(MAX_UNVERIFIABLE_REASON_LENGTH);
@@ -1048,4 +1051,293 @@ describe("a sub-brand, where a part number must come with its brand", () => {
       expect(asked).not.toContain("B0ALIEN000");
     },
   );
+});
+
+describe("a marketplace listing's own model and barcode, at Newegg", () => {
+  const NEWEGG: RetailerAdapter = {
+    ...neweggAdapter,
+    hosts: amazonAdapter.hosts,
+  };
+  const WYZE: Pair = {
+    brand: "Wyze",
+    name: "FLOODLIGHT V2 WHITE",
+    title:
+      "WYZE Floodlight Camera v2, 2K HD Outdoor Security Camera with 2800 Lumens",
+    partNumber: "WYZECFL2",
+    model: "439558643784",
+  };
+  const XC5: Pair = {
+    brand: "ASUS",
+    name: "**XC5 1PK AX3000 WI6 W/MO",
+    title:
+      "ASUS ZenWiFi AX Hybrid(XC5) AX3000 + MoCA 2.5 Mesh WiFi 6 System (1pk)",
+    partNumber: "XC5 (W-1-PK)",
+    knownName:
+      "ASUS ZenWiFi AX Hybrid(XC5) AX3000 + MoCA 2.5 Mesh WiFi 6 System (1pk)",
+    model: "916268491743",
+  };
+  const SATECHI: Pair = {
+    brand: "Satechi",
+    name: "SLIM EX WRLS MSE BLACK",
+    title: "Satechi Slim EX Wireless Mouse, Bluetooth & 2.4 GHz, Space Black",
+    partNumber: "ST-MEXC",
+    knownName: "Satechi Slim EX Wireless Mouse (Space Black)",
+    model: "AIWU482819823528",
+  };
+  /** Codes a shop makes up for itself, as Newegg's sellers published them. */
+  const IN_STORE = "482819823528";
+  const soldBy = (
+    itemId: string,
+    { title, model = null }: { title: string; model?: string | null },
+    isFirstParty: boolean | null = false,
+  ) => card(itemId, title, { model, isFirstParty, sellerName: "A seller" });
+  /** The item, its name answered with these listings: `idOf` reads its last part. */
+  const at = (
+    pair: Pair,
+    listings: readonly ParsedCandidate[],
+    store: Omit<Store, "searches">,
+    how: Parameters<typeof resolve>[2] = {},
+  ) =>
+    resolve(
+      itemOf(pair),
+      {
+        searches: {
+          [pair.name.replace(/^\*+/, "").split("/").at(-1) ?? ""]: listings,
+        },
+        ...store,
+      },
+      { adapter: NEWEGG, ...how },
+    );
+  const NOT_FOUND = { outcome: "not-found", match: null, failure: null };
+
+  it.each([WYZE, XC5, { ...XC5, model: "CLOLB0CPQXK86B" }])(
+    "🔑 $brand, under a model its title does not state ($model), goes to a person",
+    async (pair) => {
+      const { r } = await at(pair, [soldBy("B0LOOKSIT0", pair)], {
+        pages: { B0LOOKSIT0: NO_BARCODE },
+      });
+      expect(r).toMatchObject({
+        outcome: "unverifiable",
+        failure: null,
+        match: {
+          itemId: "B0LOOKSIT0",
+          retailerBarcode: null,
+          unverifiableReason: LOOK_ALIKE_REASON,
+        },
+      });
+    },
+  );
+
+  it.each<[string, Partial<Pair>, boolean | null]>([
+    [
+      "a model its title states",
+      { title: `${WYZE.title} 4395-58643784` },
+      false,
+    ],
+    ["the store's own listing", {}, true],
+    ["a listing nobody says who sells", {}, null],
+  ])("🔴 %s still names another product", async (_, over, isFirstParty) => {
+    const { r } = await at(
+      WYZE,
+      [soldBy("B0LOOKSIT0", { ...WYZE, ...over }, isFirstParty)],
+      { pages: { B0LOOKSIT0: NO_BARCODE } },
+    );
+    expect(r).toMatchObject(NOT_FOUND);
+  });
+
+  it.each([
+    ["a shop's own number", IN_STORE],
+    ["a number with a wrong check digit", "572734132878"],
+  ])("🔑 publishing only %s, goes to a person and says so", async (_, code) => {
+    const { r } = await at(SATECHI, [soldBy("B0LOOKSIT0", SATECHI)], {
+      pages: { B0LOOKSIT0: page(code) },
+    });
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
+      failure: null,
+      match: {
+        itemId: "B0LOOKSIT0",
+        // The gateway reads a barcode here as one that was compared.
+        retailerBarcode: null,
+        unverifiableReason: SELLERS_CODE_REASON,
+      },
+    });
+  });
+
+  it.each<[string, ParsedProduct, boolean | null]>([
+    ["another product's barcode", page(ANOTHER), false],
+    ["one of each", page(IN_STORE, { additionalBarcodes: [ANOTHER] }), false],
+    ["a shop's own number on the store's own listing", page(IN_STORE), true],
+  ])("🔴 publishing %s, is not carried", async (_, says, isFirstParty) => {
+    const { r } = await at(
+      SATECHI,
+      [soldBy("B0LOOKSIT0", SATECHI, isFirstParty)],
+      { pages: { B0LOOKSIT0: says } },
+    );
+    expect(r).toMatchObject(NOT_FOUND);
+  });
+
+  it.each([amazonAdapter, bestbuyAdapter, bhAdapter])(
+    "🔴 at $slug neither changes anything",
+    async (other) => {
+      const adapter = { ...other, hosts: amazonAdapter.hosts };
+      for (const [pair, says] of [
+        [WYZE, NO_BARCODE],
+        [SATECHI, page(IN_STORE)],
+      ] as const) {
+        const { r } = await at(
+          pair,
+          [soldBy("B0LOOKSIT0", pair)],
+          { pages: { B0LOOKSIT0: says } },
+          { adapter },
+        );
+        expect(r).toMatchObject(NOT_FOUND);
+      }
+    },
+  );
+
+  describe("comes after every listing nothing is said against", () => {
+    const SELLERS = soldBy("B0SELLERS0", { title: SATECHI.title });
+    const CLEAN = soldBy("B0CLEAN000", { title: `${SATECHI.title}, Quiet` });
+    const run = (
+      store: Omit<Store, "searches">,
+      how: Parameters<typeof resolve>[2] = { options: { maxProbes: 1 } },
+      listings = [SELLERS, CLEAN],
+    ) =>
+      at(
+        SATECHI,
+        listings,
+        { ...store, pages: { B0SELLERS0: page(IN_STORE), ...store.pages } },
+        how,
+      );
+
+    it.each<[string, string | null, ParsedProduct]>([
+      ["barcode", null, page(IN_STORE)],
+      ["model", "AIWU482819823528", NO_BARCODE],
+    ])(
+      "🔴 a seller's own %s leaves the one page more to it, and it proves the item",
+      async (_, model, says) => {
+        const { r } = await run(
+          { pages: { B0SELLERS0: says, B0CLEAN000: page(BARCODE) } },
+          undefined,
+          [{ ...SELLERS, model }, CLEAN],
+        );
+        expect(r.outcome).toBe("verified");
+        expect(r.match?.itemId).toBe("B0CLEAN000");
+      },
+    );
+    it("🔴 and unread, it is still a failure", async () => {
+      const { r } = await run({ unread: ["B0CLEAN000"] });
+      expect(r.outcome).toBe("not-found");
+      expect(r.failure).toMatch(/could not be read/);
+    });
+    it.each<[string, Omit<Store, "searches">]>([
+      ["another product's", {}],
+      ["no longer sold", { gone: ["B0CLEAN000"] }],
+    ])("🔑 ruled out as %s, it leaves the seller's", async (_, store) => {
+      const { r, asked } = await run(store);
+      expect(asked).toContain("B0CLEAN000");
+      expect(r).toMatchObject({
+        outcome: "unverifiable",
+        match: {
+          itemId: "B0SELLERS0",
+          unverifiableReason: SELLERS_CODE_REASON,
+        },
+      });
+    });
+    it("🔴 read, it is the one, whichever holds more of the name", async () => {
+      const { r } = await run({ pages: { B0CLEAN000: NO_BARCODE } }, {}, [
+        SELLERS,
+        // Not "Space": three of the four words.
+        { ...CLEAN, title: "Satechi Slim EX Wireless Mouse" },
+      ]);
+      expect(r.match).toMatchObject({
+        itemId: "B0CLEAN000",
+        unverifiableReason: LOOK_ALIKE_REASON,
+      });
+    });
+    it("🔴 with one read, no page is opened for a second", async () => {
+      // Ranked behind, and holding more of the name.
+      const read = { ...SELLERS, title: "Satechi Slim EX Wireless Mouse" };
+      const second = { ...SELLERS, itemId: "2", url: `${SELLERS.url}2` };
+      const { r, asked } = await run({}, undefined, [
+        read,
+        { ...second, brand: null, model: "C7CC-SY-101605" },
+      ]);
+      expect(r.match?.itemId).toBe("B0SELLERS0");
+      expect(asked).not.toContain("B0SELLERS02");
+    });
+  });
+
+  it("🔑 of the brand and its model name, is offered over a case for it", async () => {
+    const { r } = await at(
+      {
+        brand: "Razer",
+        name: "DEATHADDER V3 GMG MSE BLK",
+        title: "",
+        partNumber: "RZ01-04640100-R",
+      },
+      [
+        card("B0CASE0000", "Razer Case for DeathAdder V3 RZ01-04640100-R"),
+        soldBy("B0MOUSE000", {
+          title: "Razer DeathAdder V3 Wired Gaming Mouse",
+          model: "GM-2210B",
+        }),
+      ],
+      { pages: { B0MOUSE000: NO_BARCODE } },
+    );
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
+      match: { itemId: "B0MOUSE000", unverifiableReason: null },
+    });
+  });
+
+  it("🔑 is opened again where an earlier item read the seller's code", async () => {
+    const memory = createProbeMemory();
+    memory.remember("B0LOOKSIT0", [IN_STORE]);
+    const { r, requests } = await at(
+      SATECHI,
+      [
+        card("B0OTHER001", `Satechi ${SATECHI.name}`),
+        soldBy("B0LOOKSIT0", SATECHI),
+      ],
+      { pages: { B0LOOKSIT0: page(IN_STORE) } },
+      { options: { maxProbes: 1 }, memory },
+    );
+    expect(r.match?.itemId).toBe("B0LOOKSIT0");
+    expect(r.requests).toBe(requests());
+  });
+
+  it("🔑 takes the place of one publishing another product's barcode", async () => {
+    const { r } = await at(
+      SATECHI,
+      [
+        soldBy("B0PARTNO00", {
+          title: `Satechi Stand ${SATECHI.partNumber}`,
+        }),
+        soldBy("B0LOOKSIT0", SATECHI),
+      ],
+      { pages: { B0LOOKSIT0: page(IN_STORE) } },
+    );
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
+      match: { itemId: "B0LOOKSIT0", unverifiableReason: SELLERS_CODE_REASON },
+    });
+  });
+
+  it("🔴 an unconfirmed listing keeps its place, and shows its barcode", async () => {
+    const { r } = await at(
+      SATECHI,
+      [
+        soldBy("B0PARTNO00", {
+          title: `${SATECHI.title} ${SATECHI.partNumber}`,
+        }),
+      ],
+      { pages: { B0PARTNO00: page(IN_STORE) } },
+    );
+    expect(r).toMatchObject({
+      outcome: "unconfirmed",
+      match: { itemId: "B0PARTNO00", retailerBarcode: IN_STORE },
+    });
+  });
 });

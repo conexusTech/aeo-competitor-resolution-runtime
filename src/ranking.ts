@@ -659,15 +659,25 @@ interface ItemAndListing {
   /** What the item is called, by the client and by another store. */
   readonly names: readonly string[];
   readonly partNumbers: readonly string[];
+  /** See `QuerySupport.marketplaceCodesMayBeTheSellers`. Absent = no. */
+  readonly codesMayBeTheSellers?: boolean;
 }
 
-/** Does the listing state another capacity, or another part number? */
+/**
+ * Does the listing state another capacity, or another part number? A model that
+ * may be its seller's own is one only where the title states it too.
+ */
 function contradicts(input: ItemAndListing): boolean {
   const { candidate, model, names, partNumbers } = input;
   const cut = (text: string) => text.slice(0, EVIDENCE_LIMITS.title);
   if (names.some((n) => anotherCapacity(cut(n), cut(candidate.title))))
     return true;
   const stated = lettersAndDigits(normalisePageModel(model ?? ""));
+  if (
+    input.codesMayBeTheSellers === true &&
+    !lettersAndDigits(cut(candidate.title)).includes(stated)
+  )
+    return false;
   return (
     looksLikePartNumber(model ?? "") &&
     ![...partNumbers, ...names.map(cut)]
@@ -700,7 +710,8 @@ function contradicts(input: ItemAndListing): boolean {
  * - Only what stands before "for", "fits" or "compatible" is read, so a case
  *   for the product is not the product.
  * - It states no other part number: one that is not the item's, nor its name's,
- *   nor holds or is held by either (`Galaxy100`, `AZAS012` for `AS012`).
+ *   nor holds or is held by either (`Galaxy100`, `AZAS012` for `AS012`); but
+ *   one that may be its seller's own counts only where the title states it.
  *
  * A name and a title are read to 512 characters: they are a competitor's and a
  * client's, and matching takes the square of their length.

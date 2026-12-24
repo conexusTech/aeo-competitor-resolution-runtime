@@ -335,6 +335,16 @@ export interface QuerySupport {
    */
   readonly barcodeAnswersMayBeUnrelated?: boolean;
   /**
+   * Whether a marketplace listing's model and barcode may be its seller's own
+   * rather than the product's. Absent = they are the product's.
+   *
+   * 🔴 **Measured at Newegg** (2026-12-25): sellers list one Wyze camera as
+   * `439558643784` and as `GENRB0C9VYBBST`, and a Satechi mouse under the
+   * barcode `482819823528`, a number reserved for a shop's own use. Where true,
+   * such a code rules out no listing a person may be offered, and proves none.
+   */
+  readonly marketplaceCodesMayBeTheSellers?: boolean;
+  /**
    * Whether a part number at this retailer names a product only together with
    * its brand.
    *

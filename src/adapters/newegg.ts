@@ -55,6 +55,7 @@ const BARCODE_FIELD = /"UPCCode":"([^"]*)"/;
 const QUERY_SUPPORT: QuerySupport = {
   maxNumericQueryDigits: 9,
   barcodeIsSearchable: false,
+  marketplaceCodesMayBeTheSellers: true,
   partNumberNeedsBrand: false,
 };
 
