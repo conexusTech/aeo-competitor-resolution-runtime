@@ -51,6 +51,8 @@ import {
   hasConclusiveCandidate,
   hasPartNumberEvidence,
   isNotNew,
+  isUniquePartNumber,
+  lookAlikeWords,
   looksLikePartNumber,
   namesThePartNumber,
   normalisePageModel,
@@ -136,9 +138,10 @@ export interface ResolutionEvidence {
   readonly score: number;
   /**
    * Why the listing publishes no barcode, in the retailer page's own terms,
-   * where the adapter can say — and only on an `unverifiable` pairing, one
-   * that matched by part number (and brand, where the retailer needs it) and
-   * could not be proven. `null` everywhere else.
+   * where the adapter can say, else `LOOK_ALIKE_REASON` or `SUB_BRAND_REASON`
+   * where the listing is a look-alike — and only on an `unverifiable` pairing.
+   * `null` everywhere else, and on one matched by part number whose page gives
+   * no reason.
    *
    * 🔑 **Jody's rule: a candidate without a barcode match goes to a person**,
    * and this is what that person reads beside it ("discontinued at B&H, no
@@ -324,6 +327,12 @@ export const BARCODE_STAGE_PROBES = 2;
 
 /** Product pages one look-up apart from the client's own path may open. */
 export const APART_PAGES = 2;
+
+/** What a person reads beside a look-alike whose own page gives no reason. */
+export const LOOK_ALIKE_REASON =
+  "matched by brand and name only: the page publishes no barcode or part number";
+export const SUB_BRAND_REASON =
+  "matched by part number under another brand: the page publishes no barcode";
 
 export const DEFAULT_OPTIONS: ResolveOptions = {
   maxProbes: 8,
@@ -1147,6 +1156,7 @@ async function resolveCounted(
     const found = productIndex?.candidates(indexEntries, query) ?? [];
     // The index was read, so the lookup was answered — with these entries.
     answeredWith.set(lookup, found.length);
+    answers.set(lookup, found);
     candidatesSeen += found.length;
     return found;
   };
@@ -1637,7 +1647,7 @@ async function resolveCounted(
    * The item not found — unless every question was answered and a listing found
    * by words that are not the client's own can go to a person instead.
    */
-  const miss = (): Counted => {
+  const settledMiss = (): Counted => {
     const ended = notFound(missFailure());
     if (
       ended.outcome === "verified" ||
@@ -1649,6 +1659,8 @@ async function resolveCounted(
     const match = evidenceApart(forAPerson.candidate, forAPerson.page, null);
     return { ...ended, outcome: "unverifiable", match };
   };
+
+  const miss = (): Promise<Counted> => orLookAlike(settledMiss);
 
   /**
    * 🔑 **For candidates from a product index, the index's order decides among
@@ -1802,6 +1814,112 @@ async function resolveCounted(
       alternatives: alternativesFor({
         ranked: ranked.filter(stillSold),
         chosen: entry.candidate,
+        probed: probeOutcomes,
+        scoreInput: rankInput,
+        isSecondHand,
+      }),
+    };
+  };
+
+  /**
+   * `answer`, or the listing that looks like the item by its brand and name
+   * (`lookAlikeWords`) and whose page publishes no barcode, for a person — the
+   * one holding the most of the name's words, else the best-ranked.
+   *
+   * 🔴 **Only in place of a clean miss, or of a listing whose page publishes
+   * another barcode.** Where a search went unanswered or a page unread, `answer`
+   * stands, on the last try too: a failure stays one, because a new listing
+   * nobody saw may still prove the pairing. Anything verified, or already for a
+   * person, stands.
+   *
+   * Where a part number names a product only with its brand, a listing of
+   * another brand stating the client's own one (`isUniquePartNumber`) is the
+   * strongest look-alike: a sub-brand's.
+   *
+   * Over every listing any answer held, a candidate or not. Where none read
+   * looks like it, ONE page more is opened, past `maxProbes`: it can prove the
+   * item, and unread it makes the miss a failure as any other page does.
+   */
+  const orLookAlike = async (answer: () => Counted): Promise<Counted> => {
+    const held = answer();
+    if (
+      (held.outcome !== "not-found" && held.outcome !== "unconfirmed") ||
+      secondHandApart !== null ||
+      missFailure() !== null
+    ) {
+      return held;
+    }
+    const listings = new Map<string, ParsedCandidate>();
+    for (const candidate of [...answers.values()].flatMap((a) => a ?? [])) {
+      if (candidate.partialMatch || listings.has(candidate.url)) continue;
+      if (!isOwnHostUrl(candidate.url, adapter.hosts)) continue;
+      listings.set(candidate.url, candidate);
+    }
+    const inOrder = probeOrder(
+      rankCandidates([...listings.values()], rankInput),
+    );
+    /** The page this item read of a listing, whichever words opened it. */
+    const pageOf = (url: string): ParsedProduct | undefined => {
+      const apart = openedApart.get(url) ?? "gone";
+      return pages.get(url) ?? (apart === "gone" ? undefined : apart);
+    };
+    /** Those that may still be one, best first: every one not read is unopened. */
+    const lookAlikes = () =>
+      inOrder
+        .filter(stillSold)
+        .filter(({ candidate }) => !isSecondHand(candidate))
+        .map((entry) => {
+          const { candidate } = entry;
+          const page = pageOf(candidate.url);
+          const model = page?.model ?? candidate.model;
+          const subBrand =
+            adapter.querySupport.partNumberNeedsBrand &&
+            !brandAgrees(itemBrand, candidate) &&
+            isUniquePartNumber(model ?? "", request.partNumber ?? "");
+          const words = subBrand
+            ? Number.MAX_SAFE_INTEGER
+            : lookAlikeWords({
+                candidate,
+                model,
+                brand: itemBrand,
+                names: [request.productName ?? "", request.knownName ?? ""],
+                partNumbers: [
+                  ...partNumbers,
+                  ...(request.knownPartNumbers ?? []),
+                ],
+              });
+          return { ...entry, page, words, subBrand };
+        })
+        .filter(
+          ({ page, words }) =>
+            words > 0 && (page === undefined || barcodesOn(page).length === 0),
+        )
+        .sort((a, b) => b.words - a.words);
+
+    let found = lookAlikes().find(({ page }) => page !== undefined);
+    if (found === undefined) {
+      const [unopened] = lookAlikes();
+      if (unopened === undefined) return held;
+      const agreeing = agreeingIn((await probe(unopened.candidate)) ?? []);
+      if (agreeing !== null) return verifiedOn(unopened, agreeing);
+      found = lookAlikes().find(({ page }) => page !== undefined);
+      if (found?.page === undefined) return answer();
+    }
+    const { candidate, page } = found;
+    if (page !== undefined) pages.set(candidate.url, page);
+    const match = evidenceOf(found, null, "unverifiable");
+    return {
+      ...answer(),
+      outcome: "unverifiable",
+      match: {
+        ...match,
+        unverifiableReason:
+          match.unverifiableReason ??
+          (found.subBrand ? SUB_BRAND_REASON : LOOK_ALIKE_REASON),
+      },
+      alternatives: alternativesFor({
+        ranked: ranked.filter(stillSold),
+        chosen: candidate,
         probed: probeOutcomes,
         scoreInput: rankInput,
         isSecondHand,
@@ -2076,7 +2194,7 @@ async function resolveCounted(
     );
   }
 
-  return {
+  const unconfirmed = (): Counted => ({
     ...base,
     outcome: "unconfirmed",
     identity,
@@ -2099,13 +2217,16 @@ async function resolveCounted(
       "unconfirmed",
     ),
     alternatives: alternativesFor({
-      ranked: live,
+      ranked: live.filter(stillSold),
       chosen: proposal.candidate,
       probed: probeOutcomes,
       scoreInput: rankInput,
       isSecondHand,
     }),
-  };
+  });
+  // Not where the best candidate's own page was never opened: it may still
+  // prove the pairing.
+  return bestRead === null ? unconfirmed() : orLookAlike(unconfirmed);
 }
 
 /**

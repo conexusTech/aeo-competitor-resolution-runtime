@@ -1,0 +1,791 @@
+import { describe, expect, it } from "vitest";
+
+import { amazonAdapter } from "../src/adapters/amazon.js";
+import { bhAdapter } from "../src/adapters/bh.js";
+import {
+  MAX_UNVERIFIABLE_REASON_LENGTH,
+  type ParsedCandidate,
+  type ParsedProduct,
+  type RetailerAdapter,
+} from "../src/adapters/types.js";
+import {
+  FetchFailed,
+  type Fetcher,
+  type FetchResult,
+} from "../src/fetcher/types.js";
+import { lookAlikeWords } from "../src/ranking.js";
+import {
+  createProbeMemory,
+  DEFAULT_OPTIONS,
+  LOOK_ALIKE_REASON,
+  SUB_BRAND_REASON,
+  resolveItem,
+  type ResolveRequest,
+} from "../src/resolve.js";
+
+/**
+ * 🔴 **Amazon filed "not carried" for products it plainly sells.**
+ *
+ * Measured 2026-12-24 on its 85 misses: about 14 have a listing with the item's
+ * brand and name whose page publishes neither a barcode nor the client's part
+ * number, and each was filed as not carried. Such a listing goes to a person.
+ * It is never a match: only a barcode the retailer's own page publishes is.
+ */
+
+const card = (
+  itemId: string,
+  title: string,
+  extra: Partial<ParsedCandidate> = {},
+): ParsedCandidate => ({
+  itemId,
+  url: `https://www.amazon.com/dp/${itemId}`,
+  title,
+  model: null,
+  // As Amazon's cards state it: the title's first word.
+  brand: title.split(/\s+/)[0] ?? null,
+  priceCents: 4999,
+  inStock: true,
+  isFirstParty: null,
+  sellerName: null,
+  imageUrl: null,
+  partialMatch: false,
+  ...extra,
+});
+
+interface Pair {
+  readonly brand: string;
+  readonly name: string;
+  readonly title: string;
+  readonly partNumber: string;
+  /** The model the listing's page states, as measured. */
+  readonly model?: string;
+  readonly knownName?: string;
+  readonly knownPartNumber?: string;
+}
+
+/** The measured listings, titles and page models as Amazon served them. */
+const A_PERSON: readonly Pair[] = [
+  {
+    brand: "Scosche",
+    name: "MAGICMOUNT SELECT VENT",
+    title:
+      "SCOSCHE Industries MAGICMOUNT Select Magnetic Vent Phone Mount - Black",
+    partNumber: "0266MMV-RP",
+    model: "MMV-RP",
+  },
+  {
+    brand: "Cooler Master",
+    name: "CRYOFUZE THERMAL PASTE",
+    title:
+      "Cooler Master CryoFuze Premium Performance Thermal Paste, Nanoparticles, | 2 Grams",
+    partNumber: "MGZNDSGN07MR2",
+    model: "MGZ-NDSG-N07M-R2",
+  },
+  {
+    brand: "Shelly",
+    name: "BLU H+T ZB - IVORY",
+    title: "Shelly BLU H&T ZB Ivory Temperature & Humidity Levels Sensor",
+    partNumber: "3800238072414",
+  },
+  {
+    brand: "Keychron",
+    name: "KEYCHRON K10HE BK",
+    title:
+      "Keychron K10 HE Full-Size Hall Effect Keyboard Wireless, Rapid Trigger",
+    partNumber: "K10H-F4",
+  },
+  {
+    brand: "Epomaker",
+    name: "EPOMAKER GALAXY100 BK",
+    title:
+      "EPOMAKER Galaxy100 QMK/VIA Wireless Gaming Keyboard, Aluminum Shell, BT/2.4Ghz/USB-C",
+    partNumber: "GALAXY100 BLACK",
+    model: "Galaxy100",
+  },
+  {
+    brand: "Redragon",
+    name: "REDRAGON MCM810MAX 3MODE",
+    title:
+      "Redragon M810 MAX Wireless RGB Gaming Mouse 12000 DPI Remapping Keys",
+    partNumber: "MCM810RGB-MAX",
+    model: "M810 PRO",
+    knownName:
+      "REDRAGON - M810 MAX Wireless RGB Gaming Mouse 12000 DPI Remapping Keys - Wireless - Black",
+  },
+  {
+    brand: "Snapmaker",
+    name: "U1 3D PRINTER",
+    title: "SNAPMAKER U1 3D PRINTER, BIVOLT",
+    partNumber: "SNAP U1",
+    model: "SNAPMAKER CN",
+  },
+  {
+    brand: "Kiwi Ears",
+    name: "ORCHESTRA LITE IEM BLUE",
+    title:
+      "Linsoul Kiwi Ears Orchestra Lite Performance Custom 8BA in-Ear Monitor IEM(Blue)",
+    partNumber: "KIWIEARS ORCHES",
+    model: "Kiwi Ears Orchestra Lite",
+  },
+  {
+    brand: "Dell",
+    name: '27" IPS SE2726HS MONITOR',
+    title:
+      'Dell SE2726HS 27" IPS LCD FHD Monitor, 144Hz FreeSync, Height Adjustable, Dual HDMI, Black',
+    partNumber: "V85DR",
+    model: "SE2726HS",
+  },
+  {
+    brand: "SmallRig",
+    name: "VB50 MINI V-MNT BATT",
+    title:
+      "SMALLRIG V Mount Battery VB50, 50Wh / 3400mAh PD45W Mini V-Mount Battery",
+    partNumber: "3579B",
+    model: "VB50",
+  },
+  {
+    brand: "Moza",
+    name: "MOZA MFY YOKE",
+    title:
+      "MOZA Flight Controls MFY YOKE Aircraft Simulator Stick for PC, black",
+    partNumber: "AS012",
+    model: "AZAS012",
+  },
+  {
+    brand: "ASUS",
+    name: "**TUF GAMING B650M-PLUS W",
+    title: "ASUS TUF GAMING B650M-PLUS WIFI AM5 Micro-ATX Motherboard",
+    partNumber: "TUFB650MPLUSWF",
+    model: "TUF GAMING B650M-PLUS WIFI",
+  },
+];
+
+const NOT_CARRIED: readonly Pair[] = [
+  {
+    brand: "AOC",
+    name: '27" IPS 27G10 MONITOR/G',
+    title:
+      'Vaxson 3-Pack Screen Protector, compatible with AOC 27G10 27" Monitor TPU Film',
+    partNumber: "27G10",
+  },
+  {
+    brand: "Lamzu",
+    name: "LAMZU X AIMLABS MAYA X",
+    title: "Superglide Skates for Lamzu Maya, Type-C, Set of 2",
+    partNumber: "MAYA X AIMLABS",
+    model: "SGFLZMYAGRC",
+  },
+  {
+    brand: "Lenovo",
+    name: "LOQ 13650HX/16/1/15/H",
+    title:
+      "Replacement for Lenovo LOQ 15AHP10 15IRX10 83JG 83JE 83Q1 144Hz LCD Screen",
+    partNumber: "83JE01E2US",
+  },
+  {
+    brand: "KeyChron",
+    name: "KEYCHRON Q1 HE KEYBOARD",
+    title: "4874960100 Water Filter Replacement",
+    partNumber: "Q1H-P1",
+  },
+  {
+    brand: "SanDisk",
+    name: "32GB EXTREME+ MSDHC W/A",
+    title:
+      "SANDISK 64GB Extreme PLUS UHS-I microSDXC Memory Card with SD Adapter",
+    partNumber: "SDSQXBG-032G-A",
+  },
+];
+/** Not carried for what their page says, whatever their words say. */
+const PHANTEKS: Pair = {
+  brand: "Phanteks",
+  name: "ENTHOO PRO 2 SERVER V2 CL",
+  title: "Phanteks (PH-ES620PC_BK02) Enthoo Pro 2 Server Edition",
+  partNumber: "PH-ES620PC_BK03",
+  model: "PH-ES620PC_BK02",
+};
+const APPLE: Pair = {
+  brand: "Apple",
+  name: "IP 18 PRO 256GB SILVER",
+  title: "Apple iPhone 18 Pro, 256GB, Silver - Unlocked (Renewed)",
+  partNumber: "MJQ44LL/A",
+};
+
+const words = (pair: Omit<Pair, "partNumber"> & { partNumber?: string }) =>
+  lookAlikeWords({
+    candidate: card("B000000001", pair.title),
+    model: pair.model ?? null,
+    brand: pair.brand,
+    names: [pair.name, pair.knownName ?? ""],
+    partNumbers: [pair.partNumber ?? "", pair.knownPartNumber ?? ""],
+  });
+
+describe("the words of a look-alike", () => {
+  it.each(A_PERSON)("$brand $name is alike", (pair) => {
+    expect(words(pair)).toBeGreaterThan(0);
+  });
+  it.each(NOT_CARRIED)("🔴 $brand $name is not", (pair) => {
+    expect(words(pair)).toBe(0);
+  });
+
+  const K10: Pair = {
+    brand: "Keychron",
+    name: "K10HE WRLS KEYBOARD MOUSE",
+    title: "Keychron K10 HE Wireless Keyboard",
+    partNumber: "K10H-F4",
+  };
+  it("🔴 needs 75% of the name's words", () => {
+    // K10HE and KEYBOARD, of four.
+    expect(words(K10)).toBe(0);
+    expect(words({ ...K10, name: "K10HE KEYBOARD WIRELESS MOUSE" })).toBe(3);
+  });
+  it("🔴 needs two words, or one with a digit", () => {
+    expect(words({ ...K10, name: "KEYCHRON KEYBOARD BK" })).toBe(0);
+    expect(words({ ...K10, name: "KEYCHRON K10HE BK" })).toBe(1);
+    expect(words({ ...K10, name: "WIRELESS KEYBOARD" })).toBe(2);
+  });
+  it("🔴 needs the brand in the first three words of the title, or stated", () => {
+    expect(
+      words({ ...K10, name: "K10HE", title: "K10 HE Keyboard by Keychron" }),
+    ).toBe(0);
+    expect(words({ ...K10, name: "K10HE", brand: "Epomaker" })).toBe(0);
+    expect(
+      lookAlikeWords({
+        candidate: card("1", "K10 HE Keyboard", { brand: "KEYCHRON" }),
+        model: null,
+        brand: "Keychron",
+        names: ["K10HE"],
+        partNumbers: [],
+      }),
+    ).toBe(1);
+  });
+  it("🔴 a brand's first word further in is not the brand", () => {
+    const pair = { brand: "Micro Center", name: "256GB MICROSD A2 1PK" };
+    const title = "Micro SDXC UHS-I U3 A2 V30 Memory Card (256GB)";
+    expect(words({ ...pair, title: `Extreme Pro ${title}` })).toBe(0);
+    expect(words({ ...pair, title: `INLAND Micro Center ${title}` })).toBe(3);
+  });
+  it.each([null, "", "-"])("🔴 an unknown brand (%j) never agrees", (brand) => {
+    expect(
+      lookAlikeWords({
+        candidate: card("1", "- K10 HE Keyboard"),
+        model: null,
+        brand,
+        names: ["K10HE"],
+        partNumbers: [],
+      }),
+    ).toBe(0);
+  });
+  it.each([
+    "Keychron Keycaps for K10 HE Keyboard",
+    "Case for Keychron K10 HE",
+    "Keychron Cover Compatible with K10 HE",
+    "Keychron Palm Rest, Fits K10 HE",
+  ])("🔴 what it is made for is not what it is: %s", (title) => {
+    expect(words({ ...K10, name: "KEYCHRON K10HE BK", title })).toBe(0);
+  });
+  it("🔴 a word starts where a word of the title does", () => {
+    // "ExhausT FITTING" holds TFITTING, and is another product.
+    expect(
+      words({
+        brand: "Bitspower",
+        name: "T-FITTING MATTE BLK",
+        title: "Bitspower Water Exhaust Fitting, Matte Black",
+      }),
+    ).toBe(0);
+  });
+  it("🔴 a listing stating another part number is not alike", () => {
+    const pair = { ...K10, name: "KEYCHRON K10HE BK" };
+    expect(words({ ...pair, model: "K10P-H1" })).toBe(0);
+    // Its own words for the product, or none, say nothing against it.
+    for (const model of ["K10 HE Full Size", "K10HE", "K10H-F4-US"])
+      expect(words({ ...pair, model })).toBe(1);
+  });
+  it.each([
+    ["32GB USB FLASH DRIVE", "SanDisk 64 GB USB Flash Drive", 0],
+    ["4TB FLASH DRIVE", "SanDisk 2TB Flash Drive", 0],
+    ["16GB/1TB FLASH DRIVE", "SanDisk Flash Drive 16GB 1TB Kit 512GB", 4],
+    ["32GB FLASH DRIVE", "SanDisk Flash Drive 32 GB (2 x 16GB)", 3],
+    ["256GB USB FLASH DRIVE", "SanDisk USB Flash Drive", 3],
+  ])("🔴 another capacity is another product: %s, %s", (name, title, held) => {
+    expect(words({ brand: "SanDisk", name, title })).toBe(held);
+  });
+  it("🔴 a capacity contradicts it whichever name states it", () => {
+    const pair = { brand: "SanDisk", title: "SanDisk 64GB Flash Drive" };
+    const knownName = "SanDisk Flash Drive";
+    expect(words({ ...pair, name: "32GB FLASH DRIVE", knownName })).toBe(0);
+  });
+  it("counts the better of the two names", () => {
+    expect(words({ ...K10, name: "KYCHRN KBRD" })).toBe(0);
+    expect(
+      words({
+        ...K10,
+        name: "KYCHRN KB",
+        knownName: "Keychron K10HE Keyboard",
+      }),
+    ).toBe(2);
+  });
+});
+
+const BARCODE = "735858550444";
+const ANOTHER = "036000291452";
+
+const page = (
+  barcode: string | null,
+  extra: Partial<ParsedProduct> = {},
+): ParsedProduct => ({
+  barcode,
+  additionalBarcodes: [],
+  priceCents: null,
+  inStock: null,
+  title: null,
+  sellerName: null,
+  isFirstParty: null,
+  unverifiableReason: null,
+  category: null,
+  ...extra,
+});
+
+interface Store {
+  /** What each query answers; any other finds nothing. */
+  readonly searches: Readonly<Record<string, readonly ParsedCandidate[]>>;
+  /** What each listing's page says, by its id; any other publishes ANOTHER. */
+  readonly pages?: Readonly<Record<string, ParsedProduct>>;
+  /** Queries and listings nobody could read. */
+  readonly unread?: readonly string[];
+}
+
+/** One item resolved at `store`, with every url asked for. */
+async function resolve(
+  item: Partial<ResolveRequest>,
+  store: Store,
+  {
+    adapter = amazonAdapter,
+    options = {},
+    lastAttempt = false,
+  }: {
+    adapter?: RetailerAdapter;
+    options?: Partial<typeof DEFAULT_OPTIONS>;
+    lastAttempt?: boolean;
+  } = {},
+) {
+  const asked: string[] = [];
+  const idOf = (url: string): string => url.split("/").at(-1) ?? "";
+  const fetcher: Fetcher & { liveRequestCount: number } = {
+    liveRequestCount: 0,
+    pagesDelivered: 0,
+    fetch(url: string): Promise<FetchResult> {
+      asked.push(idOf(url));
+      this.liveRequestCount++;
+      return (store.unread ?? []).includes(idOf(url))
+        ? Promise.reject(new FetchFailed(url, undefined, null, 1))
+        : Promise.resolve({ url, body: url, cached: false, attempts: 1 });
+    },
+  };
+  const r = await resolveItem(
+    { barcode: BARCODE, clientSku: "1", ...item },
+    {
+      ...adapter,
+      buildSearchUrl: (query) => `https://www.amazon.com/s/${query}`,
+      parseSearchResults: (url) => [...(store.searches[idOf(url)] ?? [])],
+      parseProductPage: (url) => store.pages?.[idOf(url)] ?? page(ANOTHER),
+    },
+    fetcher,
+    { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: null, ...options },
+    createProbeMemory(),
+    undefined,
+    lastAttempt,
+  );
+  return { r, asked, requests: () => fetcher.liveRequestCount };
+}
+
+const itemOf = (pair: Pair): Partial<ResolveRequest> => ({
+  brand: pair.brand,
+  productName: pair.name,
+  partNumber: pair.partNumber,
+  knownName: pair.knownName ?? null,
+});
+const K10HE = A_PERSON[3] as Pair;
+const NAMED = card("B0LOOKSIT0", K10HE.title);
+const NO_BARCODE = page(null);
+
+describe("a listing that looks like the product and publishes no barcode", () => {
+  it.each(A_PERSON)(
+    "🔑 $brand $name, found by its barcode, goes to a person",
+    async (pair) => {
+      const { r } = await resolve(itemOf(pair), {
+        searches: { [BARCODE]: [card("B0LOOKSIT0", pair.title)] },
+        pages: { B0LOOKSIT0: page(null, { model: pair.model ?? null }) },
+      });
+      expect(r).toMatchObject({
+        outcome: "unverifiable",
+        failure: null,
+        match: {
+          itemId: "B0LOOKSIT0",
+          retailerBarcode: null,
+          priceCents: 4999,
+          unverifiableReason: LOOK_ALIKE_REASON,
+        },
+      });
+    },
+  );
+
+  it("🔑 goes to a person when the client's name finds it", async () => {
+    const { r } = await resolve(itemOf(K10HE), {
+      searches: { [K10HE.name]: [NAMED] },
+      pages: { B0LOOKSIT0: NO_BARCODE },
+    });
+    expect(r.outcome).toBe("unverifiable");
+    expect(r.match?.itemId).toBe("B0LOOKSIT0");
+  });
+
+  it.each<[Pair, ParsedProduct]>([
+    ...NOT_CARRIED.map((pair): [Pair, ParsedProduct] => [
+      pair,
+      page(null, { model: pair.model ?? null }),
+    ]),
+    [PHANTEKS, page(ANOTHER, { model: PHANTEKS.model ?? null })],
+    [APPLE, page(ANOTHER)],
+  ])("🔴 $brand $name stays not carried", async (pair, says) => {
+    const { r } = await resolve(itemOf(pair), {
+      searches: {
+        // The best-ranked is another monitor: were it the screen protector,
+        // its title's 27G10 is part-number evidence, as it always was.
+        [pair.name]: [
+          card("B0SIBLING0", `${pair.brand} ${pair.name.replace("27G10", "")}`),
+          card("B0LOOKSIT0", pair.title),
+        ],
+      },
+      pages: { B0LOOKSIT0: says },
+    });
+    expect(r).toMatchObject({
+      outcome: "not-found",
+      match: null,
+      failure: null,
+    });
+  });
+
+  it("🔴 is never one whose page publishes another barcode", async () => {
+    const { r } = await resolve(itemOf(K10HE), {
+      searches: { [K10HE.name]: [NAMED] },
+      pages: { B0LOOKSIT0: page(ANOTHER) },
+    });
+    expect(r.outcome).toBe("not-found");
+  });
+
+  it.each<[string, ParsedCandidate, ParsedProduct]>([
+    ["card", card("B0LOOKSIT0", `${K10HE.title} (Renewed)`), NO_BARCODE],
+    ["page", NAMED, page(null, { secondHand: true })],
+  ])("🔴 is never a second-hand one, by its %s", async (_, listing, says) => {
+    const { r } = await resolve(itemOf(K10HE), {
+      searches: { [K10HE.name]: [listing] },
+      pages: { B0LOOKSIT0: says },
+    });
+    expect(r.outcome).toBe("not-found");
+    expect(r.failure).toBeNull();
+  });
+
+  it("🔴 is never a partial match", async () => {
+    const { r } = await resolve(itemOf(K10HE), {
+      searches: { [K10HE.name]: [{ ...NAMED, partialMatch: true }] },
+      pages: { B0LOOKSIT0: NO_BARCODE },
+    });
+    expect(r.outcome).toBe("not-found");
+  });
+
+  it.each<[string, Partial<ResolveRequest>]>([
+    ["brand", { ...itemOf(K10HE), brand: null }],
+    ["name", { ...itemOf(K10HE), productName: null }],
+  ])("🔴 an item with no %s is decided as before", async (_, item) => {
+    const { r } = await resolve(item, {
+      searches: { [BARCODE]: [NAMED] },
+      pages: { B0LOOKSIT0: NO_BARCODE },
+    });
+    expect(r.outcome).toBe("not-found");
+  });
+
+  it("keeps the reason its own page gives", async () => {
+    const { r } = await resolve(itemOf(K10HE), {
+      searches: { [BARCODE]: [NAMED] },
+      pages: { B0LOOKSIT0: page(null, { unverifiableReason: "discontinued" }) },
+    });
+    expect(r.match?.unverifiableReason).toBe("discontinued");
+  });
+
+  it.each([LOOK_ALIKE_REASON, SUB_BRAND_REASON])(
+    "🔴 the reason fits the gateway's limit: %s",
+    (reason) => {
+      expect(reason.length).toBeLessThanOrEqual(MAX_UNVERIFIABLE_REASON_LENGTH);
+    },
+  );
+
+  it("is the one holding the most of the name's words", async () => {
+    const pair = A_PERSON[0] as Pair;
+    const { r } = await resolve(
+      { ...itemOf(pair), productName: "MAGICMOUNT SELECT VENT PHONE" },
+      {
+        searches: {
+          [BARCODE]: [
+            card("B0THREE000", "Scosche MagicMount Select Vent"),
+            card("B0FOUR0000", "Scosche MagicMount Select Vent Phone Mount"),
+          ],
+        },
+        pages: { B0THREE000: NO_BARCODE, B0FOUR0000: NO_BARCODE },
+      },
+    );
+    expect(r.match?.itemId).toBe("B0FOUR0000");
+  });
+
+  it("🔴 where a part number must come with its brand, one found by name still can be", async () => {
+    const at = { adapter: { ...bhAdapter, hosts: amazonAdapter.hosts } };
+    const searches = { [K10HE.name]: [NAMED] };
+    const alike = await resolve(
+      itemOf(K10HE),
+      { searches, pages: { B0LOOKSIT0: NO_BARCODE } },
+      at,
+    );
+    expect(alike.r.outcome).toBe("unverifiable");
+    // Otherwise it is no candidate, as before.
+    const other = await resolve(
+      { ...itemOf(K10HE), brand: "Epomaker" },
+      { searches, pages: { B0LOOKSIT0: NO_BARCODE } },
+      at,
+    );
+    expect(other.r.outcome).toBe("not-found");
+    expect(other.asked).not.toContain("B0LOOKSIT0");
+  });
+});
+
+describe("a look-alike never takes the place of a better answer", () => {
+  it("🔴 a verified listing wins, whichever was read first", async () => {
+    const { r } = await resolve(itemOf(K10HE), {
+      searches: {
+        [BARCODE]: [NAMED],
+        [K10HE.name]: [card("B0PROVEN00", "Mechanical Board")],
+      },
+      pages: { B0LOOKSIT0: NO_BARCODE, B0PROVEN00: page(BARCODE) },
+    });
+    expect(r.outcome).toBe("verified");
+    expect(r.match?.itemId).toBe("B0PROVEN00");
+  });
+
+  it("🔴 a listing with the part number and no barcode keeps its place", async () => {
+    const { r } = await resolve(itemOf(K10HE), {
+      searches: {
+        [`Keychron ${K10HE.partNumber}`]: [
+          NAMED,
+          card("B0PARTNO00", `Keychron K10HE ${K10HE.partNumber}`),
+        ],
+      },
+      pages: { B0LOOKSIT0: NO_BARCODE, B0PARTNO00: NO_BARCODE },
+    });
+    expect(r.match).toMatchObject({
+      itemId: "B0PARTNO00",
+      unverifiableReason: null,
+    });
+  });
+
+  it("🔴 but one whose page publishes another barcode does not", async () => {
+    const { r } = await resolve(itemOf(K10HE), {
+      searches: {
+        [BARCODE]: [NAMED],
+        [`Keychron ${K10HE.partNumber}`]: [
+          card("B0PARTNO00", `Keychron Board ${K10HE.partNumber}`),
+        ],
+      },
+      pages: { B0LOOKSIT0: NO_BARCODE, B0PARTNO00: page(ANOTHER) },
+    });
+    expect(r.outcome).toBe("unverifiable");
+    expect(r.match).toMatchObject({
+      itemId: "B0LOOKSIT0",
+      unverifiableReason: LOOK_ALIKE_REASON,
+    });
+  });
+});
+
+describe("where something went unread, today's rule stands", () => {
+  const searches = {
+    [BARCODE]: [NAMED],
+    [K10HE.name]: [card("B0OTHER000", "Desk Lamp")],
+  };
+  const pages = { B0LOOKSIT0: NO_BARCODE };
+
+  it.each<[string, readonly string[]]>([
+    ["an unanswered search", [K10HE.name]],
+    ["an unread page", ["B0OTHER000"]],
+  ])(
+    "🔴 %s is a failure on both tries, never a look-alike",
+    async (_, unread) => {
+      for (const lastAttempt of [false, true]) {
+        const { r } = await resolve(
+          itemOf(K10HE),
+          { searches, pages, unread },
+          { lastAttempt },
+        );
+        expect(r.outcome).toBe("not-found");
+        expect(r.match).toBeNull();
+        expect(r.failure).not.toBeNull();
+      }
+    },
+  );
+
+  it("🔴 and a listing whose page nobody read is not one", async () => {
+    const { r } = await resolve(itemOf(K10HE), {
+      searches,
+      pages,
+      unread: ["B0LOOKSIT0"],
+    });
+    expect(r.outcome).toBe("not-found");
+    expect(r.failure).toMatch(/could not be read/);
+  });
+});
+
+describe("the one page more", () => {
+  /** Two listings of other products in the way, and no page for the rest. */
+  const inTheWay = ["B0OTHER001", "B0OTHER002"].map((id) =>
+    card(id, `Keychron K10HE BK ${id}`, { partialMatch: false }),
+  );
+  const LATER = ["B0LATER001", "B0LATER002"].map((id) => card(id, K10HE.title));
+  const searches = { [K10HE.name]: [...inTheWay, ...LATER] };
+  const run = (
+    pages: Readonly<Record<string, ParsedProduct>>,
+    unread: readonly string[] = [],
+  ) =>
+    resolve(
+      itemOf(K10HE),
+      { searches, pages, unread },
+      { options: { maxProbes: 2 } },
+    );
+
+  it("🔑 is opened past the item's pages, and counted", async () => {
+    const { r, asked, requests } = await run({ B0LATER001: NO_BARCODE });
+    expect(r.outcome).toBe("unverifiable");
+    expect(r.match?.itemId).toBe("B0LATER001");
+    expect(asked.filter((id) => id.startsWith("B0"))).toEqual([
+      "B0OTHER001",
+      "B0OTHER002",
+      "B0LATER001",
+    ]);
+    expect(r.probes).toBe(3);
+    expect(r.requests).toBe(requests());
+  });
+
+  it("🔴 is one, never two", async () => {
+    const { r, asked } = await run({ B0LATER002: NO_BARCODE });
+    expect(r).toMatchObject({ outcome: "not-found", failure: null });
+    expect(asked).not.toContain("B0LATER002");
+  });
+
+  it("🔑 proves the item where it publishes its barcode", async () => {
+    const { r } = await run({ B0LATER001: page(BARCODE) });
+    expect(r.outcome).toBe("verified");
+    expect(r.match?.itemId).toBe("B0LATER001");
+  });
+
+  it("🔴 is a failure where nobody could read it, never a miss", async () => {
+    const { r } = await run({}, ["B0LATER001"]);
+    expect(r.outcome).toBe("not-found");
+    expect(r.failure).toMatch(/1 of 3 product pages could not be read/);
+  });
+
+  it("🔴 is not opened where one already read looks like the product", async () => {
+    const { r, asked } = await run({ B0OTHER002: NO_BARCODE });
+    expect(r.match?.itemId).toBe("B0OTHER002");
+    expect(asked).not.toContain("B0LATER001");
+  });
+
+  it("🔴 is not opened for a listing that does not look like it", async () => {
+    const { asked } = await resolve(
+      itemOf(K10HE),
+      {
+        searches: {
+          [K10HE.name]: [...inTheWay, card("B0LAMP0000", "Desk Lamp")],
+        },
+      },
+      { options: { maxProbes: 2 } },
+    );
+    expect(asked).not.toContain("B0LAMP0000");
+  });
+});
+
+describe("a sub-brand, where a part number must come with its brand", () => {
+  const BH: RetailerAdapter = { ...bhAdapter, hosts: amazonAdapter.hosts };
+  const DELL = {
+    brand: "Dell",
+    productName: '**27" IPS AW2723DF MON/G',
+    partNumber: "AW2723DF",
+  };
+  const ALIENWARE = card(
+    "B0ALIEN000",
+    'Alienware AW2723DF 27" 1440p 280Hz Gaming Monitor (Lunar Light)',
+    { model: "AW2723DF" },
+  );
+  const at = (
+    item: Partial<ResolveRequest>,
+    listing: ParsedCandidate,
+    says: ParsedProduct,
+    adapter = BH,
+  ) =>
+    resolve(
+      item,
+      {
+        searches: { [item.partNumber ?? ""]: [listing] },
+        pages: { B0ALIEN000: says },
+      },
+      { adapter },
+    );
+
+  it("🔑 goes to a person by the client's own part number, for one page", async () => {
+    const { r, asked } = await at(DELL, ALIENWARE, NO_BARCODE);
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
+      probes: 1,
+      match: { itemId: "B0ALIEN000", unverifiableReason: SUB_BRAND_REASON },
+    });
+    expect(asked.filter((id) => id === "B0ALIEN000")).toHaveLength(1);
+  });
+
+  it("🔑 is proven where its page publishes the barcode", async () => {
+    const { r } = await at(DELL, ALIENWARE, page(BARCODE));
+    expect(r.outcome).toBe("verified");
+  });
+
+  it.each<[string, Partial<ResolveRequest>, ParsedCandidate, ParsedProduct]>([
+    ["its page publishes another barcode", DELL, ALIENWARE, page(ANOTHER)],
+    ["it is second-hand", DELL, { ...ALIENWARE, secondHand: true }, NO_BARCODE],
+    [
+      "it is a partial match",
+      DELL,
+      { ...ALIENWARE, partialMatch: true },
+      NO_BARCODE,
+    ],
+    [
+      "its model only holds the part number",
+      DELL,
+      { ...ALIENWARE, model: "AW2723DF-B" },
+      NO_BARCODE,
+    ],
+  ])("🔴 is not carried where %s", async (_, item, listing, says) => {
+    const { r } = await at(item, listing, says);
+    expect(r).toMatchObject({ outcome: "not-found", failure: null });
+  });
+
+  it.each([
+    ["60090", "Celestron Binoculars"],
+    ["29538", "C2G Cable"],
+    ["29538291", "C2G Cable"],
+    ["AS012", "Aquatica Port"],
+    ["MONITOR", "Aquatica Port"],
+  ])(
+    "🔴 part number %s names no product without its brand",
+    async (partNumber, title) => {
+      const { r, asked } = await at(
+        { ...DELL, partNumber },
+        { ...ALIENWARE, title, brand: "Other", model: partNumber },
+        NO_BARCODE,
+      );
+      expect(r).toMatchObject({ outcome: "not-found", failure: null });
+      expect(asked).not.toContain("B0ALIEN000");
+    },
+  );
+});

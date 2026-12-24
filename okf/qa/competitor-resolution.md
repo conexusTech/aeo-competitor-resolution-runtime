@@ -3008,6 +3008,28 @@ never verified.
 
 ---
 
+### Check: resolution-sub-brand-goes-to-a-person
+
+**Requirement:** A product B&H lists under its sub-brand goes to a person
+**Surface:** `isUniquePartNumber` (`src/ranking.ts`), `orLookAlike` in `resolveItem`
+**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "a sub-brand, where a part number must come with its brand"
+
+**Do**
+
+```bash
+npx vitest run test/look-alike-goes-to-a-person.spec.ts -t "a sub-brand"
+```
+
+**Expect**
+
+All pass. Alienware's AW2723DF goes to a person for Dell's row for one page, and is proven
+where its page publishes the barcode. Another barcode, a second-hand or partial match,
+`AW2723DF-B`, and the part numbers `60090`, `29538`, `29538291`, `AS012` and `MONITOR`
+are not carried, and those five open no page. 🔴 Mutations: dropping the length, letter or
+digit test each redden their own case.
+
+---
+
 ### Check: resolution-costco-index-read-once-per-run
 
 **Requirement:** Costco's product list is read once per run, not once per item
@@ -3253,6 +3275,72 @@ npx vitest run test/adapter-costco.spec.ts -t "of another kind is not a candidat
 Three pass. The brand's product of another kind, and another brand's product
 sharing words with the item, are not candidates, and an item with neither a
 brand nor a name finds nothing.
+
+---
+
+### Check: resolution-look-alike-goes-to-a-person
+
+**Requirement:** A listing that looks like the product and publishes no barcode goes to a person
+**Surface:** `lookAlikeWords` (`src/ranking.ts`), `orLookAlike` in `resolveItem`
+**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "the words of a look-alike", "a listing that looks like the product and publishes no barcode"
+
+**Do**
+
+```bash
+npx vitest run test/look-alike-goes-to-a-person.spec.ts -t "the words of a look-alike|publishes no barcode"
+```
+
+**Expect**
+
+All pass. Twelve measured listings go to a person with the reason (Scosche, Cooler
+Master, Shelly, Keychron K10 HE, Epomaker, Redragon, Snapmaker, Kiwi Ears, Dell,
+SmallRig, Moza, ASUS), and seven stay not carried (the AOC screen protector, the Lamzu
+skates, the Lenovo screen, a water filter, the 64GB SanDisk, and the Phanteks and the
+renewed iPhone, whose pages publish another barcode). 🔴 Mutations: dropping the brand
+test, the 75% test, the no-barcode test, the second-hand test, the "for" cut, the
+capacity test or the other-part-number test each redden a named test.
+
+---
+
+### Check: resolution-look-alike-never-replaces-better
+
+**Requirement:** A listing that looks like the product and publishes no barcode goes to a person
+**Surface:** `orLookAlike` in `resolveItem`
+**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "a look-alike never takes the place of a better answer", "where something went unread, today's rule stands"
+
+**Do**
+
+```bash
+npx vitest run test/look-alike-goes-to-a-person.spec.ts -t "better answer|today's rule stands"
+```
+
+**Expect**
+
+All pass. A verified listing wins though the look-alike was read first; a listing with
+the part number and no barcode keeps its place, and one publishing another barcode does
+not. With a search unanswered or a page unread the item is a failure on the first try
+and the last. 🔴 Mutation: dropping the unread test reddens both unread cases.
+
+---
+
+### Check: resolution-look-alike-one-page-more
+
+**Requirement:** One page more is opened for a listing that looks like the product
+**Surface:** `orLookAlike` in `resolveItem`
+**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "the one page more"; the ceiling in `test/run.spec.ts`
+
+**Do**
+
+```bash
+npx vitest run test/look-alike-goes-to-a-person.spec.ts -t "the one page more"
+```
+
+**Expect**
+
+All pass. With an item's two pages spent on other products, one more is opened, never two:
+`probes` is 3 and `requests` equals what was fetched. Its barcode proves the item; unread,
+the item fails. An item's ceiling is 27 pages. 🔴 Mutation: opening every look-alike
+reddens "is one, never two".
 
 ---
 

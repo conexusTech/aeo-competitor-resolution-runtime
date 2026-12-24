@@ -491,7 +491,7 @@ answer as data, and nothing above the seam names it.
 - GIVEN Amazon, whose search answers a 12-digit barcode, and an item of the client's list
 - WHEN the item is resolved
 - THEN the barcode is the first search, and a listing it returns is proven only by a barcode that listing's own page states
-- AND where that search proves nothing, a listing only it returned is dropped, unless its card or its own page names the part number
+- AND where that search proves nothing, a listing only it returned is dropped, unless its card or its own page names the part number, or it looks like the product by its brand and name
 - AND so 48 unrelated listings cost the item two pages, take none of its other pages, end none of its searches early, and none is a match or a proposal
 - AND one of them that a later search returns as well competes like any other
 - AND at Best Buy and B&H, which mark or drop their look-alikes, the barcode's own listing still goes to a person when its page publishes no barcode
@@ -726,10 +726,19 @@ belongs to another brand's product there.
 #### Scenario: At B&H a part number names a product only with its brand
 - GIVEN a B&H listing whose part number equals the item's but whose brand is another's
 - WHEN a run resolves the item
-- THEN that listing is never opened and never proposed
+- THEN that listing is never opened and never proposed, unless the part number is the client's own and long enough to be one product's alone (7 characters or more, letters and digits both)
 - AND where the item's brand is unknown, such a listing goes to a person and is never verified
 
 **Checked by:** resolution-bh-another-brands-part-number-is-not-a-candidate, resolution-bh-unknown-brand-goes-to-a-person
+
+#### Scenario: A product B&H lists under its sub-brand goes to a person
+- GIVEN Dell's monitor AW2723DF, which B&H lists as Alienware with that exact model and no barcode
+- WHEN a run resolves the item
+- THEN the listing goes to a person, with B&H's own reason or "matched by part number under another brand: the page publishes no barcode"
+- AND it is proven where its page publishes the client's barcode, and not carried where it publishes another
+- AND a part number that is short or all digits (`60090`, `29538`) names nothing without its brand, as before
+
+**Checked by:** resolution-sub-brand-goes-to-a-person
 
 ## Costco
 
@@ -796,6 +805,24 @@ the largest, about 3 MB.
 - AND a page whose barcode disagrees, whose model is another product's, lists several models, or whose listing is renewed or refurbished is never proposed
 
 **Checked by:** resolution-amazon-page-model-goes-to-a-person
+
+#### Scenario: A listing that looks like the product and publishes no barcode goes to a person
+- GIVEN an item nothing proved and no listing names the part number of, and a listing whose page was read, publishes no barcode and states no other part number
+- WHEN the listing's brand agrees and its title holds 75% of the telling words of the client's name, or of the name another store uses: two at least, or one with a digit
+- THEN it goes to a person instead of being filed as not carried, or instead of a listing whose page publishes another barcode, with the reason "matched by brand and name only: the page publishes no barcode or part number"
+- AND it is never a match, and one that is proven, or that names the part number, keeps its place over it
+- AND an accessory ("Skates for Lamzu Maya"), another capacity, a second-hand listing, a partial match or one publishing another barcode is never one
+- AND an item with an unanswered search or an unread page is a failure and is asked again, as before, on the last try too
+
+**Checked by:** resolution-look-alike-goes-to-a-person, resolution-look-alike-never-replaces-better
+
+#### Scenario: One page more is opened for a listing that looks like the product
+- GIVEN an item nothing proved, none of whose opened listings looks like the product
+- WHEN a listing nobody opened does, by its search result
+- THEN that one page is opened past the item's own, never a second, and is counted in the item's requests
+- AND it proves the item where it publishes the client's barcode, and makes the item a failure where nobody could read it
+
+**Checked by:** resolution-look-alike-one-page-more
 
 #### Scenario: Costco's own item numbers never prove a pairing
 - GIVEN a Costco page that states Costco's internal numbers beside the barcodes of the items it sells

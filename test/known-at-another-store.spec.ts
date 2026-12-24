@@ -1283,20 +1283,23 @@ describe("Costco: its index is looked up by the known name, before the client's"
   it("🔴 the known name's two pages take none of the client's three", async () => {
     const row = { productName: "AIRPODS PRO 3" };
     const own = await resolve("none", row);
-    expect(own.opened).toHaveLength(3);
+    // Its three, and the one page more of a listing that looks like the item.
+    expect(own.opened).toHaveLength(3 + 1);
     const { r, opened } = await resolve("none", {
       ...row,
       knownName: "Apple - 11-inch iPad A16 chip with Wi-Fi - 128GB - Blue",
     });
-    expect(opened).toHaveLength(5);
+    expect(opened).toHaveLength(2 + 3 + 1);
     expect(opened.slice(2)).toEqual(own.opened);
     // Every page answered, and none agreed.
     expect(r.outcome).toBe("not-found");
     expect(r.failure).toBeNull();
 
-    // Costco's page for it is none of those three, and second by its name.
+    // Costco's page for it is none of those three but the one more, and second
+    // by its known name.
     const pro = id(/airpods pro 3/);
-    expect((await resolve(pro, row)).r.outcome).toBe("not-found");
+    expect(own.opened[3]).toContain(pro);
+    expect((await resolve(pro, row)).r.outcome).toBe("verified");
     const proven = await resolve(pro, {
       ...row,
       knownName:

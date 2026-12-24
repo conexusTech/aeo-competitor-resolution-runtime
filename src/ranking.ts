@@ -477,6 +477,138 @@ export function brandAgrees(
   return brandWord(candidate.brand ?? candidate.title) === want;
 }
 
+/**
+ * A colour or a pack size: a listing of the product often leaves either out.
+ * Not `BLU` or `IVORY`: they are all that names a "Shelly BLU H&T ZB Ivory".
+ */
+const COLOUR_OR_PACK =
+  /^(?:BK|BLK|BCK|BLACK|WH|WT|WHT|WHITE|BLUE|RED|PINK|GREEN|GR[AE]?Y|SLV|SILVER|\d*(?:PK|PACK))$/;
+
+/** What follows is what a product is made for, not what it is. */
+const MADE_FOR = /\b(?:for|fits|compatible)\b/i;
+const whatItIs = (text: string): string => text.split(MADE_FOR)[0] ?? "";
+
+const lettersAndDigits = (text: string): string =>
+  text.toUpperCase().replace(/[^A-Z0-9]/g, "");
+const wordsOf = (text: string, between: RegExp): string[] =>
+  text.split(between).map(lettersAndDigits).filter(Boolean);
+
+/** Does the title state another capacity, and not one the name states? */
+function anotherCapacity(name: string, title: string): boolean {
+  const capacities = (text: string): string[] =>
+    (text.match(/\d+(?:\.\d+)?\s*[GT]B\b/gi) ?? []).map((value) =>
+      value.toUpperCase().replace(/\s/g, ""),
+    );
+  const [ours, theirs] = [capacities(name), capacities(title)];
+  return (
+    ours.some((value) => !theirs.includes(value)) &&
+    theirs.some((value) => !ours.includes(value))
+  );
+}
+
+/** The fewest letters and digits that make a part number one product's alone. */
+const MIN_UNIQUE_PART_NUMBER_CHARS = 7;
+
+/**
+ * Is a listing's stated model the client's own part number, and one no other
+ * brand is likely to use: 7 characters or more, letters and digits both?
+ *
+ * 🔑 What tells a sub-brand (Dell's `AW2723DF`, listed as Alienware) from an
+ * unrelated product (`60090`: a wrist rest's, and a pair of binoculars').
+ */
+export function isUniquePartNumber(model: string, partNumber: string): boolean {
+  const own = normalisePageModel(partNumber);
+  return (
+    normalisePageModel(model) === own &&
+    alphanumericLength(own) >= MIN_UNIQUE_PART_NUMBER_CHARS &&
+    /[A-Z]/.test(own) &&
+    /\d/.test(own)
+  );
+}
+
+/** The share of a name's telling words a look-alike's title holds. */
+const LOOK_ALIKE_SHARE = 0.75;
+
+/**
+ * How many telling words of the item's name a listing's title holds, where the
+ * listing looks like the product by its brand and name — else `0`.
+ *
+ * 🔴 **Never proof, and never part-number evidence**: it sends a listing whose
+ * page publishes no barcode to a person, instead of filing the item as not
+ * carried (measured 2026-12-24: about 14 of Amazon's 85 misses).
+ *
+ * - The brand agrees on its first word, stated or leading the title, or stands
+ *   whole from the title's second or third word ("Linsoul Kiwi Ears …", never
+ *   "Extreme Pro Micro SDXC" for Micro Center). An unknown one never does,
+ *   unlike `brandAgrees`.
+ * - 75% of the name's telling words are in the title: two at least, or one with
+ *   a digit. The better of the names counts. Not telling: the brand, a colour or
+ *   pack size, a single letter, and two letters with no digit.
+ * - It contradicts no capacity a name states (`32GB`, `4TB`).
+ * - Only what stands before "for", "fits" or "compatible" is read, so a case
+ *   for the product is not the product.
+ * - It states no other part number: one that is not the item's, nor its name's,
+ *   nor holds or is held by either (`Galaxy100`, `AZAS012` for `AS012`).
+ */
+export function lookAlikeWords(input: {
+  readonly candidate: ParsedCandidate;
+  /** The model its page states, else its card's. */
+  readonly model: string | null;
+  readonly brand: string | null;
+  /** What the item is called, by the client and by another store. */
+  readonly names: readonly string[];
+  readonly partNumbers: readonly string[];
+}): number {
+  const { candidate, names, partNumbers } = input;
+  const brand = brandWord(input.brand ?? "");
+  // A shorter word names the product only whole; a longer one also run
+  // together or cut short, from where a word starts: `K10HE` in "K10 HE".
+  const title = wordsOf(whatItIs(candidate.title), /[^a-z0-9]+/i);
+  const holds = (word: string): boolean =>
+    word.length < 4
+      ? title.includes(word)
+      : title.some((_, i) => title.slice(i).join("").startsWith(word));
+  const brandWords = wordsOf(input.brand ?? "", /\s+/);
+  const lead = wordsOf(whatItIs(candidate.title), /\s+/);
+  const agrees =
+    brandWord(candidate.brand ?? "") === brand ||
+    lead[0] === brand ||
+    [1, 2].some((at) => brandWords.every((word, i) => lead[at + i] === word));
+  if (brand === "" || !agrees) return 0;
+  if (names.some((name) => anotherCapacity(name, candidate.title))) return 0;
+
+  const stated = lettersAndDigits(normalisePageModel(input.model ?? ""));
+  if (
+    looksLikePartNumber(input.model ?? "") &&
+    ![...partNumbers, ...names]
+      .map(lettersAndDigits)
+      .some(
+        (own) =>
+          own.length >= MIN_PAGE_MODEL_CHARS &&
+          (own.includes(stated) || stated.includes(own)),
+      )
+  ) {
+    return 0;
+  }
+
+  const held = names.map((name) => {
+    const telling = new Set(
+      wordsOf(whatItIs(name), /[\s,/()+]+/).filter(
+        (word) =>
+          !brandWords.includes(word) &&
+          !COLOUR_OR_PACK.test(word) &&
+          (word.length > 2 || (word.length === 2 && /\d/.test(word))),
+      ),
+    );
+    const found = [...telling].filter(holds);
+    return found.length >= telling.size * LOOK_ALIKE_SHARE &&
+      (found.length >= 2 || found.some((word) => /\d/.test(word)))
+      ? found.length
+      : 0;
+  });
+  return Math.max(0, ...held);
+}
+
 /** Probe first-party listings before marketplace ones at equal evidence. */
 export function probeOrder(
   ranked: readonly { candidate: ParsedCandidate; score: number }[],
