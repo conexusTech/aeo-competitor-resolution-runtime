@@ -1365,13 +1365,14 @@ async function resolveCounted(
       probes,
       requests: fetcher.liveRequestCount,
     };
-    // 🔴 A search nobody answered may hold the new listing, as an unread page may.
+    // 🔴 A search nobody answered may hold the new listing, as an unread page may,
+    // and so may one never asked because identifying the item failed.
     const unseen =
       unreadNew.size +
       unreadApart.size +
       tally.unfetched +
       tally.notAResultsPage;
-    if (secondHandApart === null || unseen > 0)
+    if (secondHandApart === null || unseen > 0 || fetchFailed)
       return { ...found, outcome: "not-found", failure };
     const { candidate, page, agreeing } = secondHandApart;
     const match = evidenceApart(candidate, page, agreeing);

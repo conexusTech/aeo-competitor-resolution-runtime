@@ -838,6 +838,7 @@ the largest, about 3 MB.
 - THEN the item is proven on the second-hand listing, with no price and no stock figure
 - AND where a new listing's page is still unread, or any search went unanswered, the item fails and is asked again, and no used listing is filed
 - AND where the client's own words prove a listing, or show one to a person, that listing stands
+- AND where what the item is could not be looked up, it is a failure and is asked for again, not proven on that listing
 
 **Checked by:** resolution-known-part-number-finds-it-second-hand
 

@@ -585,9 +585,10 @@ describe("a second-hand listing that agrees, found by what another store states"
       // The client's own path was asked first, whole.
       expect(r.queriesTried.length).toBeGreaterThan(1);
       expect(r.identity).not.toBeNull();
-      // And where that path had nothing to ask.
+      // 🔴 Never where identifying the item failed: its searches were not asked.
       const bare = await shop.resolve({ knownPartNumbers: [FULL] });
-      expect(bare).toMatchObject({ outcome: "verified", failure: null });
+      expect(bare).toMatchObject({ outcome: "not-found", match: null });
+      expect(bare.failure).toMatch(/could not establish what this item is/);
     },
   );
 
