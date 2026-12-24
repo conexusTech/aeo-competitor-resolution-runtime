@@ -3332,6 +3332,34 @@ reddens both unread cases; dropping the model test reddens "keeps its place over
 
 ---
 
+### Check: resolution-sellers-own-codes-rule-nothing-out
+
+**Requirement:** A seller's own model or barcode does not rule a Newegg listing out
+**Surface:** `QuerySupport.marketplaceCodesMayBeTheSellers`, `contradicts` (`src/ranking.ts`), `isManufacturersGtin` (`src/gtin.ts`), `orLookAlike` in `resolveItem`
+**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "a marketplace listing's own model and barcode, at Newegg"; `test/gtin.spec.ts` — "isManufacturersGtin"; `test/match-review-offers-the-product.spec.ts` — "where a model may be its seller's"
+
+**Do**
+
+```bash
+npx vitest run test/look-alike-goes-to-a-person.spec.ts test/gtin.spec.ts test/match-review-offers-the-product.spec.ts -t "at Newegg|isManufacturersGtin|may be its seller's"
+```
+
+**Expect**
+
+All pass. The Wyze floodlight and the ASUS XC5, under models of their sellers' own, and the
+Satechi mouse, under `482819823528`, go to a person, the last with the reason that the page
+shows only the seller's own code and no barcode in the evidence. A model the title states,
+another product's barcode, one of each, Newegg's own listing and one with no seller known
+stay not carried, and so do both listings at Amazon, Best Buy and B&H. The one page more is
+still opened for a listing nothing is said against: it proves the item, fails it where
+unread, and ruled out leaves the seller's. An unconfirmed listing keeps its place and its
+barcode. 🔴 Mutations: dropping the title test,
+the seller test, the store's own fact, the 2-or-4 range, the check digit, the order after
+other listings, the unread test, the unconfirmed listing's place or the seller's reason each
+redden a named test; so does asking that every barcode, not any, be a manufacturer's.
+
+---
+
 ### Check: resolution-never-offers-another-product
 
 **Requirement:** A listing that is plainly another product is not offered to a person

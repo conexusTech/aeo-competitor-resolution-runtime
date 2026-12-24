@@ -818,6 +818,18 @@ the largest, about 3 MB.
 
 **Checked by:** resolution-look-alike-goes-to-a-person, resolution-look-alike-never-replaces-better
 
+#### Scenario: A seller's own model or barcode does not rule a Newegg listing out
+- GIVEN an item nothing proved, and a Newegg listing sold by someone other than Newegg that looks like the product by its brand and name
+- WHEN all that is against it is a model its own title does not state ("439558643784"), or a barcode no manufacturer issued: a 12-digit one starting 2 or 4, the range kept for a shop's own use, or one whose check digit is wrong
+- THEN it goes to a person instead of being filed as not carried
+- AND where its page shows such a barcode the reason is "matched by brand and name only: the page shows only the seller's own code", and that code is not sent as a barcode that was compared
+- AND a model its title states, another product's real barcode, alone or beside a seller's own, or a listing Newegg itself sells still rules it out
+- AND it comes after every listing nothing is said against, so the one page more is still opened for such a listing first, and what that page proves, or leaves unread, stands as before
+- AND it is never a match, and a listing already going to a person under a disagreeing barcode is still shown with that barcode
+- AND at Best Buy, B&H, Amazon and Costco nothing changes
+
+**Checked by:** resolution-sellers-own-codes-rule-nothing-out
+
 #### Scenario: A listing that is plainly another product is not offered to a person
 - GIVEN an item nothing proved, and a listing whose page publishes no barcode or another one
 - WHEN, before any "for", "fits" or "compatible", its title holds no word of the item's name, nor the item's brand on a listing that names the part number; and it does not state the client's own part number, 7 characters or more with letters and digits
@@ -833,7 +845,7 @@ the largest, about 3 MB.
 #### Scenario: One page more is opened for a listing that looks like the product
 - GIVEN an item nothing proved, none of whose opened listings looks like the product
 - WHEN a listing nobody opened does, by its search result
-- THEN that one page is opened past the item's own, never a second, never one the run already read another barcode on, and is counted in the item's requests
+- THEN that one page is opened past the item's own, never a second, never one the run already read another product's barcode on, and is counted in the item's requests
 - AND it proves the item where it publishes the client's barcode, and makes the item a failure where nobody could read it
 
 **Checked by:** resolution-look-alike-one-page-more

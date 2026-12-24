@@ -198,8 +198,10 @@ slug the image does not carry is refused before anything is bought. Behaviour:
 | `bh` | search, barcode first; a part number needs its brand | yes | 4 | `us` | 150 s | 3 | `www.bhphotovideo.com` |
 | `costco` | its product index | no | 4 | `us` | 280 s | 3 | `www.costco.com` |
 
-🔑 **Every field of the seam is required** but one,
-`barcodeAnswersMayBeUnrelated`, absent where it is not so. The next adapter must
+🔑 **Every field of the seam is required** but two,
+`barcodeAnswersMayBeUnrelated` and `marketplaceCodesMayBeTheSellers` (Newegg's
+only: a marketplace listing's model and barcode may be its seller's own), each
+absent where it is not so. The next adapter must
 state an answer rather than inherit one: `querySupport` (including
 `barcodeIsSearchable` and `partNumberNeedsBrand`), `pacing`, `hosts`,
 `fetchProfile`, `maxProbes`, `productIndex` and `categoryReader`, and on the
