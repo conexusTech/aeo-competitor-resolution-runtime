@@ -855,10 +855,11 @@ the largest, about 3 MB.
 
 **Checked by:** resolution-another-model-is-never-offered
 
-#### Scenario: Another model of the item's family is opened last
+#### Scenario: Another model of the item's family is opened after the rest of it
 - GIVEN a listing whose part number only starts as the item's does, and is neither the item's for another region nor one another store proved
 - WHEN its title also lacks a number of the item's name: LG's G6 and C6 for the C4
-- THEN every other listing's page is opened before its own, for no page more, and it is still opened where nothing else is left
+- THEN the listings of the family ranked beside it are opened before it, for no page more, and it is still opened where they leave a page
+- AND no other listing ever passes it: one with nothing of the item's part number keeps its rank, so Corsair's `CMH32GX5M2B5600C36WK` for `CMH32GX5M2B56WK` is opened before any unrelated kit
 - AND a listing whose title holds those numbers, or an item whose name has none, keeps its place: two listings proven under another part number do (a 32GB card, a mouse mat)
 - AND whichever is opened, only the client's barcode proves it
 

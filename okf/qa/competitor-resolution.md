@@ -3429,9 +3429,9 @@ another barcode, or only of this item's, each redden a named test.
 
 ### Check: resolution-another-model-is-opened-last
 
-**Requirement:** Another model of the item's family is opened last
+**Requirement:** Another model of the item's family is opened after the rest of it
 **Surface:** `isAnotherModel` (`src/ranking.ts`), the page loop of `resolveItem`
-**Automated:** `test/match-review-offers-the-product.spec.ts` — "what is another model of the item's family", "another model of the item's family is opened last"
+**Automated:** `test/match-review-offers-the-product.spec.ts` — "what is another model of the item's family", "another model of the item's family is opened after the rest of it"
 
 **Do**
 
@@ -3443,10 +3443,13 @@ npx vitest run test/match-review-offers-the-product.spec.ts -t "another model of
 
 All pass. With three pages to open, LG's C4 comes before the B6, G6 and C6: the client's barcode
 on it proves the item in one page, and another product's leaves it not carried after three. A G6
-is still opened where only it is left, and proven if it publishes the client's barcode. The two
-products production proved under another part number (Razer's Atlas Pro, SanDisk's 32GB card) are
-opened before four unrelated listings. 🔴 Mutations: opening in the old order; and dropping any
-one condition (the evidence, the part number named, the contradiction, the region, the known part
+is still opened after it, and proven if it publishes the client's barcode. At Newegg and at Best
+Buy, with more unrelated listings than pages, Corsair's kit under another spelling of its part
+number, and the two products production proved under another part number (Razer's Atlas Pro,
+SanDisk's 32GB card), are opened first; so is a G6 where a C4, new or renewed, ranks below the
+unrelated ones. 🔴 Mutations: opening in the old order; putting such a listing after every other;
+letting it change places with one of its family ranked below unrelated ones; and dropping any one
+condition (the evidence, the part number named, the contradiction, the region, the known part
 numbers, a name to go by, a number the title lacks, every name rather than one) each redden a
 named test.
 
