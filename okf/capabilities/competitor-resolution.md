@@ -736,7 +736,8 @@ the largest, about 3 MB.
 #### Scenario: A Costco product is also looked up by the name another store uses
 - GIVEN an item whose client name Costco's list does not know ("MBA E26 13/M5/16/1TB SV"), and the name another store's proven listing uses
 - WHEN the item is looked up in Costco's list
-- THEN the products matching either name are one list, the client's first, and at most 3 of their pages are read
+- THEN the two products that name matches best are opened first, and end the item where one publishes its barcode
+- AND otherwise it is looked up by the client's name exactly as before, with its own 3 pages
 - AND the pairing is proven only by a barcode Costco's page publishes
 
 **Checked by:** resolution-costco-looked-up-by-the-known-name
@@ -783,15 +784,30 @@ the largest, about 3 MB.
 
 #### Scenario: What another store proved decides what is asked, never what is proven
 - GIVEN an item whose barcode another store's page proved, and the part numbers that store states for it, at most two
-- WHEN the item is resolved at the next store
-- THEN each of them is searched as it is written, right after the barcode and before the client's own part number, and every search planned before keeps its place
-- AND none is asked twice, whether as the client's own part number, as the other one, or as the barcode in another width
-- AND a listing found by one is proven only by the barcode this store's own page publishes, and the item is still reported under the client's part number and brand
-- AND a listing whose model IS one of them, under the item's brand, ends the search; one naming it whose page publishes no barcode, or another, goes to a person
-- AND a value that is not shaped like a part number ("Doorbell PoE", "1") is searched, ends no search and is evidence for nothing
+- WHEN the item is resolved at the next store, and its barcode proves nothing there
+- THEN each of them is searched as it is written, before the client's own part number, and at most two product pages are opened for them: a listing of the item's brand stating one of them first, then the store's own order
+- AND the item ends there only where a page publishes its barcode, on a listing that is new and still sold
+- AND none is asked twice, whether as what the client's row says, as the other one, or as the barcode in another width, and none under 4 letters or digits is asked
 - AND a job whose values are not a list of at most two part numbers, or whose name is not text of at most 512 characters, is refused naming the item
 
-**Checked by:** resolution-known-part-number-asked-bare, resolution-known-part-number-proves-nothing, resolution-junk-known-value-is-no-evidence, resolution-known-fields-refused-when-malformed
+**Checked by:** resolution-known-part-number-asked-bare, resolution-known-part-number-proves-nothing, resolution-known-fields-refused-when-malformed
+
+#### Scenario: An item found by the client's own words is found whatever another store proved
+- GIVEN an item the client's own part number or name proves, or shows to a person
+- WHEN another store's part numbers for it find other products, listings no longer sold, pages nobody could read, or nothing
+- THEN the client's own words are searched as before, with every page they had, and the same listing is filed with the same alternatives
+- AND nothing another store proved makes that result a failure
+
+**Checked by:** resolution-known-part-number-loses-nothing
+
+#### Scenario: A miss counts what another store proved
+- GIVEN an item the client's own words do not find
+- WHEN a search or a page asked for another store's part number went unanswered
+- THEN the item fails and is asked again, and is never filed as not carried
+- AND where everything was answered, a listing of the item's brand that states that part number exactly and publishes no barcode goes to a person
+- AND one whose barcode disagrees, or that is second-hand, does not, nor does one stating a name that is not shaped like a part number ("Doorbell PoE")
+
+**Checked by:** resolution-miss-counts-what-another-store-proved
 
 #### Scenario: A proven listing is filed with the model its own page states
 - GIVEN a listing whose search result states no model, as every Amazon one, and whose page does
@@ -804,8 +820,8 @@ the largest, about 3 MB.
 #### Scenario: A part number cut at 15 characters is also asked without its cut end
 - GIVEN a client whose file cuts every part number at 15 characters, and an item whose part number is exactly that long ("WDBWLG0120HBK-N")
 - WHEN a store that does not answer a barcode is asked it and answers with nothing
-- THEN it is asked last without the piece the cut went through ("WDBWLG0120HBK")
-- AND never where the part number found a listing or went unanswered, where another store states the part number, or where fewer than 7 characters or no digit would be left
+- THEN, where nothing else proved the item, it is asked last without the piece the cut went through ("WDBWLG0120HBK"), and at most two pages are opened for it
+- AND never where the part number found a listing or went unanswered, where another store states a part number for the item, or where fewer than 7 characters, no digit, or words with a space between them would be left
 
 **Checked by:** resolution-cut-part-number-asked-trimmed
 

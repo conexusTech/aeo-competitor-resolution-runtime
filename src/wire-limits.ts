@@ -73,10 +73,10 @@ export const MAX_QUERY_LENGTH = 500;
  * `queriesTried` and its `queryTrail` may each carry.
  *
  * 🔑 **One ceiling for both lists, because they describe the same attempts**,
- * one as bare strings and one with each attempt's count. A plan asks at most
- * ten (six, the barcode and two known part numbers beside them, and one
- * fallback), so this is never reached by a working plan; it is held so a defect that grew the
- * list cannot cost the batch its finding rides in.
+ * one as bare strings and one with each attempt's count. An item asks at most
+ * ten (six, the barcode, two part numbers other stores state, and one
+ * fallback), so this is never reached by a working plan; it is held so a
+ * defect that grew the list cannot cost the batch its finding rides in.
  */
 export const MAX_QUERY_ATTEMPTS_REPORTED = 50;
 

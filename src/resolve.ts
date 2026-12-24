@@ -11,7 +11,11 @@ import {
   type ProbeOutcome,
   type ResolutionAlternative,
 } from "./alternatives.js";
-import { canQuery, type RetailerAdapter } from "./adapters/types.js";
+import {
+  canQuery,
+  type QuerySupport,
+  type RetailerAdapter,
+} from "./adapters/types.js";
 import { RequestMeter } from "./fetcher/meter.js";
 import {
   FetchFailed,
@@ -35,7 +39,13 @@ import {
   type IdentityProvenance,
   type ProductIdentity,
 } from "./identity/types.js";
-import { barcodeQuery, planSearch, spelledOutName } from "./query-plan.js";
+import {
+  barcodeQuery,
+  planSearch,
+  sameQuery,
+  spelledOutName,
+  trimmedPartNumber,
+} from "./query-plan.js";
 import {
   brandAgrees,
   hasConclusiveCandidate,
@@ -45,6 +55,7 @@ import {
   namesThePartNumber,
   normalisePageModel,
   MIN_EVIDENCE_TO_REPORT,
+  MIN_PAGE_MODEL_CHARS,
   PAGE_MODEL_STRENGTH,
   pageModelNames,
   type PageModelMatch,
@@ -57,6 +68,7 @@ import type {
   ParsedCandidate,
   ParsedProduct,
   ProductIndexEntry,
+  ProductIndexQuery,
 } from "./adapters/types.js";
 
 /**
@@ -311,6 +323,9 @@ export interface ResolveOptions {
  */
 export const BARCODE_STAGE_PROBES = 2;
 
+/** Product pages one look-up apart from the client's own path may open. */
+export const APART_PAGES = 2;
+
 export const DEFAULT_OPTIONS: ResolveOptions = {
   maxProbes: 8,
   candidateFlood: 15,
@@ -348,9 +363,10 @@ export interface ResolveRequest {
    * The part numbers, and the name, that OTHER retailers' listings publishing
    * this item's barcode state.
    *
-   * 🔴 **They decide only what to ask, what to open and what to rank.** Never
-   * the item's identity, and never proof: a pairing is verified by the barcode
-   * this retailer's own page publishes, and by nothing else.
+   * 🔴 **Never the item's identity, and never proof**: a pairing is verified
+   * by the barcode this retailer's own page publishes, and by nothing else.
+   * They are asked apart from the client's own words, which they never reach
+   * — see `askApart`.
    *
    * ⚠️ **Optional, as `productName` is**, and for the same reason.
    */
@@ -405,6 +421,70 @@ async function tryFetch(
 }
 
 /**
+ * Read one listing's page: the product, `"gone"` where the retailer's own page
+ * says it no longer sells it, or `null` where nobody read it — the fetch
+ * failed, or the body was not a product page.
+ */
+async function readListing(
+  fetcher: Fetcher,
+  adapter: RetailerAdapter,
+  url: string,
+): Promise<ParsedProduct | "gone" | null> {
+  const read = (page: string): ParsedProduct | "gone" | null =>
+    adapter.parseProductPage(page) ??
+    (adapter.isNoLongerSoldPage?.(page) === true ? "gone" : null);
+  const { body } = await tryFetch(
+    fetcher,
+    url,
+    adapter.fetchProfile,
+    (page) => read(page) !== null,
+  );
+  return body === null ? null : read(body);
+}
+
+/**
+ * Every barcode a page publishes, not only the first.
+ *
+ * 🔑 One real product page returns two space-separated values in one field and
+ * the client's was one of them — see `additionalBarcodes`. Checking only the
+ * primary would lose a verified pairing and, worse, report the reason as a
+ * disagreement rather than as nothing to compare.
+ */
+const barcodesOn = (page: ParsedProduct): readonly string[] => [
+  ...(page.barcode === null ? [] : [page.barcode]),
+  ...page.additionalBarcodes,
+];
+
+/**
+ * What to ask for what another store proved: its part numbers bare, or its
+ * name where the retailer lists its products instead of answering a search.
+ *
+ * Never what the client's own path asks — its part number, its name, or the
+ * barcode in any width — nor a value too short to name a product (`1`). A dash
+ * is another query on purpose: Newegg finds `MGZ-NDSG-N07M-R2` and not
+ * `MGZNDSGN07MR2`.
+ */
+function knownQueries(
+  request: ResolveRequest,
+  adapter: RetailerAdapter,
+): string[] {
+  const known =
+    adapter.productIndex === null
+      ? (request.knownPartNumbers ?? [])
+      : [request.knownName ?? ""];
+  const own = [request.partNumber, request.productName, request.brand];
+  return known
+    .map((value) => value.trim())
+    .filter(
+      (query, i, all) =>
+        query.replace(/[^a-z0-9]/gi, "").length >= MIN_PAGE_MODEL_CHARS &&
+        canQuery(adapter.querySupport, query) &&
+        !gtinMatches(request.barcode, query) &&
+        ![...own, ...all.slice(0, i)].some((v) => sameQuery(v ?? "", query)),
+    );
+}
+
+/**
  * Establish what the item is, consulting sources in order of **authority**.
  *
  * The free barcode derivation is always consulted, because it costs nothing and
@@ -416,12 +496,6 @@ async function establishIdentity(
   request: ResolveRequest,
   fetcher: Fetcher,
   options: ResolveOptions,
-  /**
-   * Whether another store's listing states a part number to ask: the search
-   * has something to ask for, so none is inferred. 🔴 Only that: it is never
-   * the item's identity.
-   */
-  partNumberKnown: boolean,
 ): Promise<{
   identity: ProductIdentity | null;
   partNumbers: string[];
@@ -495,7 +569,7 @@ async function establishIdentity(
 
   // Last resort, one request. Consulted when nothing authoritative produced a
   // part number — the search plan needs something to ask for.
-  if (partNumbers.length === 0 && !partNumberKnown) {
+  if (partNumbers.length === 0) {
     const url = options.searchEngineUrlTemplate.replace(
       "{query}",
       encodeURIComponent(request.barcode),
@@ -549,11 +623,16 @@ export async function resolveItem(
 ): Promise<Resolution> {
   // 🔑 Counted as the probes happen and stamped on whatever comes back, so
   // no return below can report a figure from before its last probe.
-  const tally: ProbeTally = { probes: 0, unanswered: 0 };
+  const tally: Tally = {
+    probes: 0,
+    unanswered: 0,
+    unfetched: 0,
+    notAResultsPage: 0,
+  };
   // 🔑 Filled as the searches are answered, and read once on the way out —
   // the same record the spelled-out fallback is decided on, so the trail and
   // that decision cannot disagree about what was answered.
-  const answeredWith = new Map<string, number>();
+  const answeredWith = new Map<string, number | null>();
   const resolution = await resolveCounted(
     { ...request, productName: withoutMarks(request.productName ?? null) },
     adapter,
@@ -567,9 +646,36 @@ export async function resolveItem(
   );
   return {
     ...resolution,
-    ...reportedQueries(resolution.queriesTried, answeredWith),
+    ...reportedQueries([...answeredWith.keys()], answeredWith),
+    searchesUnfetched: tally.unfetched,
+    searchesNotResultsPage: tally.notAResultsPage,
     probesUnanswered: tally.unanswered,
   };
+}
+
+/**
+ * The client's part number without its cut end, where it is worth asking.
+ *
+ * 🔑 Only where the part number as given was answered with nothing, and not
+ * where something names the product whole: the barcode, at a retailer that
+ * answers one, or another store's part number. A name another store states as
+ * a model ("My Book") does not.
+ */
+function trimmedQuery(
+  request: ResolveRequest,
+  support: QuerySupport,
+  answeredWith: ReadonlyMap<string, number | null>,
+): string | null {
+  const partNumber = supplied(request.partNumber) ?? "";
+  if (
+    support.barcodeIsSearchable ||
+    answeredWith.get(partNumber) !== 0 ||
+    (request.knownPartNumbers ?? []).some(looksLikePartNumber)
+  ) {
+    return null;
+  }
+  const query = trimmedPartNumber(partNumber);
+  return query !== null && canQuery(support, query) ? query : null;
 }
 
 /**
@@ -579,8 +685,8 @@ export async function resolveItem(
  * 🔑 **Both lists come from one list, here**, so they always agree in length
  * and order — on every path that files a resolution, a found one, a miss, a
  * failure and a proposal alike. A count is read from `answeredWith` by the
- * query as it was ASKED, before it is held to the gateway's length: the
- * search loop never asks one query twice, so a query names its attempt.
+ * query as it was ASKED, before it is held to the gateway's length: an item
+ * never asks one query twice, so a query names its attempt.
  *
  * - 🔴 A query is recorded at the gateway's limit, never sent cut: a client's
  *   product name of any length is still asked as written.
@@ -590,7 +696,7 @@ export async function resolveItem(
  */
 export function reportedQueries(
   tried: readonly string[],
-  answeredWith: ReadonlyMap<string, number>,
+  answeredWith: ReadonlyMap<string, number | null>,
 ): Pick<Resolution, "queriesTried" | "queryTrail"> {
   const kept = tried.slice(0, MAX_QUERY_ATTEMPTS_REPORTED);
   return {
@@ -608,10 +714,23 @@ export function reportedQueries(
  */
 type Counted = Omit<Resolution, "queryTrail">;
 
-/** Probes made for one item, and how many of them answered nothing. */
-interface ProbeTally {
+/** What was counted for one item, whichever return it ends at. */
+interface Tally {
   probes: number;
+  /** Of those, how many answered nothing. */
   unanswered: number;
+  /**
+   * 🔴 **How many searches the retailer did NOT answer, and why.** A miss is a
+   * fact about the retailer only when the retailer answered every search the
+   * item asked. On 2026-10-22 an expired proxy credential made a production
+   * run fetch nothing: every search here was dropped with a bare `continue`,
+   * the empty pool returned a clean `not-found`, and the gateway filed all 227
+   * items `not_carried` — "the retailer does not stock this", on the strength
+   * of zero pages. `establishIdentity` already kept this rule; the search step
+   * did not.
+   */
+  unfetched: number;
+  notAResultsPage: number;
 }
 
 async function resolveCounted(
@@ -619,13 +738,13 @@ async function resolveCounted(
   adapter: RetailerAdapter,
   sharedFetcher: Fetcher,
   options: ResolveOptions,
-  tally: ProbeTally,
+  tally: Tally,
   /**
-   * How many listings each query was ANSWERED with — a results page the
-   * retailer served, or the product index read for this item. A failed fetch
-   * or another page is never recorded, so its absence is "not answered".
+   * Every query asked, in order, and how many listings it was ANSWERED with —
+   * a results page the retailer served, or the product index read for this
+   * item. `null` where the fetch failed or another page came back.
    */
-  answeredWith: Map<string, number>,
+  answeredWith: Map<string, number | null>,
   memory?: ProbeMemory,
   index?: IndexCache,
   lastAttempt = false,
@@ -661,39 +780,8 @@ async function resolveCounted(
   // hits while a later, better query never got probed at all — the handover
   // records that as a real defect it had to fix.
   const pool = new Map<string, ParsedCandidate>();
-  /**
-   * What the part numbers only another store states were answered with, apart
-   * from the pool until every query is asked.
-   *
-   * 🔴 **So they take nothing from what the client's own words find.** In the
-   * pool, two of them answered with 48 listings each would reach the runaway
-   * limit before the client's part number was asked.
-   */
-  const foundByKnown = new Map<string, ParsedCandidate>();
-  /**
-   * Those of them that name none of the item's part numbers: opened with the
-   * pages the rest leave, proven by a barcode like any other, and proposed only
-   * where their own page states one.
-   *
-   * 🔴 **Neither a shared prefix nor digits of the barcode name it**: Newegg
-   * answers `S3607NA-MS78` with two `S3607AA` laptops, and a person would be
-   * shown another product.
-   */
-  const leads = new Set<string>();
   const tried: string[] = [];
   let candidatesSeen = 0;
-  /**
-   * 🔴 **How many searches the retailer did NOT answer, and why.** A miss is a
-   * fact about the retailer only when the retailer answered every search the
-   * item asked. On 2026-10-22 an expired proxy credential made a production
-   * run fetch nothing: every search here was dropped with a bare `continue`,
-   * the empty pool returned a clean `not-found`, and the gateway filed all 227
-   * items `not_carried` — "the retailer does not stock this", on the strength
-   * of zero pages. `establishIdentity` already kept this rule; the search step
-   * did not.
-   */
-  let unfetched = 0;
-  let notAResultsPage = 0;
   /**
    * Listings whose own page said the retailer no longer sells them, by url
    * (`RetailerAdapter.isNoLongerSoldPage`).
@@ -727,43 +815,47 @@ async function resolveCounted(
    * persist that link for every reviewer. Every probe and every match is
    * drawn from this pool, so nothing past here can reach one.
    */
-  const admit = (candidate: ParsedCandidate, into = pool): void => {
+  const admit = (candidate: ParsedCandidate): void => {
     if (!isOwnHostUrl(candidate.url, adapter.hosts)) return;
     // A listing its own page said is no longer sold is not found again.
     if (noLongerSold.has(candidate.url)) return;
-    if (!into.has(candidate.itemId)) into.set(candidate.itemId, candidate);
+    if (!pool.has(candidate.itemId)) pool.set(candidate.itemId, candidate);
   };
 
+  /** What each query was answered with, so none is asked twice. */
+  const answers = new Map<string, readonly ParsedCandidate[] | null>();
   /**
-   * Ask the retailer one query, adding what it answers to the pool.
-   *
-   * Returns whether it answered with a results page. A fetch that failed and
-   * a body that is not a results page are both tallied as unanswered.
+   * Ask the retailer one query: the listings it answers with, or `null` where
+   * the fetch failed or the body is not a results page, both tallied as
+   * unanswered.
    */
-  const search = async (query: string, into = pool): Promise<boolean> => {
-    tried.push(query);
+  const ask = async (
+    query: string,
+  ): Promise<readonly ParsedCandidate[] | null> => {
+    const held = answers.get(query);
+    if (held !== undefined) return held;
     const { body } = await tryFetch(
       fetcher,
       adapter.buildSearchUrl(query),
       adapter.fetchProfile,
       (page) => adapter.parseSearchResults(page) !== null,
     );
-    if (body === null) {
-      unfetched++;
-      return false;
-    }
-
-    const candidates = adapter.parseSearchResults(body);
     // A robot check or an error page is no more an answer than a failed
     // fetch. The adapter says which it got; it never guesses `[]`.
-    if (candidates === null) {
-      notAResultsPage++;
-      return false;
-    }
-    answeredWith.set(query, candidates.length);
-    candidatesSeen += candidates.length;
-    for (const candidate of candidates) admit(candidate, into);
-    return true;
+    const candidates = body === null ? null : adapter.parseSearchResults(body);
+    if (body === null) tally.unfetched++;
+    else if (candidates === null) tally.notAResultsPage++;
+    candidatesSeen += candidates?.length ?? 0;
+    answeredWith.set(query, candidates?.length ?? null);
+    answers.set(query, candidates);
+    return candidates;
+  };
+  /** Ask one of the client's own queries, adding what it answers to the pool. */
+  const search = async (query: string): Promise<boolean> => {
+    tried.push(query);
+    const candidates = await ask(query);
+    for (const candidate of candidates ?? []) admit(candidate);
+    return candidates !== null;
   };
 
   let probes = 0;
@@ -854,14 +946,7 @@ async function resolveCounted(
   const probe = async (
     candidate: ParsedCandidate,
   ): Promise<readonly string[] | null> => {
-    const { body } = await tryFetch(
-      fetcher,
-      candidate.url,
-      adapter.fetchProfile,
-      (page) =>
-        adapter.parseProductPage(page) !== null ||
-        adapter.isNoLongerSoldPage?.(page) === true,
-    );
+    const product = await readListing(fetcher, adapter, candidate.url);
     probes++;
     tally.probes = probes;
     // What an earlier ask left is settled by this one.
@@ -872,18 +957,15 @@ async function resolveCounted(
       if (!isSecondHand(candidate)) unreadNew.add(candidate.url);
       return null;
     };
-    if (body === null) return unread();
-
-    const product = adapter.parseProductPage(body);
     // 🔑 The retailer's own page saying it no longer sells the listing
     // answers the probe: the listing is ruled out. See `noLongerSold`.
-    if (product === null && adapter.isNoLongerSoldPage?.(body) === true) {
+    if (product === "gone") {
       noLongerSold.add(candidate.url);
       pool.delete(candidate.itemId);
       probed.set(candidate.url, null);
       return null;
     }
-    // 🔴 Not a product page: an unanswered probe, as a failed fetch is —
+    // 🔴 Not fetched, or not a product page: an unanswered probe either way,
     // never "publishes no barcode". Nothing is remembered, because nothing
     // was learned about the listing.
     if (product === null) return unread();
@@ -892,15 +974,7 @@ async function resolveCounted(
     });
     pages.set(candidate.url, product);
 
-    // 🔑 Every barcode the field published, not only the first. One real
-    // product page returns two space-separated values in one field and the
-    // client's was one of them — see `additionalBarcodes`. Checking only the
-    // primary would lose a verified pairing and, worse, report the reason as
-    // a disagreement rather than as nothing to compare.
-    const published = [
-      ...(product.barcode === null ? [] : [product.barcode]),
-      ...product.additionalBarcodes,
-    ];
+    const published = barcodesOn(product);
     // Learned once, available to every later item in this run.
     memory?.remember(
       candidate.itemId,
@@ -975,11 +1049,6 @@ async function resolveCounted(
       const stageRanked = newFirst(
         probeOrder(rankCandidates([...pool.values()], stageInput)),
       );
-      const counted = {
-        ...base,
-        searchesUnfetched: unfetched,
-        searchesNotResultsPage: notAResultsPage,
-      };
       // Nothing was bought to establish what the item is: the barcode proved
       // the pairing, so no identity is claimed.
       const proven = (
@@ -988,7 +1057,7 @@ async function resolveCounted(
         probedSoFar: ReadonlyMap<string, ProbeOutcome>,
       ): Counted => {
         const found = {
-          ...counted,
+          ...base,
           identity: null,
           queriesTried: tried,
           candidatesSeen,
@@ -1078,6 +1147,17 @@ async function resolveCounted(
    */
   const productIndex = adapter.productIndex;
   let indexEntries: readonly ProductIndexEntry[] = [];
+  /** What the index offers for a query, recorded under `lookup`. */
+  const lookUp = (
+    lookup: string,
+    query: ProductIndexQuery,
+  ): readonly ParsedCandidate[] => {
+    const found = productIndex?.candidates(indexEntries, query) ?? [];
+    // The index was read, so the lookup was answered — with these entries.
+    answeredWith.set(lookup, found.length);
+    candidatesSeen += found.length;
+    return found;
+  };
   if (productIndex !== null) {
     const read = await (
       index ?? createIndexCache(productIndex, adapter.fetchProfile)
@@ -1100,35 +1180,147 @@ async function resolveCounted(
     indexEntries = read.entries;
   }
 
-  const knownPartNumbers = (request.knownPartNumbers ?? []).flatMap(
-    (value) => supplied(value) ?? [],
+  // ── Words that are not the client's own, asked apart from its path ────
+  /** The pages opened for them, by url. */
+  const openedApart = new Set<string>();
+  /** A listing for a person, where the item is otherwise a miss. */
+  let forAPerson: { candidate: ParsedCandidate; page: ParsedProduct } | null =
+    null;
+  /** What a reviewer sees of a listing found by them. The item ends on it. */
+  const evidenceApart = (
+    candidate: ParsedCandidate,
+    page: ParsedProduct | undefined,
+    agreeing: string | null,
+  ): ResolutionEvidence => {
+    if (page !== undefined) pages.set(candidate.url, page);
+    const score = scoreCandidate({
+      candidate,
+      partNumbers: [],
+      brand: supplied(request.brand),
+      barcode: request.barcode,
+      queryTokens: [],
+    });
+    const outcome = agreeing === null ? "unverifiable" : "verified";
+    return evidenceOf({ candidate, score }, agreeing, outcome);
+  };
+  /**
+   * Look for the item by words that are not the client's own, and return the
+   * listing a barcode proves, or `null`.
+   *
+   * 🔴 **Nothing found here reaches the client's own path**: not its pool, its
+   * ranking, its pages, or what the run remembers. So an item that path proves
+   * is proven still, whatever these words find. Ranked among the client's own
+   * (2026-12-24), a family name's siblings took the pages of the item itself.
+   *
+   * 🔴 **Proof is what it always is**: a barcode the retailer's own page
+   * publishes, on a listing that is new and still sold. Short of that these
+   * words change nothing but a miss: one of them that nobody answered makes it
+   * a failure, and a listing of the item's brand that states exactly what was
+   * asked for, and publishes no barcode, goes to a person.
+   *
+   * `APART_PAGES` pages at most: the first listing of each answer that states
+   * what was asked for, before the next question; then the others that do;
+   * then the rest, in the retailer's own order.
+   */
+  const askApart = async (
+    queries: readonly string[],
+    /** Whether a model the retailer states is what was asked for. */
+    isAskedFor: (model: string) => boolean,
+  ): Promise<ResolutionEvidence | null> => {
+    const brand = supplied(request.brand);
+    const isExact = (candidate: ParsedCandidate): boolean =>
+      isAskedFor(normalisePageModel(candidate.model ?? "")) &&
+      brandAgrees(brand, candidate);
+    let pagesLeft = APART_PAGES;
+    const provenAmong = async (
+      listings: readonly ParsedCandidate[],
+    ): Promise<ResolutionEvidence | null> => {
+      for (const candidate of listings) {
+        const { url } = candidate;
+        const known = agreeingIn(memory?.get(candidate.itemId)?.barcodes ?? []);
+        if (known !== null) return evidenceApart(candidate, undefined, known);
+        let page = pages.get(url);
+        if (page === undefined) {
+          if (probed.has(url) || openedApart.has(url)) continue;
+          if (pagesLeft === 0) continue;
+          pagesLeft--;
+          openedApart.add(url);
+          const read = await readListing(fetcher, adapter, url);
+          tally.probes = ++probes;
+          if (read === null) tally.unanswered++;
+          if (read === null || read === "gone") continue;
+          page = read;
+        }
+        if (isPreOwned(page.title ?? "")) continue;
+        const published = barcodesOn(page);
+        const agreeing = agreeingIn(published);
+        if (agreeing !== null) return evidenceApart(candidate, page, agreeing);
+        // The page's own word for its model, else its card's.
+        const model =
+          supplied(normalisePageModel(page.model ?? "")) ??
+          normalisePageModel(candidate.model ?? "");
+        if (
+          published.length === 0 &&
+          brand !== null &&
+          brandAgrees(brand, candidate) &&
+          looksLikePartNumber(model) &&
+          isAskedFor(model)
+        ) {
+          forAPerson ??= { candidate: { ...candidate, model }, page };
+        }
+      }
+      return null;
+    };
+
+    const found: ParsedCandidate[] = [];
+    for (const query of queries) {
+      const answer =
+        productIndex === null
+          ? await ask(query)
+          : lookUp(`index:${query}`, {
+              brand,
+              partNumbers: [],
+              productName: query,
+            });
+      const openable = (answer ?? []).filter(
+        (candidate) =>
+          isOwnHostUrl(candidate.url, adapter.hosts) &&
+          !isSecondHand(candidate) &&
+          (!candidate.partialMatch || isExact(candidate)),
+      );
+      const proven = await provenAmong(openable.filter(isExact).slice(0, 1));
+      if (proven !== null) return proven;
+      found.push(...openable);
+    }
+    return provenAmong([
+      ...found.filter(isExact),
+      ...found.filter((candidate) => !isExact(candidate)),
+    ]);
+  };
+
+  // 🔑 **What another store proved, before identity, as the barcode is**: a
+  // listing proven by it spares the item everything below.
+  const known = await askApart(
+    knownQueries(request, adapter),
+    (model) =>
+      pageModelNames(model, request.knownPartNumbers ?? []) === "exact",
   );
-  // 🔴 Evidence only where it is shaped like a part number: Amazon states
-  // "Doorbell PoE" as a model, and another page states "1".
-  const knownEvidence = knownPartNumbers.filter(looksLikePartNumber);
-  const {
-    identity,
-    partNumbers: ownPartNumbers,
-    phrase,
-    fetchFailed,
-  } = await establishIdentity(
-    request,
-    fetcher,
-    options,
-    knownEvidence.length > 0,
-  );
+  if (known !== null) {
+    return {
+      ...base,
+      outcome: "verified",
+      identity: null,
+      queriesTried: tried,
+      candidatesSeen,
+      probes,
+      requests: fetcher.liveRequestCount,
+      match: known,
+    };
+  }
+
+  const { identity, partNumbers, phrase, fetchFailed } =
+    await establishIdentity(request, fetcher, options);
   const itemBrand = identity?.brand ?? null;
-  /** Every part number that is evidence for this item, each once. */
-  const partNumbers = [
-    ...ownPartNumbers,
-    ...knownEvidence.filter(
-      (known) =>
-        !ownPartNumbers.some(
-          (own) => own.toUpperCase() === known.toUpperCase(),
-        ),
-    ),
-  ];
-  let knownQueries: ReadonlySet<string> = new Set();
 
   // Back in on part-number evidence: its card's, or the model its page states.
   for (const candidate of setAside) {
@@ -1174,15 +1366,16 @@ async function resolveCounted(
    */
   if (productIndex !== null) {
     const productName = request.productName ?? identity?.title ?? null;
-    const knownName = supplied(request.knownName);
-    if (itemBrand === null && productName === null && knownName === null) {
+    if (itemBrand === null && productName === null) {
       // The index path's twin of an empty query plan, and the same rule: a
       // failure, never a clean miss, because nothing was looked up.
       return {
         ...base,
         outcome: "not-found",
         identity,
-        queriesTried: [],
+        queriesTried: tried,
+        candidatesSeen,
+        probes,
         requests: fetcher.liveRequestCount,
         failure: fetchFailed
           ? `could not establish what this item is: a source needed to ` +
@@ -1193,40 +1386,26 @@ async function resolveCounted(
             `index, so it was never looked up`,
       };
     }
-    const lookup = `index:${itemBrand ?? productName ?? knownName}`;
+    const lookup = `index:${itemBrand ?? productName}`;
     tried.push(lookup);
-    const byName = (name: string | null): ParsedCandidate[] =>
-      productIndex.candidates(indexEntries, {
-        brand: itemBrand,
-        partNumbers,
-        productName: name,
-      });
-    const found = byName(productName);
-    // 🔑 And by the name another store uses, in the same pool: Costco has
-    // nothing for `MBA E26 13/M5/16/1TB SV`. After the client's own, so no
-    // page opened before is given up for one of these.
-    if (knownName !== null) {
-      const have = new Set(found.map((c) => c.itemId));
-      found.push(...byName(knownName).filter((c) => !have.has(c.itemId)));
-    }
-    // The index was read, so the lookup was answered — with these entries.
-    answeredWith.set(lookup, found.length);
-    candidatesSeen += found.length;
+    const found = lookUp(lookup, {
+      brand: itemBrand,
+      partNumbers,
+      productName,
+    });
     for (const candidate of found) admit(candidate);
   } else {
-    const { queries, askedOnlyIfEmpty, known } = planSearch(
+    const { queries, askedOnlyIfEmpty } = planSearch(
       {
         barcode: request.barcode,
         brand: identity?.brand ?? null,
-        partNumbers: ownPartNumbers,
+        partNumbers,
         clientPartNumber: supplied(request.partNumber),
-        knownPartNumbers,
         phrase,
         productName: request.productName ?? null,
       },
       adapter.querySupport,
     );
-    knownQueries = known;
 
     if (queries.length === 0) {
       // 🔴 **This returned a clean `not-found` with no `failure`, and the
@@ -1259,7 +1438,9 @@ async function resolveCounted(
         ...base,
         outcome: "not-found",
         identity,
-        queriesTried: [],
+        queriesTried: tried,
+        candidatesSeen,
+        probes,
         requests: fetcher.liveRequestCount,
         failure: fetchFailed
           ? `could not establish what this item is: a source needed to identify ` +
@@ -1279,25 +1460,6 @@ async function resolveCounted(
       // after the name as written found nothing.
       const opener = askedOnlyIfEmpty.get(query);
       if (opener !== undefined && answeredWith.get(opener) !== 0) continue;
-      if (known.has(query)) {
-        // 🔴 Conclusive only where a real part number found a listing of the
-        // item's brand whose model IS one we believe in; anything less would
-        // end the search before the client's own words are asked.
-        if (
-          (await search(query, foundByKnown)) &&
-          looksLikePartNumber(query) &&
-          hasConclusiveCandidate(
-            [...foundByKnown.values()].filter(
-              (c) => isCandidate(c) && brandAgrees(itemBrand, c),
-            ),
-            partNumbers,
-            "",
-          )
-        ) {
-          break;
-        }
-        continue;
-      }
       if (!(await search(query))) continue;
 
       if (
@@ -1317,22 +1479,6 @@ async function resolveCounted(
   // searches' own results leave, and it is proven only after them.
   if (setAsideAgreed) for (const candidate of setAside) admit(candidate);
 
-  for (const candidate of foundByKnown.values()) {
-    if (
-      !pool.has(candidate.itemId) &&
-      !namesThePartNumber({
-        candidate,
-        partNumbers,
-        brand: itemBrand,
-        barcode: "",
-        queryTokens: [],
-      })
-    ) {
-      leads.add(candidate.itemId);
-    }
-    admit(candidate);
-  }
-
   /**
    * 🔴 **A miss needs EVERY search answered, not any.** The plan asks its most
    * specific query first and its vaguest last, so "one answered" would let a
@@ -1344,7 +1490,6 @@ async function resolveCounted(
    * The counts go in the words so a run's record says whether to fix a
    * credential or wait out a block.
    */
-  const unanswered = unfetched + notAResultsPage;
   /**
    * 🔴 **And a miss needs the item identified, where identifying it failed.**
    * With no part number known because a source could not be FETCHED, the plan
@@ -1377,11 +1522,12 @@ async function resolveCounted(
    * nobody answered is.
    */
   const missFailure = (): string | null => {
-    const unread = tally.unanswered;
+    const { unfetched, notAResultsPage, unanswered: unread } = tally;
+    const unanswered = unfetched + notAResultsPage;
     const clauses: string[] = [];
     if (unanswered !== 0) {
       clauses.push(
-        `${unanswered} of ${tried.length} searches went unanswered by the ` +
+        `${unanswered} of ${answeredWith.size} searches went unanswered by the ` +
           `retailer: ${unfetched} could not be fetched and ${notAResultsPage} ` +
           `came back as not a results page`,
       );
@@ -1434,31 +1580,30 @@ async function resolveCounted(
             ? "the client's product name"
             : query === phrase?.trim()
               ? "a phrase from search results"
-              : knownQueries.has(query)
-                ? "a model another store states"
-                : "a query derived from its barcode";
+              : "a query derived from its barcode";
       if (!kinds.includes(kind)) kinds.push(kind);
     }
     return kinds.length === 0 ? "nothing" : kinds.join(" and ");
   };
-  const counted = {
-    ...base,
-    searchesUnfetched: unfetched,
-    searchesNotResultsPage: notAResultsPage,
-  };
-
-  if (pool.size === 0) {
+  /**
+   * The item as a miss — unless every question was answered and a listing found
+   * by words that are not the client's own can go to a person instead.
+   */
+  const miss = (): Counted => {
+    const failure = missFailure();
+    const shown = failure === null ? forAPerson : null;
     return {
-      ...counted,
-      outcome: "not-found",
+      ...base,
+      outcome: shown === null ? "not-found" : "unverifiable",
       identity,
       queriesTried: tried,
       candidatesSeen,
       probes,
       requests: fetcher.liveRequestCount,
-      failure: missFailure(),
+      match: shown && evidenceApart(shown.candidate, shown.page, null),
+      failure,
     };
-  }
+  };
 
   /**
    * 🔑 **For candidates from a product index, the index's order decides among
@@ -1473,27 +1618,11 @@ async function resolveCounted(
     partNumbers,
     brand: productIndex === null ? itemBrand : null,
     barcode: request.barcode,
-    // 🔴 Never another store's words: a known "Doorbell PoE" would lift every
-    // listing naming PoE towards the floor a proposal must clear.
-    queryTokens:
-      productIndex === null
-        ? tokenise(tried.filter((query) => !knownQueries.has(query)))
-        : [],
+    queryTokens: productIndex === null ? tokenise(tried) : [],
   };
-  const isLead = (entry: { candidate: ParsedCandidate }): boolean =>
-    leads.has(entry.candidate.itemId);
-  /** What a listing may be proposed on, which a lead never has. */
-  const hasEvidence = (entry: { candidate: ParsedCandidate }): boolean =>
-    !isLead(entry) &&
-    hasPartNumberEvidence({ ...rankInput, candidate: entry.candidate });
-  const leadsLast = (
-    a: { candidate: ParsedCandidate },
-    b: { candidate: ParsedCandidate },
-  ): number => Number(isLead(a)) - Number(isLead(b));
-  // The leads after everything else, whatever they score.
   const ranked = probeOrder(
     rankCandidates([...pool.values()].filter(isCandidate), rankInput),
-  ).sort(leadsLast);
+  );
 
   /** The best listing we found but could not compare — an `unverifiable`. */
   let noBarcodeFound: { candidate: ParsedCandidate; score: number } | null =
@@ -1566,7 +1695,7 @@ async function resolveCounted(
   );
   if (remembered !== null && !isSecondHand(remembered.entry.candidate)) {
     return {
-      ...counted,
+      ...base,
       outcome: "verified",
       identity,
       queriesTried: tried,
@@ -1595,7 +1724,7 @@ async function resolveCounted(
     agreeing: string,
   ): Counted => {
     const found = {
-      ...counted,
+      ...base,
       identity,
       queriesTried: tried,
       candidatesSeen,
@@ -1623,8 +1752,7 @@ async function resolveCounted(
   let fallback = remembered;
   /** Probes after identity: the item's `maxProbes`, the barcode stage's apart. */
   let itemProbes = 0;
-  // A second-hand listing of the client's own words still goes before a lead.
-  for (const entry of newFirst(ranked).sort(leadsLast)) {
+  for (const entry of newFirst(ranked)) {
     if (fallback !== null && isSecondHand(entry.candidate)) continue;
     // 🔑 A listing the barcode stage already opened costs nothing here: its
     // answer is reused, never bought again, and it spends no probe.
@@ -1643,6 +1771,27 @@ async function resolveCounted(
   }
   if (fallback !== null) return verifiedOn(fallback.entry, fallback.known);
 
+  // 🔑 Then a part number the client's file cut short, without its cut end:
+  // the product's own begins with what the client was left with. Last, and
+  // only for an item nothing proved, so it takes nothing from one.
+  const trimmed = trimmedQuery(request, adapter.querySupport, answeredWith);
+  if (trimmed !== null) {
+    const partNumber = normalisePageModel(request.partNumber ?? "");
+    const match = await askApart([trimmed], (m) => m.startsWith(partNumber));
+    if (match !== null) {
+      return {
+        ...base,
+        outcome: "verified",
+        identity,
+        queriesTried: tried,
+        candidatesSeen,
+        probes,
+        requests: fetcher.liveRequestCount,
+        match,
+      };
+    }
+  }
+
   // Every page read, best-ranked first: the order proposals are chosen in,
   // whatever order the pages were opened in.
   for (const entry of ranked) {
@@ -1650,7 +1799,7 @@ async function resolveCounted(
     if (published === null) continue;
     // 🔴 No barcode at all is NOT a mismatch. Remember the best such listing:
     // if nothing verifies, this is an `unverifiable`, not an `unconfirmed`.
-    if (published.length === 0 && noBarcodeFound === null && !isLead(entry)) {
+    if (published.length === 0 && noBarcodeFound === null) {
       noBarcodeFound = entry;
     }
     modelStated = stronger(modelStated, statedOnPage(entry, published));
@@ -1660,18 +1809,7 @@ async function resolveCounted(
   // never the best, never re-read as the best, never offered or proposed.
   const live = ranked.filter(stillSold);
   const best = live[0];
-  if (best === undefined) {
-    return {
-      ...counted,
-      outcome: "not-found",
-      identity,
-      queriesTried: tried,
-      candidatesSeen,
-      probes,
-      requests: fetcher.liveRequestCount,
-      failure: missFailure(),
-    };
-  }
+  if (best === undefined) return miss();
 
   // Without part-number-level evidence the "best" candidate is just the top hit
   // for a vague phrase. Report nothing rather than something wrong.
@@ -1680,7 +1818,10 @@ async function resolveCounted(
   // first-party + in-stock totals exactly the floor, so the numeric test alone
   // admitted a candidate with NO part-number evidence — the precise case this
   // guard exists to refuse.
-  const bestHasEvidence = hasEvidence(best);
+  const bestHasEvidence = hasPartNumberEvidence({
+    ...rankInput,
+    candidate: best.candidate,
+  });
   /**
    * 🔴 **The best listing's page, read once more where it was not read**,
    * within what is left of the item's probes.
@@ -1734,18 +1875,9 @@ async function resolveCounted(
     modelStated === null &&
     (best.score < MIN_EVIDENCE_TO_REPORT || !bestHasEvidence)
   ) {
-    return {
-      ...counted,
-      outcome: "not-found",
-      identity,
-      queriesTried: tried,
-      candidatesSeen,
-      probes,
-      requests: fetcher.liveRequestCount,
-      // A miss, so the same rule: weak candidates from the vague searches
-      // that answered say nothing about the specific one that did not.
-      failure: missFailure(),
-    };
+    // A miss, so the same rule: weak candidates from the vague searches
+    // that answered say nothing about the specific one that did not.
+    return miss();
   }
 
   /**
@@ -1769,7 +1901,9 @@ async function resolveCounted(
     candidate: ParsedCandidate;
     score: number;
   }): boolean => {
-    if (!hasEvidence(entry)) return false;
+    if (!hasPartNumberEvidence({ ...rankInput, candidate: entry.candidate })) {
+      return false;
+    }
     // 🔴 A second-hand listing never keeps its place over a new one whose page
     // states the part number (the lead): accepted, it would report a renewed
     // price as the retailer's.
@@ -1788,7 +1922,7 @@ async function resolveCounted(
       : modelStated;
   if (unverifiable !== null) {
     return {
-      ...counted,
+      ...base,
       outcome: "unverifiable",
       identity,
       queriesTried: tried,
@@ -1841,7 +1975,10 @@ async function resolveCounted(
               read !== undefined &&
               read !== null &&
               entry.score >= MIN_EVIDENCE_TO_REPORT &&
-              hasEvidence(entry)
+              hasPartNumberEvidence({
+                ...rankInput,
+                candidate: entry.candidate,
+              })
             );
           }) ?? null);
 
@@ -1851,7 +1988,7 @@ async function resolveCounted(
     // item nobody managed to look at — `runList` retries it after the rest of
     // the list, and the gateway files it as an error.
     return {
-      ...counted,
+      ...base,
       outcome: "not-found",
       identity,
       queriesTried: tried,
@@ -1872,7 +2009,7 @@ async function resolveCounted(
   }
 
   return {
-    ...counted,
+    ...base,
     outcome: "unconfirmed",
     identity,
     queriesTried: tried,

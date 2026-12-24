@@ -2631,7 +2631,7 @@ files the refurbished one.
 
 **Requirement:** A product sold only as refurbished is found behind new listings that are not it
 **Surface:** `resolveItem`'s barcode stage and `setAside`; the ceiling `src/main.ts` states
-**Automated:** `test/amazon-is-asked-the-barcode-first.spec.ts` — "a product Amazon's barcode search finds only as renewed"; `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts` — "a second-hand listing behind two new ones that disagree is opened, and proven with no price"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 23 pages main.ts states"
+**Automated:** `test/amazon-is-asked-the-barcode-first.spec.ts` — "a product Amazon's barcode search finds only as renewed"; `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts` — "a second-hand listing behind two new ones that disagree is opened, and proven with no price"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 25 pages main.ts states"
 
 **Do**
 
@@ -2645,7 +2645,7 @@ Eight pass. Behind two unrelated new listings the renewed one is proven with no
 price for one search and three pages, and nothing else is asked. Behind 48, two of
 them and one renewed listing are opened, then the searches run; a new listing they
 find is proven at $339.99, and with none found the renewed one is proven with no
-price. An item can cost 23 pages, one of them this one. 🔴 Mutations: no page past
+price. An item can cost 25 pages, one of them this one. 🔴 Mutations: no page past
 the two files it as not carried; keeping the 48 as candidates once the renewed one
 agreed loses the $339.99.
 
@@ -3007,21 +3007,23 @@ merely lead with it.
 ### Check: resolution-costco-looked-up-by-the-known-name
 
 **Requirement:** A Costco product is also looked up by the name another store uses
-**Surface:** the product-index path of `resolveItem`
-**Automated:** `test/known-at-another-store.spec.ts` — "Costco: candidates by the client's name and by the known name, one pool"
+**Surface:** the product-index path of `resolveItem`, on Costco's real list
+**Automated:** `test/known-at-another-store.spec.ts` — "Costco: its index is looked up by the known name, before the client's"
 
 **Do**
 
 ```bash
-npx vitest run test/known-at-another-store.spec.ts -t "one pool"
+npx vitest run test/known-at-another-store.spec.ts -t "Costco"
 ```
 
 **Expect**
 
-Both pass. The client's candidates are opened first, then the known name's, three
-pages in all, and the search trail counts each product once. With neither a brand
-nor a client name the item is looked up by the known name. 🔴 Mutation: looking up by
-the client's name alone reddens both.
+All pass, over a captured file of Costco's product list. `MBA E26 13/M5/16/1TB SV` finds
+nothing, and the MacBook Air is proven by the known name. `AIRPODS PRO 3` opens its
+three pages as before, with two more ahead of them, and is proven by the known name
+where none of its three is the product. One name for both is looked up once.
+🔴 Mutations: not looking the known name up, and using it as the client's, each
+redden a named test.
 
 ---
 
@@ -3167,72 +3169,95 @@ beginning `4` would pass the check above and lose real European barcodes.
 ### Check: resolution-known-part-number-asked-bare
 
 **Requirement:** What another store proved decides what is asked, never what is proven
-**Surface:** `planSearch` and the search loop in `resolveItem`
-**Automated:** `test/known-at-another-store.spec.ts` — "a known part number is asked bare, before the client's", "takes nothing from what was found before"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 23 pages main.ts states"
+**Surface:** `knownQueries` and `askApart` in `resolveItem`
+**Automated:** `test/known-at-another-store.spec.ts` — "what another store proved is asked apart from the client's own words"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 25 pages main.ts states"
 
 **Do**
 
 ```bash
-npx vitest run test/known-at-another-store.spec.ts -t "asked bare|takes nothing from" && npx vitest run test/run.spec.ts -t "true ceiling"
+npx vitest run test/known-at-another-store.spec.ts -t "asked apart from" && npx vitest run test/run.spec.ts -t "true ceiling"
 ```
 
 **Expect**
 
-All pass. The order is the barcode, each known part number, then today's six, none
-of them lost; `100-100001973WOF` finds the listing the client's cut
-`100-100001973WO` does not. One equal to the client's own in another case, or to
-the barcode as 14 digits, is not asked again, and `MGZ-NDSG-N07M-R2` is asked
-beside `MGZNDSGN07MR2`. Two known searches answered with 48 listings each neither
-end the plan nor take a page from the client's eighth listing, and a listing naming
-nothing is opened after the client's refurbished one. An item can cost 23 pages, two
-more than before. 🔴 Mutations: planning it after the client's, inside the
-six, asking the barcode twice, and putting its listings straight in the pool each
-redden a named test.
+All pass. The order is the barcode, each known part number, at most two pages, then
+every search and page the item had without them; `100-100001973WOF` finds the listing
+the client's cut `100-100001973WO` does not, in two requests. One the client's row
+says already, the barcode as 14 digits, or `1` is not asked, `MGZ-NDSG-N07M-R2` is
+asked beside `MGZNDSGN07MR2`, and one query is never paid for twice. An item can cost
+25 pages, four more than before. 🔴 Mutations: dropping any one of those rules
+reddens a named test.
 
 ---
 
 ### Check: resolution-known-part-number-proves-nothing
 
 **Requirement:** What another store proved decides what is asked, never what is proven
-**Surface:** `resolveItem`
-**Automated:** `test/known-at-another-store.spec.ts` — "never verifies", "is opened, and never proposed", "at B&H names a listing of the item's brand"
+**Surface:** `askApart` in `resolveItem`
+**Automated:** `test/known-at-another-store.spec.ts` — "two pages in all, and only a proof ends the item"
 
 **Do**
 
 ```bash
-npx vitest run test/known-at-another-store.spec.ts -t "never verifies|never proposed|at B&H names"
+npx vitest run test/known-at-another-store.spec.ts -t "only a proof ends the item"
 ```
 
 **Expect**
 
-All pass. With no barcode on the page the listing is `unverifiable`, with another
-barcode `unconfirmed`, and only the agreeing barcode verifies; the identity is the
-client's in all three. A listing sharing only a prefix with it (Newegg's `S3607AA`
-laptops for `S3607NA-MS78`), or digits with the barcode, is opened with the pages
-left, verified by its own barcode, and otherwise not carried. 🔴 Mutation: treating
-such a listing as one naming the part number sends it to a person.
+All pass. A listing that is second-hand by its card or its page, no longer sold,
+another barcode's, a partial answer naming nothing, or off the store's own site
+proves nothing, and the item stays a clean miss. Two pages in all: each value's first
+listing of the item's brand that states it, then the others that do, then the store's
+own order; a page an earlier item of the run read is free. 🔴 Mutations: accepting any
+of those listings, and one page or three, each redden a named test.
 
 ---
 
-### Check: resolution-junk-known-value-is-no-evidence
+### Check: resolution-known-part-number-loses-nothing
 
-**Requirement:** What another store proved decides what is asked, never what is proven
+**Requirement:** An item found by the client's own words is found whatever another store proved
 **Surface:** `resolveItem`
-**Automated:** `test/known-at-another-store.spec.ts` — "a known value that is not shaped like a part number is asked, and is no evidence"
+**Automated:** `test/known-at-another-store.spec.ts` — "🔴 the client's own path ends exactly as it does with nothing known"
 
 **Do**
 
 ```bash
-npx vitest run test/known-at-another-store.spec.ts -t "is asked, and is no evidence"
+npx vitest run test/known-at-another-store.spec.ts -t "ends exactly as it does with nothing known"
 ```
 
 **Expect**
 
-All pass. "Doorbell PoE" and "1" are searched and end no plan; a listing whose model
-is one of them is not carried unless its page publishes the client's barcode; the
-listing a person was to be shown is the same one with and without them; and the
-search engine is still asked for a part number. 🔴 Mutation: dropping the
-part-number shape test reddens all four.
+All pass. The same listing is filed, with the same alternatives and no failure, beside
+a family name its siblings state (`SM-X520`, at Newegg and at Best Buy), a model twelve
+products share (`H390`), a B&H listing no longer sold, a word all 48 of Amazon's
+answers hold, and an unread page beside a refurbished proof. A listing shown to a
+person stays the one shown, and a junk `1` leaves a clean miss. Every one of these
+was lost or changed by the first version. 🔴 Mutations: putting the known listings in the
+client's list, taking their pages from the item's own, ruling out what they found no
+longer sold, and letting an unread one hold back a proof each redden a named test.
+
+---
+
+### Check: resolution-miss-counts-what-another-store-proved
+
+**Requirement:** A miss counts what another store proved
+**Surface:** `askApart` and `miss` in `resolveItem`
+**Automated:** `test/known-at-another-store.spec.ts` — "a miss, and what was known"
+
+**Do**
+
+```bash
+npx vitest run test/known-at-another-store.spec.ts -t "a miss, and what was known"
+```
+
+**Expect**
+
+All pass. An unanswered known search or page makes the miss a failure. With everything
+answered, a listing whose card or page states `TL-SG1024` under the item's brand and
+publishes no barcode is `unverifiable`, never `verified`. It is not shown where its
+barcode disagrees, its brand is another's, the client names no brand, it is
+second-hand, it states `TL-SG1024D`, or the value is "Doorbell PoE". 🔴 Mutations:
+dropping any one of those conditions reddens its own case.
 
 ---
 
@@ -3282,23 +3307,24 @@ outcome reddens the `unconfirmed` case.
 ### Check: resolution-cut-part-number-asked-trimmed
 
 **Requirement:** A part number cut at 15 characters is also asked without its cut end
-**Surface:** `planSearch` and the search loop in `resolveItem`
-**Automated:** `test/known-at-another-store.spec.ts` — "a part number cut at 15 characters is asked trimmed, last"
+**Surface:** `trimmedPartNumber`, and `trimmedQuery` in `resolveItem`
+**Automated:** `test/known-at-another-store.spec.ts` — "a part number cut at 15 characters is asked trimmed, after a miss"
 
 **Do**
 
 ```bash
-npx vitest run test/known-at-another-store.spec.ts -t "asked trimmed, last"
+npx vitest run test/known-at-another-store.spec.ts -t "asked trimmed, after a miss"
 ```
 
 **Expect**
 
-All pass. `WDBWLG0120HBK` is the last search and finds the listing. It is not asked
-where the part number as written found one, where another store states it, at 16
-characters, where the piece left is under 7 characters or has no digit, or at a
-store that answers a barcode. That a search nobody answered asks no fallback is
-resolution-spelled-out-only-after-an-empty-answer's to prove. 🔴 Mutations: dropping
-any one of those conditions reddens its own case.
+All pass. `WDBWLG0120HBK` is the last search and finds the listing, proven by its
+page's barcode; an item proven without it is never asked it, and one that is not
+answered makes the miss a failure. It is not asked where the part number as written
+found one, where another store states a part number, at 16 characters, where the piece
+left is under 7 characters, has no digit or is words (`128GB USB-C`), or at a store that
+answers a barcode; a name another store states as a model ("My Book") does not stop
+it. 🔴 Mutations: dropping any one of those conditions reddens its own case.
 
 ---
 

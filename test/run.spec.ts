@@ -12,6 +12,7 @@ import type {
 import { MAX_KNOWN_PART_NUMBERS } from "../src/gateway/client.js";
 import { MAX_QUERY_ATTEMPTS } from "../src/query-plan.js";
 import {
+  APART_PAGES,
   BARCODE_STAGE_PROBES,
   DEFAULT_OPTIONS,
   resolveItem,
@@ -427,7 +428,7 @@ describe("estimateRun", () => {
     expect(Number.isInteger(perRow)).toBe(false);
   });
 
-  it("the true ceiling for one try at an item is the 23 pages main.ts states", async () => {
+  it("the true ceiling for one try at an item is the 25 pages main.ts states", async () => {
     const barcode = "735858550444";
     const card = (
       id: string,
@@ -465,7 +466,6 @@ describe("estimateRun", () => {
         clientSku: "SKU-1",
         brand: "Intel",
         productName: "ULTRA 7 WF CPU",
-        // Not shaped like part numbers, so the search engine is still asked.
         knownPartNumbers: ["Core Ultra 7", "Arrow Lake"],
       },
       {
@@ -510,9 +510,9 @@ describe("estimateRun", () => {
       searches: 1 + MAX_KNOWN_PART_NUMBERS + MAX_QUERY_ATTEMPTS + 1,
       // The new listings' two, and one second-hand listing's.
       barcodePages: BARCODE_STAGE_PROBES + 1,
-      productPages: DEFAULT_OPTIONS.maxProbes,
+      productPages: APART_PAGES + DEFAULT_OPTIONS.maxProbes,
     });
-    expect(asked).toHaveLength(23);
+    expect(asked).toHaveLength(25);
   });
 
   it("estimates zero for an empty list rather than dividing by zero", () => {

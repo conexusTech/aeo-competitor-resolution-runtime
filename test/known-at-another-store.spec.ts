@@ -8,12 +8,11 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { amazonAdapter } from "../src/adapters/amazon.js";
-import { costcoAdapter } from "../src/adapters/costco.js";
+import { COSTCO_PRODUCT_INDEX, costcoAdapter } from "../src/adapters/costco.js";
 import { CAPTURE_DISABLED } from "../src/capture/types.js";
 import type {
   ParsedCandidate,
   ParsedProduct,
-  ProductIndexEntry,
   QuerySupport,
   RetailerAdapter,
 } from "../src/adapters/types.js";
@@ -28,7 +27,6 @@ import {
   parseJob,
 } from "../src/gateway/client.js";
 import { readJobEnvelope } from "../src/job-file.js";
-import { MAX_QUERY_ATTEMPTS } from "../src/query-plan.js";
 import { runDispatchedJob } from "../src/queue-run.js";
 import { RUN_DEFAULTS } from "../src/run.js";
 import {
@@ -36,6 +34,7 @@ import {
   DEFAULT_OPTIONS,
   resolveItem,
   type ProbeMemory,
+  type Resolution,
   type ResolveRequest,
 } from "../src/resolve.js";
 
@@ -70,11 +69,12 @@ const card = (id: string, over: Partial<ParsedCandidate> = {}) => ({
   partialMatch: false,
   ...over,
 });
-const flood = (
+const cards = (
+  length: number,
   prefix: string,
-  over: (i: number) => Partial<ParsedCandidate> = () => ({}),
+  over: Partial<ParsedCandidate> = {},
 ): ParsedCandidate[] =>
-  Array.from({ length: 48 }, (_, i) => card(`${prefix}${i}`, over(i)));
+  Array.from({ length }, (_, i) => card(`${prefix}${i}`, over));
 
 const page = (
   barcode: string | null,
@@ -110,17 +110,29 @@ const NEEDS_BRAND: QuerySupport = {
   partNumberNeedsBrand: true,
 };
 
+/** Amazon's shape: 48 unrelated listings for a barcode it does not know. */
+const MAY_BE_UNRELATED: QuerySupport = {
+  ...BARCODE_FIRST,
+  barcodeAnswersMayBeUnrelated: true,
+};
+
 /**
  * A retailer answering `results[query]`, and every other query with an empty
- * page; a listing with no page of its own publishes another product's barcode.
+ * page. A listing with no page of its own publishes another product's barcode;
+ * a page that is `"gone"` says it is no longer sold, and one that is `null`
+ * — like a query that is — is never read.
  */
 function retailer(
   querySupport: QuerySupport,
-  results: Readonly<Record<string, readonly ParsedCandidate[]>>,
-  pages: Readonly<Record<string, ParsedProduct>> = {},
+  results: Readonly<Record<string, readonly ParsedCandidate[] | null>>,
+  pages: Readonly<Record<string, ParsedProduct | "gone" | null>> = {},
   maxProbes: number | null = null,
 ) {
   const asked: string[] = [];
+  const pageOf = (body: string) => {
+    const id = body.split("/p/")[1] ?? "";
+    return id in pages ? pages[id] : page(OTHER_UPC);
+  };
   const adapter: RetailerAdapter = {
     slug: "fake",
     querySupport,
@@ -130,11 +142,15 @@ function retailer(
     productIndex: null,
     hosts: ["r.test"],
     buildSearchUrl: (q) => `search:${q}`,
-    parseSearchResults: (body) => [
-      ...(results[body.slice("search:".length)] ?? []),
-    ],
-    parseProductPage: (body) =>
-      pages[body.replace("https://r.test/p/", "")] ?? page(OTHER_UPC),
+    parseSearchResults: (body) => {
+      const found = results[body.slice("search:".length)];
+      return found === null ? null : [...(found ?? [])];
+    },
+    parseProductPage: (body) => {
+      const read = pageOf(body);
+      return read === "gone" || read === undefined ? null : read;
+    },
+    isNoLongerSoldPage: (body) => pageOf(body) === "gone",
   };
   const fetcher: Fetcher = {
     get liveRequestCount() {
@@ -150,14 +166,18 @@ function retailer(
   };
   return {
     asked,
-    resolve: (over: Partial<ResolveRequest>, memory?: ProbeMemory) =>
-      resolveItem(
+    /** The listings opened, in order, on any host. */
+    opened: () => asked.flatMap((url) => url.split("/p/")[1] ?? []),
+    resolve: (over: Partial<ResolveRequest>, memory?: ProbeMemory) => {
+      asked.length = 0;
+      return resolveItem(
         { barcode: UPC, clientSku: "974659", ...over },
         adapter,
         fetcher,
         { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: null },
         memory,
-      ),
+      );
+    },
   };
 }
 const CLIENT = { partNumber: CUT, brand: "AMD" } as const;
@@ -255,8 +275,9 @@ describe("the job carries what another store proved", () => {
   });
 });
 
-describe("a known part number is asked bare, before the client's", () => {
+describe("what another store proved is asked apart from the client's own words", () => {
   const right = card("RIGHT", { model: FULL, title: "AMD Ryzen 7 9850X3D" });
+  const known = { ...CLIENT, knownPartNumbers: [FULL] };
 
   it("🔴 finds what the cut part number does not, proven by the page's barcode", async () => {
     const shop = retailer(
@@ -266,289 +287,557 @@ describe("a known part number is asked bare, before the client's", () => {
     );
     expect((await shop.resolve(CLIENT)).outcome).toBe("not-found");
 
-    const r = await shop.resolve({ ...CLIENT, knownPartNumbers: [FULL] });
+    const r = await shop.resolve(known);
     expect(r.outcome).toBe("verified");
     expect(r.match?.itemId).toBe("RIGHT");
-    expect(r.queriesTried).toEqual([FULL]);
-    // 🔴 The client's own identity, never the other store's.
-    expect(r.identity).toEqual({
-      partNumber: CUT,
-      brand: "AMD",
-      title: null,
-      provenance: "client",
-      corroboratedBy: [],
-    });
+    expect(r.match?.retailerBarcode).toBe(UPC);
+    expect(r.queryTrail).toEqual([{ query: FULL, candidateCount: 1 }]);
+    expect(r).toMatchObject({ candidatesSeen: 1, probes: 1, requests: 2 });
+    // 🔴 The other store's words are never the item's identity.
+    expect(r.identity).toBeNull();
   });
 
-  it("🔴 after the barcode, outside the cap: every query asked before is still asked", async () => {
-    const shop = retailer(BARCODE_FIRST, {});
-    const row = { ...CLIENT, productName: "RYZEN 7 9850X3D" };
-    const before = (await shop.resolve(row)).queriesTried;
+  it("🔴 after the barcode, before the client's path, and that path is asked whole", async () => {
+    const flood = cards(48, "K");
+    const shop = retailer(BARCODE_FIRST, {
+      [FULL]: flood,
+      "ZX-81": flood,
+      "AMD Ryzen": [card("OWN", { model: "R7-9850X3D", brand: "AMD" })],
+    });
+    // No part number: the search-engine lookup is still made.
+    const row = { brand: "AMD", productName: "Ryzen" };
+    const before = await shop.resolve(row);
+    const own = [...shop.asked];
+    expect(own.some((url) => url.includes("google"))).toBe(true);
+
     const after = await shop.resolve({
       ...row,
-      knownPartNumbers: [FULL, "AMD-9850"],
+      knownPartNumbers: [FULL, "ZX-81"],
+      knownName: "AMD Ryzen 7 9850X3D", // a search is never asked by it
     });
+    expect(shop.asked).toEqual([
+      own[0],
+      `search:${FULL}`,
+      "search:ZX-81",
+      "https://r.test/p/K0",
+      "https://r.test/p/K1",
+      ...own.slice(1),
+    ]);
+    // Counted and reported with the rest, in the order asked.
     expect(after.queriesTried).toEqual([
       UPC,
       FULL,
-      "AMD-9850",
-      ...before.slice(1),
+      "ZX-81",
+      ...before.queriesTried.slice(1),
     ]);
     expect(after.queryTrail.map((q) => q.query)).toEqual(after.queriesTried);
-    expect(after.queriesTried.length).toBeLessThanOrEqual(
-      1 + 2 + MAX_QUERY_ATTEMPTS + 1,
-    );
+    expect(after.candidatesSeen).toBe(before.candidatesSeen + 96);
+    expect(after.probes).toBe(before.probes + 2);
+    expect(after.requests).toBe(own.length + 4);
   });
 
-  it("is never asked twice: not the client's own, not the barcode in another width", async () => {
+  it("is not asked where the barcode already proved the item", async () => {
+    const shop = retailer(
+      BARCODE_FIRST,
+      { [UPC]: [right] },
+      { RIGHT: page(UPC) },
+    );
+    await shop.resolve(known);
+    expect(shop.asked).toEqual([`search:${UPC}`, "https://r.test/p/RIGHT"]);
+  });
+
+  it("asks nothing the client's own path asks, nor what names no product", async () => {
     const shop = retailer(BARCODE_FIRST, {});
     const before = (await shop.resolve(CLIENT)).queriesTried;
-    for (const known of [` ${CUT.toLowerCase()} `, UPC, `00${UPC}`]) {
-      const r = await shop.resolve({ ...CLIENT, knownPartNumbers: [known] });
+    for (const value of [
+      ` ${CUT.toLowerCase()} `, // the client's own
+      UPC, // the barcode, and in another width
+      `00${UPC}`,
+      "1", // fewer than four letters and digits
+      "A-1 B",
+    ]) {
+      const r = await shop.resolve({ ...CLIENT, knownPartNumbers: [value] });
       expect(r.queriesTried).toEqual(before);
     }
+    const twice = await shop.resolve({
+      ...CLIENT,
+      knownPartNumbers: [FULL, FULL.toLowerCase()],
+    });
+    expect(twice.queriesTried).toEqual([UPC, FULL, ...before.slice(1)]);
+    // Newegg refuses a long number, and is never asked one.
+    const newegg = retailer(NO_BARCODE, {});
+    const long = await newegg.resolve({
+      ...CLIENT,
+      knownPartNumbers: ["1234567890"],
+    });
+    expect(long.queriesTried).not.toContain("1234567890");
     // A dash is another query on purpose: Newegg finds one and not the other.
     const dashed = await shop.resolve({
       partNumber: "MGZNDSGN07MR2",
       knownPartNumbers: ["MGZ-NDSG-N07M-R2"],
     });
-    expect(dashed.queriesTried.slice(1, 3)).toEqual([
-      "MGZ-NDSG-N07M-R2",
-      "MGZNDSGN07MR2",
-    ]);
+    expect(dashed.queriesTried).toContain("MGZ-NDSG-N07M-R2");
   });
 
-  it("spares the search-engine lookup, as the client's own part number does", async () => {
-    const shop = retailer(NO_BARCODE, {});
-    await shop.resolve({ brand: "AMD", knownPartNumbers: [FULL] });
-    expect(shop.asked.filter((u) => u.includes("google"))).toEqual([]);
-  });
-
-  it("🔴 never verifies: no barcode goes to a person, another barcode is a disagreement", async () => {
-    const known = { ...CLIENT, knownPartNumbers: [FULL] };
-    const silent = retailer(
-      NO_BARCODE,
-      { [FULL]: [right] },
-      { RIGHT: page(null) },
+  it("asks one query once, whichever path asks it first", async () => {
+    // Another store's model is what the client's plan is about to ask.
+    const query = `AMD ${CUT}`;
+    const shop = retailer(NO_BARCODE, { [query]: cards(3, "T") });
+    const before = await shop.resolve(CLIENT);
+    const r = await shop.resolve({ ...CLIENT, knownPartNumbers: [query] });
+    expect(shop.asked.filter((url) => url === `search:${query}`)).toHaveLength(
+      1,
     );
-    expect((await silent.resolve(known)).outcome).toBe("unverifiable");
-    const other = retailer(NO_BARCODE, { [FULL]: [right] });
-    expect((await other.resolve(known)).outcome).toBe("unconfirmed");
+    expect(r.queryTrail).toEqual(before.queryTrail);
+    expect(r.candidatesSeen).toBe(before.candidatesSeen);
+    // And what it was answered with still reaches the client's own path.
+    expect(shop.opened()).toEqual(["T0", "T1", "T0", "T1", "T2"]);
+  });
+
+  it("is asked beside an item its own row gives nothing to ask by", async () => {
+    const shop = retailer(NO_BARCODE, { [FULL]: cards(3, "K") });
+    const r = await shop.resolve({ knownPartNumbers: [FULL] });
+    expect(r.failure).toMatch(/could not establish what this item is/);
+    expect(r.queryTrail).toEqual([{ query: FULL, candidateCount: 3 }]);
+    expect(r).toMatchObject({ candidatesSeen: 3, probes: 2 });
+  });
+});
+
+describe("two pages in all, and only a proof ends the item", () => {
+  const known = { ...CLIENT, knownPartNumbers: [FULL] };
+  const exact = (id: string, over: Partial<ParsedCandidate> = {}) =>
+    card(id, { model: FULL.toLowerCase(), brand: "AMD", ...over });
+
+  it("the item's brand stating the known value first, then the retailer's order", async () => {
+    const answers = [
+      card("CABLE", { model: FULL, brand: "C2G" }),
+      card("SECOND"),
+      exact("CPU"),
+      exact("TRAY"),
+    ];
+    const shop = retailer(NO_BARCODE, { [FULL]: answers });
+    await shop.resolve(known);
+    expect(shop.opened()).toEqual(["CPU", "TRAY"]);
+
+    const plain = retailer(NO_BARCODE, {
+      [FULL]: [...answers.slice(0, 2), card("THIRD")],
+    });
+    await plain.resolve(known);
+    expect(plain.opened()).toEqual(["CABLE", "SECOND"]);
+  });
+
+  it("one page for each value's first exact listing, before the next is asked", async () => {
+    // `H390` is a name several products share; the full part number is not.
+    const both = { ...CLIENT, knownPartNumbers: ["H390", FULL] };
+    const shared = cards(3, "H", { model: "H390", brand: "AMD" });
+    const shop = retailer(
+      NO_BARCODE,
+      { H390: shared, [FULL]: [exact("RIGHT")] },
+      { RIGHT: page(UPC) },
+    );
+    expect((await shop.resolve(both)).match?.itemId).toBe("RIGHT");
+    expect(shop.asked).toEqual([
+      "search:H390",
+      "https://r.test/p/H0",
+      `search:${FULL}`,
+      "https://r.test/p/RIGHT",
+    ]);
   });
 
   it.each([
-    // Newegg's real answer to the part number Best Buy states for this row.
-    ["only sharing a prefix with it", "S3607AA-DS99T"],
-    ["whose model's digits sit in the barcode", "LK-3316"],
-  ])("🔴 a listing %s is opened, and never proposed", async (_, model) => {
-    const row = {
-      partNumber: "90NB17P5-M00460",
-      brand: "ASUS",
-      knownPartNumbers: ["S3607NA-MS78"],
-    };
-    const answers = {
-      "S3607NA-MS78": [card("OTHER", { model, brand: "ASUS" })],
-    };
-    for (const barcode of [null, OTHER_UPC]) {
-      const shop = retailer(NO_BARCODE, answers, { OTHER: page(barcode) });
-      const r = await shop.resolve(row);
-      expect(r.probes).toBe(1);
-      expect(r.outcome).toBe("not-found");
-      expect(r.failure).toBeNull();
-    }
-    const agrees = retailer(NO_BARCODE, answers, { OTHER: page(UPC) });
-    expect((await agrees.resolve(row)).outcome).toBe("verified");
-  });
-
-  it("at B&H names a listing of the item's brand, and no other brand's", async () => {
-    const answers = {
-      [FULL]: [
-        card("CABLE", { model: FULL, brand: "C2G" }),
-        card("CPU", { model: FULL, brand: "AMD" }),
-      ],
-    };
-    const shop = retailer(NEEDS_BRAND, answers, { CPU: page(UPC) });
-    // Named by nothing but the known part number.
-    const r = await shop.resolve({
-      partNumber: "7429609",
-      brand: "AMD",
-      knownPartNumbers: [FULL],
-    });
-    expect(r.match?.itemId).toBe("CPU");
-    expect(shop.asked).not.toContain("https://r.test/p/CABLE");
-  });
-});
-
-describe("🔴 what a known part number finds takes nothing from what was found before", () => {
-  /** What the client's own queries find, plain-titled: opened in this order. */
-  const plain = [...flood("OWN").slice(0, 7), card("RIGHT")];
-  const row = { partNumber: "R7-9850X3D", brand: "AMD" };
-
-  it("two floods neither end the plan nor take the client's listings' pages", async () => {
-    const shop = retailer(
-      NO_BARCODE,
-      {
-        // Of the item's own brand, so they score above the client's listings.
-        [FULL]: flood("A", () => ({ brand: "AMD" })),
-        "ZX-81": flood("B"),
-        "AMD R7-9850X3D": plain,
-      },
-      { RIGHT: page(UPC) },
-    );
-    const r = await shop.resolve({ ...row, knownPartNumbers: [FULL, "ZX-81"] });
-    expect(r.queriesTried).toContain("R7-9850X3D");
-    expect(r.outcome).toBe("verified");
-    expect(r.probes).toBe(8);
-  });
-
-  it("a listing naming nothing never takes the page of the client's refurbished one", async () => {
-    const shop = retailer(
-      NO_BARCODE,
-      {
-        [FULL]: [card("LEAD")],
-        "AMD R7-9850X3D": [card("RENEWED", { title: "AMD Ryzen (Renewed)" })],
-      },
-      { RENEWED: page(UPC) },
-      1,
-    );
-    const r = await shop.resolve({ ...row, knownPartNumbers: [FULL] });
-    expect(r.match?.itemId).toBe("RENEWED");
-  });
-
-  it("neither a model whose digits are in the barcode nor another brand's equal model ends the plan", async () => {
-    for (const over of [
-      { model: `K${UPC.slice(3, 8)}`, brand: "AMD" },
-      { model: "62625", brand: "Dorman" },
-    ]) {
+    ["second-hand by its card", { title: "AMD Ryzen (Renewed)" }, page(UPC)],
+    ["second-hand by its page", {}, page(UPC, { title: "Ryzen, Refurbished" })],
+    ["no longer sold", {}, "gone"],
+    ["another barcode's", {}, page(OTHER_UPC)],
+    ["a partial answer naming nothing", { partialMatch: true }, page(UPC)],
+    ["off the retailer's hosts", { url: "https://x.test/p/L" }, page(UPC)],
+  ] as const)(
+    "proves nothing by a listing that is %s",
+    async (_, over, read) => {
       const shop = retailer(
         NO_BARCODE,
-        {
-          "62625": [card("WRONG", over)],
-          "AMD R7-9850X3D": [card("RIGHT")],
-        },
-        { RIGHT: page(UPC) },
+        { [FULL]: [card("L", over)] },
+        { L: read },
       );
-      const r = await shop.resolve({ ...row, knownPartNumbers: ["62625"] });
-      expect(r.queriesTried).toContain("AMD R7-9850X3D");
-      expect(r.match?.itemId).toBe("RIGHT");
-    }
+      const r = await shop.resolve(known);
+      expect(r.outcome).toBe("not-found");
+      // 🔴 Answered, every one of them: a clean miss, never a failure.
+      expect(r.failure).toBeNull();
+      expect(shop.opened()).toEqual(
+        "title" in over || "url" in over || "partialMatch" in over ? [] : ["L"],
+      );
+    },
+  );
+
+  it("opens a partial answer's listing only where it states the known value", async () => {
+    const shop = retailer(
+      NEEDS_BRAND,
+      {
+        [FULL]: [
+          card("KIT", { partialMatch: true }),
+          exact("CPU", { partialMatch: true }),
+        ],
+      },
+      { CPU: page(UPC) },
+    );
+    expect((await shop.resolve(known)).match?.itemId).toBe("CPU");
+    expect(shop.opened()).toEqual(["CPU"]);
+  });
+
+  it("never opens again what the barcode's answer already opened", async () => {
+    const shop = retailer(BARCODE_FIRST, {
+      [UPC]: [exact("A")],
+      [FULL]: [exact("A"), exact("B")],
+    });
+    const { probes } = await shop.resolve(known);
+    expect(shop.opened()).toEqual(["A", "B"]);
+    expect(probes).toBe(2);
+  });
+
+  it("a page an earlier item read proves it for free, whatever its place", async () => {
+    const memory = createProbeMemory();
+    memory.remember("K7", [UPC], false, FULL);
+    memory.remember("K5", [UPC], true);
+    const shop = retailer(NO_BARCODE, { [FULL]: cards(9, "K") });
+    const r = await shop.resolve(known, memory);
+    expect(r.match).toMatchObject({ itemId: "K7", model: FULL });
+    expect(shop.opened()).toEqual(["K0", "K1"]);
+    // 🔴 What it opened is kept from the later items' own paths.
+    expect(memory.get("K0")).toBeUndefined();
   });
 });
 
-describe("🔴 a known value that is not shaped like a part number is asked, and is no evidence", () => {
-  const JUNK = ["Doorbell PoE", "1"];
-  const doorbells = [
-    card("JUNK", { model: "Doorbell PoE", title: "Reolink Doorbell PoE 1" }),
-  ];
-  const answers = { "Doorbell PoE": doorbells, "1": doorbells };
-  const row = { partNumber: "E1-4K", brand: "Reolink" };
+/**
+ * 🔴 **No item proven before is lost.** Every case below lost its proof, or its
+ * clean miss, when known listings were ranked among the client's own.
+ */
+describe("🔴 the client's own path ends exactly as it does with nothing known", () => {
+  const S = "SM-X520NZAAXAR";
+  const TAB = {
+    partNumber: S,
+    brand: "Samsung",
+    productName: "GALAXY TAB S10 FE 128GB",
+  };
+  const right = card("RIGHT", { model: S, brand: "Samsung" });
+  const family = card("SIB", { model: "SM-X520", brand: "Samsung" });
+  const siblings = cards(8, "S", { model: "SM-X520NZ1AXAR", brand: "Samsung" });
+  const proves = { RIGHT: page(UPC) };
 
-  it("ends no plan, and its listing is proven by its own barcode only", async () => {
-    const silent = retailer(NO_BARCODE, answers, { JUNK: page(null) });
-    const r = await silent.resolve({ ...row, knownPartNumbers: JUNK });
-    expect(r.queriesTried.slice(0, 4)).toEqual([
-      ...JUNK,
-      "Reolink E1-4K",
-      "E1-4K",
-    ]);
-    expect(r.outcome).toBe("not-found");
-    expect(r.failure).toBeNull();
-
-    // Not even on a listing of the client's own part number.
-    const own = { "1": [card("OWN", { model: "E1-4K", brand: "Reolink" })] };
-    const asked = await retailer(NO_BARCODE, own).resolve({
-      ...row,
-      knownPartNumbers: JUNK,
-    });
-    expect(asked.queriesTried).toContain("E1-4K");
-
-    const agrees = retailer(NO_BARCODE, answers, { JUNK: page(UPC) });
-    expect(
-      (await agrees.resolve({ ...row, knownPartNumbers: JUNK })).match?.itemId,
-    ).toBe("JUNK");
+  it.each([
+    [
+      "a family model a sibling states exactly, at Newegg",
+      retailer(
+        NO_BARCODE,
+        { "SM-X520": [family], [`Samsung ${S}`]: [right] },
+        proves,
+      ),
+      TAB,
+      ["SM-X520"],
+      "RIGHT",
+    ],
+    [
+      "the same at Best Buy, with three pages an item",
+      retailer(
+        BARCODE_FIRST,
+        { "SM-X520": [family], [`Samsung ${S}`]: [right] },
+        proves,
+        3,
+      ),
+      TAB,
+      ["SM-X520"],
+      "RIGHT",
+    ],
+    [
+      "eight siblings, and the item's card only spells its part number",
+      retailer(
+        NO_BARCODE,
+        {
+          "SM-X520": siblings,
+          [`Samsung ${S}`]: [card("RIGHT", { title: `Galaxy Tab ${S}` })],
+        },
+        proves,
+      ),
+      TAB,
+      ["SM-X520"],
+      "RIGHT",
+    ],
+    [
+      "a model several products share",
+      retailer(
+        NO_BARCODE,
+        {
+          H390: cards(12, "H", { model: "H390", brand: "Logitech" }),
+          "Logitech 981-000014": [card("RIGHT")],
+        },
+        proves,
+      ),
+      { partNumber: "981-000014", brand: "Logitech" },
+      ["H390"],
+      "RIGHT",
+    ],
+    [
+      "a known listing B&H no longer sells",
+      retailer(
+        NEEDS_BRAND,
+        {
+          "FULL-900X": [card("GONE", { model: "FULL-900X", brand: "AMD" })],
+          "CUT-900": [
+            card("RIGHT", { model: "CUT-900", brand: "AMD" }),
+            // Never opened by the client's path, so an alternative still.
+            card("GONE", { title: "AMD CUT-900 kit", brand: "AMD" }),
+          ],
+        },
+        { GONE: "gone", ...proves },
+        3,
+      ),
+      { partNumber: "CUT-900", brand: "AMD" },
+      ["FULL-900X"],
+      "RIGHT",
+    ],
+    [
+      "words every one of Amazon's 48 unrelated answers holds",
+      retailer(
+        MAY_BE_UNRELATED,
+        {
+          [UPC]: cards(48, "U", { title: "router WIFI6" }),
+          [`Samsung ${S}`]: cards(48, "V"),
+          [S]: [card("RIGHT", { title: `Tab ${S}` })],
+        },
+        proves,
+      ),
+      TAB,
+      ["WIFI6"],
+      "RIGHT",
+    ],
+    [
+      "an unrelated listing nobody could read, beside a refurbished proof",
+      retailer(
+        BARCODE_FIRST,
+        {
+          "XQ-55": [card("LEAD")],
+          [`Samsung ${S}`]: [
+            card("REF", {
+              model: S,
+              brand: "Samsung",
+              title: "Galaxy Tab (Refurbished)",
+            }),
+          ],
+        },
+        { REF: page(UPC), LEAD: null },
+        3,
+      ),
+      TAB,
+      ["XQ-55"],
+      "REF",
+    ],
+  ] as const)("%s", async (_, shop, row, knownPartNumbers, itemId) => {
+    const before = await shop.resolve(row);
+    expect(before.match?.itemId).toBe(itemId);
+    const after = await shop.resolve({ ...row, knownPartNumbers });
+    expect(after.outcome).toBe("verified");
+    expect(after.match).toEqual(before.match);
+    expect(after.alternatives).toEqual(before.alternatives);
+    expect(after.failure).toBeNull();
   });
 
-  it("never takes the place of the listing a person was to be shown", async () => {
-    // Read, and its barcode disagrees: `unconfirmed`, with or without the junk
-    // listing, whose page publishes no barcode.
+  it("a listing it was shown for a person stands, with no other store's beside it", async () => {
+    // Newegg's real answer to the part number Best Buy states for this row.
     const shop = retailer(
       NO_BARCODE,
-      { ...answers, "Reolink E1-4K": [card("SEEN", { model: "E1-4K" })] },
-      { JUNK: page(null) },
+      {
+        "S3607NA-MS78": [card("OTHER", { model: "S3607AA-DS99T" })],
+        "ASUS 90NB17P5-M00460": [
+          card("OWN", { model: "90NB17P5-M00460", brand: "ASUS" }),
+        ],
+      },
+      { OWN: page(null), OTHER: null },
     );
+    const row = { partNumber: "90NB17P5-M00460", brand: "ASUS" };
     const before = await shop.resolve(row);
-    const after = await shop.resolve({ ...row, knownPartNumbers: JUNK });
-    expect(before.outcome).toBe("unconfirmed");
-    expect(after.outcome).toBe("unconfirmed");
-    expect(after.match).toEqual(before.match);
-  });
-
-  it("lends no word to a weak listing's score", async () => {
-    // Below the floor to be shown at all, and it stays below it.
-    const weak = card("WEAK", {
-      title: "E1-4K doorbell poe bracket",
-      isFirstParty: false,
+    const after = await shop.resolve({
+      ...row,
+      knownPartNumbers: ["S3607NA-MS78"],
     });
-    const shop = retailer(
-      { ...NO_BARCODE },
-      { ...answers, "E1-4K": [weak] },
-      { JUNK: page(null) },
-    );
-    const own = { partNumber: "E1-4K" };
-    expect((await shop.resolve(own)).outcome).toBe("not-found");
-    expect(
-      (await shop.resolve({ ...own, knownPartNumbers: JUNK })).outcome,
-    ).toBe("not-found");
+    expect(before.outcome).toBe("unverifiable");
+    // 🔴 Not a failure either, though the known listing's page was not read.
+    expect(after).toMatchObject({
+      outcome: "unverifiable",
+      failure: null,
+      match: before.match,
+      alternatives: [],
+    });
   });
 
-  it("is no candidate at B&H, and does not spare the search-engine lookup", async () => {
-    const bh = retailer(NEEDS_BRAND, answers);
-    await bh.resolve({ ...row, knownPartNumbers: JUNK });
-    expect(bh.asked).not.toContain("https://r.test/p/JUNK");
-
-    const shop = retailer(NO_BARCODE, {});
-    const r = await shop.resolve({ brand: "Reolink", knownPartNumbers: JUNK });
-    expect(shop.asked.filter((u) => u.includes("google"))).toHaveLength(1);
-    // That page was not fetched, so nothing identified the item.
-    expect(r.failure).toContain(
-      "searched only by a model another store states",
-    );
+  it("a miss stays a clean miss beside junk another store calls a model", async () => {
+    const shop = retailer(NO_BARCODE, { "1": cards(48, "J") }, { J0: null });
+    const r = await shop.resolve({ ...TAB, knownPartNumbers: ["1"] });
+    expect(r.outcome).toBe("not-found");
+    expect(r.failure).toBeNull();
+    expect(shop.opened()).toEqual([]);
   });
 });
 
-describe("Costco: candidates by the client's name and by the known name, one pool", () => {
-  const entry = (itemId: string, name: string): ProductIndexEntry => ({
-    itemId,
-    url: `https://www.costco.com/p/-/${name.replace(/ /g, "-")}/${itemId}`,
-    name,
-  });
-  const ENTRIES = [
-    entry("1", "apple ipad pro 129 a12z bionic chip 1tb"),
-    entry("2", "apple imac 27 intel core i5 8gb memory 1tb fusion drive"),
-    entry("3", "macbook air laptop 13 inch with apple m5 chip"),
-    entry("4", "dyson v8 cordless vacuum"),
-  ];
-  const ROW = {
-    barcode: UPC,
-    clientSku: "1",
-    brand: "Apple",
-    productName: "MBA E26 13/M5/16/1TB SV",
-  };
-  const KNOWN = "Apple - MacBook Air 13-inch Laptop - M5 chip - 1TB SSD";
+describe("a miss, and what was known", () => {
+  const row = { partNumber: "7429609", brand: "TP-LINK" };
+  const known = { ...row, knownPartNumbers: ["TL-SG1024"] };
+  const exact = card("L", { model: "TL-SG1024", brand: "TP-Link" });
 
-  const resolve = async (over: Partial<ResolveRequest>) => {
-    const asked: string[] = [];
+  it.each([
+    ["the search was answered with no results page", { "TL-SG1024": null }, {}],
+    [
+      "the listing's page could not be read",
+      { "TL-SG1024": [exact] },
+      { L: null },
+    ],
+  ] as const)("🔴 is a failure where %s", async (_, results, pages) => {
+    const shop = retailer(NO_BARCODE, results, pages);
+    expect((await shop.resolve(row)).failure).toBeNull();
+    const r = await shop.resolve(known);
+    expect(r.outcome).toBe("not-found");
+    expect(r.failure).toMatch(/a miss here cannot be told from/);
+    expect(
+      r.searchesUnfetched + r.searchesNotResultsPage + r.probesUnanswered,
+    ).toBe(1);
+  });
+
+  it("🔴 stays one, with a listing a person could be shown, where the client's own search went unanswered", async () => {
+    // The run's retry may prove it, as it always could.
+    const shop = retailer(
+      NO_BARCODE,
+      { "7429609": null, "TL-SG1024": [exact] },
+      { L: page(null) },
+    );
+    const r = await shop.resolve(known);
+    expect(r).toMatchObject({ outcome: "not-found", match: null });
+    expect(r.failure).toMatch(/1 of 4 searches went unanswered/);
+  });
+
+  it.each([
+    ["its card", exact, page(null)],
+    [
+      "its page",
+      card("L", { brand: "TP-Link" }),
+      page(null, { model: "\u200etl-sg1024 " }),
+    ],
+  ])(
+    "🔴 goes to a person where %s states the known part number and no barcode is published",
+    async (_, listing, read) => {
+      const results = { "TL-SG1024": [card("X"), listing] };
+      const r = await retailer(NO_BARCODE, results, { L: read }).resolve(known);
+      expect(r.outcome).toBe("unverifiable");
+      expect(r.match).toMatchObject({
+        itemId: "L",
+        model: "TL-SG1024",
+        retailerBarcode: null,
+      });
+      expect(r.alternatives).toEqual([]);
+      expect(r.failure).toBeNull();
+
+      // 🔴 Not while a page is unread: the run's retry may still prove it.
+      const unread = { L: read, X: null };
+      const first = await retailer(NO_BARCODE, results, unread).resolve(known);
+      expect(first).toMatchObject({ outcome: "not-found", match: null });
+      expect(first.failure).toMatch(/1 of 2 product pages could not be read/);
+    },
+  );
+
+  it("a listing the barcode's answer opened is judged without a second read", async () => {
+    const shop = retailer(
+      BARCODE_FIRST,
+      { [UPC]: [exact], "TL-SG1024": [exact] },
+      { L: page(null) },
+    );
+    const r = await shop.resolve(known);
+    expect(shop.opened()).toEqual(["L"]);
+    expect(r.match?.itemId).toBe("L");
+  });
+
+  it.each([
+    ["its barcode disagrees", known, exact, page(OTHER_UPC)],
+    [
+      "it is another brand's",
+      known,
+      { ...exact, brand: "Netgear" },
+      page(null),
+    ],
+    ["the client names no brand", { ...known, brand: null }, exact, page(null)],
+    [
+      "it only starts the same",
+      known,
+      { ...exact, model: "TL-SG1024D" },
+      page(null),
+    ],
+    [
+      "it states the known part number without its region",
+      { ...row, knownPartNumbers: ["TL-SG1024US"] },
+      exact,
+      page(null),
+    ],
+    [
+      "its page names another model",
+      known,
+      exact,
+      page(null, { model: "TL-SG1024D" }),
+    ],
+    [
+      "it is second-hand",
+      known,
+      exact,
+      page(null, { title: "TL-SG1024 Renewed" }),
+    ],
+    [
+      "the known value is not shaped like a part number",
+      { ...row, knownPartNumbers: ["Doorbell PoE"] },
+      { ...exact, model: "Doorbell PoE" },
+      page(null),
+    ],
+  ])("is no listing for a person where %s", async (_, asked, listing, read) => {
+    const query = asked.knownPartNumbers[0] ?? "";
+    const shop = retailer(NO_BARCODE, { [query]: [listing] }, { L: read });
+    const r = await shop.resolve(asked);
+    expect(shop.opened()).toEqual(["L"]);
+    expect(r.outcome).toBe("not-found");
+    expect(r.match).toBeNull();
+  });
+});
+
+describe("Costco: its index is looked up by the known name, before the client's", () => {
+  const ENTRIES =
+    COSTCO_PRODUCT_INDEX.parse(
+      gunzipSync(
+        readFileSync(
+          fileURLToPath(
+            new URL("./raw/costco-sitemap-p-mod-full.xml.gz", import.meta.url),
+          ),
+        ),
+      ).toString("utf8"),
+    ) ?? [];
+  const id = (name: RegExp): string =>
+    ENTRIES.find((e) => name.test(e.name))?.itemId ?? "";
+
+  /** Costco's own lookup over its real product list; `proven` agrees. */
+  const resolve = async (
+    proven: string,
+    over: Partial<ResolveRequest>,
+  ): Promise<{ r: Resolution; opened: string[] }> => {
+    const opened: string[] = [];
     const r = await resolveItem(
-      { ...ROW, ...over },
+      {
+        barcode: UPC,
+        clientSku: "1",
+        brand: "Apple",
+        partNumber: "X1",
+        ...over,
+      },
       {
         ...costcoAdapter,
-        parseProductPage: (url) => page(url.endsWith("/3") ? UPC : OTHER_UPC),
+        parseProductPage: (url) => page(url.includes(proven) ? UPC : OTHER_UPC),
       },
       {
         liveRequestCount: 0,
         pagesDelivered: 0,
         fetch: (url) => {
-          asked.push(url);
+          opened.push(url);
           return Promise.resolve({
             url,
             body: url,
@@ -564,29 +853,62 @@ describe("Costco: candidates by the client's name and by the known name, one poo
         forgetFailure: () => {},
       },
     );
-    return { r, pages: asked.filter((u) => u.includes("costco.com")) };
+    return { r, opened };
   };
 
-  it("🔴 reaches the product the client's shorthand does not name, after the client's own", async () => {
-    expect((await resolve({ partNumber: "X1" })).r.outcome).toBe("not-found");
+  it("🔴 reaches the product the client's shorthand does not name", async () => {
+    const air = id(/^macbook air laptop 13 inch with apple m5/);
+    const row = { productName: "MBA E26 13/M5/16/1TB SV" };
+    expect((await resolve(air, row)).r.outcome).toBe("not-found");
 
-    const { r, pages } = await resolve({ partNumber: "X1", knownName: KNOWN });
+    const { r, opened } = await resolve(air, {
+      ...row,
+      knownName:
+        "Apple - MacBook Air 13-inch Laptop - Apple M5 chip - 16GB Memory - 1TB SSD - Silver",
+    });
     expect(r.outcome).toBe("verified");
-    expect(r.match?.itemId).toBe("3");
-    expect(pages.map((u) => u.at(-1))).toEqual(["1", "2", "3"]);
-    // Each listing once, whichever name found it.
-    expect(r.queryTrail).toEqual([{ query: "index:Apple", candidateCount: 3 }]);
+    expect(r.match?.itemId).toBe(air);
+    expect(opened.length).toBeLessThanOrEqual(2);
+    expect(r.queryTrail).toHaveLength(1);
+    expect(r.queryTrail[0]?.query).toMatch(/^index:Apple - MacBook Air 13/);
   });
 
-  it("looks up by the known name where the client's row has neither brand nor name", async () => {
-    const { r } = await resolve({
-      brand: null,
-      productName: null,
-      partNumber: "X1",
-      knownName: "MacBook Air Laptop 13-inch",
+  it("🔴 the known name's two pages take none of the client's three", async () => {
+    const row = { productName: "AIRPODS PRO 3" };
+    const own = await resolve("none", row);
+    expect(own.opened).toHaveLength(3);
+    const { r, opened } = await resolve("none", {
+      ...row,
+      knownName: "Apple - 11-inch iPad A16 chip with Wi-Fi - 128GB - Blue",
     });
-    expect(r.match?.itemId).toBe("3");
-    expect(r.queriesTried).toEqual(["index:MacBook Air Laptop 13-inch"]);
+    expect(opened).toHaveLength(5);
+    expect(opened.slice(2)).toEqual(own.opened);
+    // Every page answered, and none agreed.
+    expect(r.outcome).toBe("not-found");
+    expect(r.failure).toBeNull();
+
+    // Costco's page for it is none of those three, and second by its name.
+    const pro = id(/airpods pro 3/);
+    expect((await resolve(pro, row)).r.outcome).toBe("not-found");
+    const proven = await resolve(pro, {
+      ...row,
+      knownName:
+        "Apple - AirPods Pro 3, Wireless Active Noise Cancelling Earbuds with Heart Rate Sensing Feature, Hearing Aid Feature",
+    });
+    expect(proven.r.match?.itemId).toBe(pro);
+    expect(proven.opened).toHaveLength(2);
+  });
+
+  it("is looked up once where both names are one", async () => {
+    const { opened: own } = await resolve("none", {
+      productName: "AIRPODS PRO 3",
+    });
+    const { r, opened } = await resolve("none", {
+      productName: "AIRPODS PRO 3",
+      knownName: "AirPods Pro 3",
+    });
+    expect(opened).toEqual(own);
+    expect(r.queriesTried).toEqual(["index:Apple"]);
   });
 });
 
@@ -619,11 +941,9 @@ describe("a verified listing carries the model its own page states", () => {
     const memory = createProbeMemory();
     const shop = retailer(NO_BARCODE, answers, { A: page(UPC, { model }) });
     await shop.resolve({ ...row, barcode: OTHER_UPC }, memory);
-    const pages = shop.asked.length;
     const r = await shop.resolve(row, memory);
     expect(r.outcome).toBe("verified");
-    expect(r.probes).toBe(0);
-    expect(shop.asked.length).toBeGreaterThan(pages);
+    expect(shop.opened()).toEqual([]);
     expect(r.match?.model).toBe(FULL);
   });
 
@@ -667,20 +987,60 @@ describe("a verified listing carries the model its own page states", () => {
   });
 });
 
-describe("a part number cut at 15 characters is asked trimmed, last", () => {
+describe("a part number cut at 15 characters is asked trimmed, after a miss", () => {
   const WD = { partNumber: "WDBWLG0120HBK-N", brand: "WD" } as const;
   const TRIMMED = "WDBWLG0120HBK";
-  const found = card("WD", { model: "WDBWLG0120HBK-NESN" });
+  const found = card("WD", { model: "WDBWLG0120HBK-NESN", brand: "WD" });
 
   it("🔴 finds the product where the bare part number was answered with nothing", async () => {
     const shop = retailer(
       NO_BARCODE,
-      { [TRIMMED]: [found] },
+      // The listing whose model the cut one starts goes first.
+      { [TRIMMED]: [card("X"), card("Y"), found] },
       { WD: page(UPC) },
     );
     const r = await shop.resolve(WD);
     expect(r.queriesTried.at(-1)).toBe(TRIMMED);
     expect(r.outcome).toBe("verified");
+    expect(shop.opened()).toEqual(["WD"]);
+    expect(r.requests).toBe(shop.asked.length);
+  });
+
+  it("goes to a person where that listing publishes no barcode", async () => {
+    const shop = retailer(
+      NO_BARCODE,
+      { [TRIMMED]: [found] },
+      { WD: page(null) },
+    );
+    expect((await shop.resolve(WD)).outcome).toBe("unverifiable");
+    const other = retailer(
+      NO_BARCODE,
+      { [TRIMMED]: [{ ...found, model: "WDBWLG0120HBK-EESN" }] },
+      { WD: page(null) },
+    );
+    expect((await other.resolve(WD)).outcome).toBe("not-found");
+  });
+
+  it("🔴 takes nothing from an item found without it, and may prove one shown to a person", async () => {
+    const seen = card("SEEN", { title: "WD WDBWLG0120HBK-N drive" });
+    const row = { ...WD, productName: "12TB ELEMENTS" };
+    const results = { "12TB ELEMENTS": [seen], [TRIMMED]: [found] };
+    const shop = retailer(NO_BARCODE, results, { SEEN: page(UPC) });
+    expect((await shop.resolve(row)).match?.itemId).toBe("SEEN");
+    expect(shop.asked).not.toContain(`search:${TRIMMED}`);
+
+    const shown = retailer(NO_BARCODE, results, { WD: page(UPC) });
+    expect((await shown.resolve(row)).match?.itemId).toBe("WD");
+    const stays = await retailer(NO_BARCODE, results, { WD: null }).resolve(
+      row,
+    );
+    expect(stays).toMatchObject({ outcome: "unconfirmed", failure: null });
+    expect(stays.match?.itemId).toBe("SEEN");
+  });
+
+  it("🔴 unanswered, the miss is a failure", async () => {
+    const shop = retailer(NO_BARCODE, { [TRIMMED]: null });
+    expect((await shop.resolve(WD)).failure).toMatch(/1 of \d searches/);
   });
 
   it.each([
@@ -694,7 +1054,9 @@ describe("a part number cut at 15 characters is asked trimmed, last", () => {
     ["another store's part number is known", { knownPartNumbers: [FULL] }, {}],
     ["it is not 15 characters", { partNumber: "WDBWLG0120HBK-NE" }, {}],
     ["fewer than 7 would be left", { partNumber: "GV9-R907XGAMING" }, {}],
-    ["no digit would be left", { partNumber: "INFINITE ZS 9NV" }, {}],
+    ["no digit would be left", { partNumber: "INFINITEZS-9NVM" }, {}],
+    ["words would be left", { partNumber: "128GB USB-C 3.2" }, {}],
+    ["words would be left, a dash last", { partNumber: "512 MICRO A2-V3" }, {}],
     ["it has no separator", { partNumber: "GVR907XGOCIC16G" }, {}],
   ] as const)("is not asked where %s", async (_, over, results) => {
     const shop = retailer(NO_BARCODE, results);
@@ -705,6 +1067,13 @@ describe("a part number cut at 15 characters is asked trimmed, last", () => {
       (q) => q !== own && own.startsWith(q) && q.length < own.length,
     );
     expect(cut).toEqual([]);
+  });
+
+  it("is asked where what is known is not shaped like a part number", async () => {
+    const shop = retailer(NO_BARCODE, {});
+    const r = await shop.resolve({ ...WD, knownPartNumbers: ["My Book Duo"] });
+    expect(r.queriesTried[0]).toBe("My Book Duo");
+    expect(r.queriesTried.at(-1)).toBe(TRIMMED);
   });
 
   it("is not asked where the retailer answers a barcode", async () => {

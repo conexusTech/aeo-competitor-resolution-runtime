@@ -305,11 +305,13 @@ characters, refuses the job.
 
 **What another store proved is on the job too.** `knownPartNumbers` (at most two)
 and `knownName` are what other retailers' listings proven for this barcode state.
-Each known part number is searched bare right after the barcode, outside the
-plan's six, and Costco's index is asked by the known name as well as the client's.
-🔴 They decide only what to ask, open and rank: a pairing is still proven by the
-barcode this retailer's own page publishes, and the reported identity is still the
-client's. One not shaped like a part number is asked and is evidence for nothing.
+Each known part number is searched bare right after the barcode, or Costco's index
+is looked up by the known name, and at most two product pages are opened for them,
+on an allowance of their own. 🔴 They end an item only as proven, by the barcode this
+retailer's own page publishes; nothing else they find reaches the client's own path,
+which then runs exactly as with nothing known. Only where that path ends in a miss do
+they count again: one that went unanswered makes it a failure, and a listing of the
+item's brand stating a known part number, with no barcode published, goes to a person.
 Absent or `null` means nothing is known. A finding proven on Amazon carries the
 model its page states, which is where the next store's known part number comes from.
 
