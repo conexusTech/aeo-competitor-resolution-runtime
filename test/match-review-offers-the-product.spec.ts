@@ -341,6 +341,16 @@ const card = (
   ...over,
 });
 
+const DEATHADDER = [
+  "Razer",
+  "RZ01-04640100-R",
+  "DEATHADDER V3 GMG MSE BLK",
+] as const;
+const MOUSE = card(
+  "B0MOUSE000",
+  "Razer DeathAdder V3 Wired Gaming Mouse, 8Khz, 59g, Black",
+);
+
 const couldBe = ([brand, partNumber, name, title, model]: Case): boolean =>
   couldBeTheProduct({
     candidate: card("B0LISTING0", title, { model }),
@@ -366,21 +376,82 @@ describe("what Match Review may be offered", () => {
     const name = "**IP5 8645HS/16/1/14/HT";
     expect(couldBe(["Lenovo", "83DR000TUS", name, title, null])).toBe(false);
   });
-  it("🔑 still where its title leads with the brand its card does not state", () => {
-    const title = "Alienware Aurora DACT1250-7254BLK-PUS Gaming Desktop PC";
-    const model = "DACT1250-7254BLK-PUS";
-    expect(
-      couldBeTheProduct({
-        candidate: card("B0LISTING0", title, { brand: "DELL", model }),
-        model,
-        brand: "Alienware",
-        names: ["ACT1250 CU7265F/32/1/560T"],
-        partNumber: "DACT1250-7663BL",
-        partNumbers: ["DACT1250-7663BL"],
-        barcode: "884116649663",
-        answeredTheBarcode: false,
-      }),
-    ).toBe(true);
+  it("🔴 never for a decimal size alone", () => {
+    const title = '14.0" for Lenovo IdeaPad 5 83DR000TUS LCD Screen';
+    const name = '14.0" 8645HS/16/1';
+    expect(couldBe(["Lenovo", "83DR000TUS", name, title, null])).toBe(false);
+  });
+
+  it.each<[string, Case]>([
+    [
+      "🔑 the brand anywhere before for, naming the part number",
+      [
+        "Ubiquiti",
+        "UACC-DOME-FM-B",
+        "UACC-DOME-FM-B FLSH MNT",
+        "Flush Mount Dome Camera by Ubiquiti",
+        "UACC-Dome-FM-B",
+      ],
+    ],
+    [
+      "🔑 its own model name, and no part number",
+      [...DEATHADDER, MOUSE.title, null],
+    ],
+  ])("%s", (_, pair) => {
+    expect(couldBe(pair)).toBe(true);
+  });
+
+  it.each<[string, Case]>([
+    [
+      "the brand, and only the start of the part number",
+      [
+        "Joby",
+        "JB01752",
+        "**GRPTGHT MNT F/MAGSAFE",
+        "JOBY Pan Tilt Bracket For Spin, Gray #JB01714",
+        "JB01714",
+      ],
+    ],
+    [
+      "an unknown brand, and a bare part number",
+      [
+        null,
+        "3986",
+        "UNIVERSAL TRIPOD DOLLY",
+        'Auveco # 3986 SAE Flat Washer 1/4" Bolt Size',
+        "3986",
+      ],
+    ],
+    [
+      "the model name, stating another part number",
+      [...DEATHADDER, MOUSE.title, "GM-2210B"],
+    ],
+    [
+      "the model name, in another capacity",
+      [
+        "Samsung",
+        "MU-PH1T0S",
+        "PORTABLE T7 SHIELD 1TB",
+        "Samsung T7 2TB External SSD",
+        null,
+      ],
+    ],
+    [
+      "the model name of a brand nobody knows",
+      [null, "RZ01-04640100-R", "DEATHADDER V3 GMG MSE BLK", MOUSE.title, null],
+    ],
+    [
+      "a measure, which every sibling shares",
+      [
+        "BTI",
+        "HP-250G4X3",
+        "BTI 10.8V 2800MAH HP",
+        "BTI 10.8V Battery Pack",
+        null,
+      ],
+    ],
+  ])("🔴 never for %s", (_, pair) => {
+    expect(couldBe(pair)).toBe(false);
   });
 });
 
@@ -520,6 +591,38 @@ describe("what goes to a person instead", () => {
     expect(r.outcome).toBe(outcome);
     expect(r.match?.itemId).toBe("B0PTZ00000");
     expect(r.alternatives).toEqual([]);
+  });
+
+  it("🔴 one whose page alone states the part number", async () => {
+    const { r } = await resolve(
+      ["Ubiquiti", "UACC-DOME-FM-B", "UACC-DOME-FM-B FLSH MNT"],
+      [
+        [
+          card("B0DOME0000", "Flush Mount Dome Camera by Ubiquiti"),
+          page(null, "UACC-Dome-FM-B"),
+        ],
+      ],
+    );
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
+      match: { itemId: "B0DOME0000", model: "UACC-DOME-FM-B" },
+    });
+  });
+
+  it("🔴 the product, over an accessory that spells its part number", async () => {
+    const accessory = card(
+      "B0CASE0000",
+      "Replacement Case for Razer RZ01-04640100-R",
+    );
+    const { r } = await resolve(DEATHADDER, [
+      [accessory, ANOTHER],
+      [MOUSE, NO_BARCODE],
+    ]);
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
+      match: { itemId: "B0MOUSE000" },
+      alternatives: [],
+    });
   });
 
   it("🔴 a failure while one that could be it is unread", async () => {

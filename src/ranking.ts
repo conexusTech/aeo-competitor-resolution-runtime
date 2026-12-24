@@ -618,6 +618,35 @@ function tellingWords(
 /** The share of a name's telling words a look-alike's title holds. */
 const LOOK_ALIKE_SHARE = 0.75;
 
+interface ItemAndListing {
+  readonly candidate: ParsedCandidate;
+  /** The model its page states, else its card's. */
+  readonly model: string | null;
+  readonly brand: string | null;
+  /** What the item is called, by the client and by another store. */
+  readonly names: readonly string[];
+  readonly partNumbers: readonly string[];
+}
+
+/** Does the listing state another capacity, or another part number? */
+function contradicts(input: ItemAndListing): boolean {
+  const { candidate, model, names, partNumbers } = input;
+  const cut = (text: string) => text.slice(0, EVIDENCE_LIMITS.title);
+  if (names.some((n) => anotherCapacity(cut(n), cut(candidate.title))))
+    return true;
+  const stated = lettersAndDigits(normalisePageModel(model ?? ""));
+  return (
+    looksLikePartNumber(model ?? "") &&
+    ![...partNumbers, ...names.map(cut)]
+      .map(lettersAndDigits)
+      .some(
+        (own) =>
+          own.length >= MIN_PAGE_MODEL_CHARS &&
+          (own.includes(stated) || stated.includes(own)),
+      )
+  );
+}
+
 /**
  * How many telling words of the item's name a listing's title holds, where the
  * listing looks like the product by its brand and name — else `0`.
@@ -643,16 +672,8 @@ const LOOK_ALIKE_SHARE = 0.75;
  * A name and a title are read to 512 characters: they are a competitor's and a
  * client's, and matching takes the square of their length.
  */
-export function lookAlikeWords(input: {
-  readonly candidate: ParsedCandidate;
-  /** The model its page states, else its card's. */
-  readonly model: string | null;
-  readonly brand: string | null;
-  /** What the item is called, by the client and by another store. */
-  readonly names: readonly string[];
-  readonly partNumbers: readonly string[];
-}): number {
-  const { candidate, partNumbers } = input;
+export function lookAlikeWords(input: ItemAndListing): number {
+  const { candidate } = input;
   const [listed = "", ...names] = [candidate.title, ...input.names].map(
     (text) => text.slice(0, EVIDENCE_LIMITS.title),
   );
@@ -664,21 +685,7 @@ export function lookAlikeWords(input: {
     lead[0] === brand ||
     [1, 2].some((at) => brandWords.every((word, i) => lead[at + i] === word));
   if (brand === "" || !agrees) return 0;
-  if (names.some((name) => anotherCapacity(name, listed))) return 0;
-
-  const stated = lettersAndDigits(normalisePageModel(input.model ?? ""));
-  if (
-    looksLikePartNumber(input.model ?? "") &&
-    ![...partNumbers, ...names]
-      .map(lettersAndDigits)
-      .some(
-        (own) =>
-          own.length >= MIN_PAGE_MODEL_CHARS &&
-          (own.includes(stated) || stated.includes(own)),
-      )
-  ) {
-    return 0;
-  }
+  if (contradicts(input)) return 0;
 
   const held = names.map((name) => {
     const { telling, found } = tellingWords(name, listed, input.brand);
@@ -699,14 +706,17 @@ export function lookAlikeWords(input: {
  * offered a surveillance camera for a phone mount, a Disney mug for a mouse
  * bungee and a laptop's replacement screen for the laptop (2026-12-24).
  *
- * - It is what the item is: of its brand, stated or leading its title, or holding a word of its name before
- *   any "for" (one with a letter: a screen is 16 inches too), or stating the
- *   client's own part number, one no other brand is likely to use.
- * - And it has evidence of its own: of the part number, by its look, or because
- *   the retailer answered the client's barcode with it.
+ * - It is what the item is. It holds a word of its name before any "for" (one
+ *   with a letter: a screen is 16 inches too), or states the client's own part
+ *   number, one no other brand is likely to use. Or it is of the item's brand,
+ *   named anywhere before any "for", and names the part number: JOBY makes a
+ *   bracket too. An unknown brand agrees with nothing here.
+ * - And it has evidence of its own: of the part number, by its look, because the
+ *   retailer answered the client's barcode with it, or its brand and the model
+ *   its name states (`V3`, never a measure: `32GB`), where nothing contradicts it.
  */
 export function couldBeTheProduct(
-  input: Parameters<typeof lookAlikeWords>[0] & {
+  input: ItemAndListing & {
     /** The client's own. */
     readonly partNumber: string | null;
     readonly barcode: string;
@@ -714,24 +724,36 @@ export function couldBeTheProduct(
     readonly answeredTheBarcode: boolean;
   },
 ): boolean {
-  const { candidate, model, brand, names, partNumber, partNumbers } = input;
+  const { candidate, model, names, partNumber, partNumbers } = input;
   const cut = (text: string) => text.slice(0, EVIDENCE_LIMITS.title);
+  const title = cut(candidate.title);
+  const brand = brandWord(input.brand ?? "");
+  const agrees = brand !== "" && brandAgrees(input.brand, candidate);
+  const ofBrand =
+    agrees || (brand !== "" && wordsOf(whatItIs(title), /\s+/).includes(brand));
+  const found = names
+    .flatMap((name) => tellingWords(cut(name), title, input.brand).found)
+    // `14P0` is 14.0: no letter in it.
+    .filter((word) => /[A-Z]/.test(word.replace(/(\d)P(?=\d)/g, "$1")));
+  const scored = { ...input, queryTokens: [] };
+  const named =
+    input.answeredTheBarcode ||
+    namesThePartNumber(scored) ||
+    pageModelNames(model ?? "", partNumbers) !== null;
   const isOne =
-    brandAgrees(brand, candidate) ||
-    // A card files Dell's "Alienware Aurora …" under DELL.
-    brandAgrees(brand, { ...candidate, brand: null }) ||
+    found.length > 0 ||
     isUniquePartNumber(model ?? "", partNumber ?? "") ||
-    names.some((name) =>
-      tellingWords(cut(name), cut(candidate.title), brand).found.some((word) =>
-        /[A-Z]/.test(word),
-      ),
-    );
+    // Neither brand nor name known: nothing says it is another product.
+    ((ofBrand || (brand === "" && names.every((n) => n.trim() === ""))) &&
+      named);
+  const isItsModel = (word: string): boolean =>
+    /\d/.test(word) && !/^\d+(?:P\d+)?[A-Z]+$/.test(word);
   return (
     isOne &&
-    (input.answeredTheBarcode ||
-      hasPartNumberEvidence({ ...input, queryTokens: [] }) ||
-      pageModelNames(model ?? "", partNumbers) !== null ||
-      lookAlikeWords(input) > 0)
+    (named ||
+      hasPartNumberEvidence(scored) ||
+      lookAlikeWords(input) > 0 ||
+      (agrees && found.some(isItsModel) && !contradicts(input)))
   );
 }
 

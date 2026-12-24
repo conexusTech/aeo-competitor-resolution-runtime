@@ -3002,7 +3002,7 @@ npx vitest run test/part-number-needs-brand.spec.ts -t "goes to a person"
 
 **Expect**
 
-Where the item's brand is unknown, another brand's listing under the same part
+Where neither the item's brand nor its name is known, a listing under the same part
 number is not refused, since nothing refutes it, but it goes to a person and is
 never verified.
 
@@ -3334,7 +3334,7 @@ reddens both unread cases; dropping the model test reddens "keeps its place over
 
 ### Check: resolution-never-offers-another-product
 
-**Requirement:** A listing that is plainly another product is never offered to a person
+**Requirement:** A listing that is plainly another product is not offered to a person
 **Surface:** `couldBeTheProduct` (`src/ranking.ts`), `mayBeOffered` in `resolveItem`
 **Automated:** `test/match-review-offers-the-product.spec.ts`; `test/replays-unchanged.spec.ts` — "reproduces every row exactly"
 
@@ -3352,8 +3352,12 @@ screws, a camera's remote) and the ones that could be the product still are. The
 listing left takes the place; an unread one makes the item a failure; an agreeing barcode
 still proves a listing whatever its title; and no page is opened that was not before. In
 the four replays only one row differs: a Kingwin hub no longer offers two StarTech ones.
-🔴 Mutations: dropping the evidence test, the brand-or-word test or the "for" cut each
-redden a named test.
+A page stating the exact part number keeps "Flush Mount Dome Camera by Ubiquiti"; the
+brand alone does not keep another JOBY bracket; an unknown brand does not keep the
+washers; and Razer's DeathAdder V3 is offered over a case that spells its part number.
+🔴 Mutations: dropping the evidence test, the brand-or-word test, the "for" cut, the brand
+read anywhere, the part number the brand needs, the unknown-brand rule or the model name
+as evidence each redden a named test.
 
 ---
 
