@@ -744,6 +744,12 @@ export function lookAlikeWords(input: ItemAndListing): number {
 }
 
 /**
+ * A region's code ending a part number, after a separator: `-NA`, `.US`, HP's
+ * `#ABA`. 🔴 A closed list, as `partNumberStem`'s: `-BK` and `-WT` are colours.
+ */
+const REGION_CODE = /(?:[^A-Z0-9](?:US|WW|EU|UK|CA|AU|JP|NA|INTL)|#AB[A-Z])$/i;
+
+/**
  * Could this listing be the product at all, so that a person may be offered it?
  *
  * 🔴 **Of what is OFFERED only, never of what is proven or opened.** Production
@@ -761,6 +767,9 @@ export function lookAlikeWords(input: ItemAndListing): number {
  *   and the model its name states (`V3`, never a measure or a kit: `32GB`,
  *   `2X16`). 🔴 The start is a family's: an RTX 5090 is `ZT-B50900J-10P`, and
  *   the RTX 5080 it was offered for `ZT-B50800J2-10P`.
+ * - That start is enough under another part number where the title holds the
+ *   model its name states and every other number of it, until the page shows
+ *   another barcode: LG's C4 is `OLED55C4PUA` and `OLED55C4AUA`.
  */
 export function couldBeTheProduct(
   input: ItemAndListing & {
@@ -768,6 +777,8 @@ export function couldBeTheProduct(
     readonly partNumber: string | null;
     /** Those another store proved: a listing stating one contradicts nothing. */
     readonly knownPartNumbers: readonly string[];
+    /** Whether its page was read, and shows a manufacturer's other barcode. */
+    readonly anotherBarcodeSeen: boolean;
     readonly barcode: string;
     /** By a retailer whose answers to a barcode are never unrelated. */
     readonly answeredTheBarcode: boolean;
@@ -784,8 +795,9 @@ export function couldBeTheProduct(
     agrees ||
     (brand !== "" &&
       wordsOf(input.brand ?? "", /\s+/).every((word) => words.includes(word)));
-  const found = names
-    .flatMap((name) => tellingWords(cut(name), title, input.brand).found)
+  const read = names.map((name) => tellingWords(cut(name), title, input.brand));
+  const found = read
+    .flatMap((words) => words.found)
     // `14P0` is 14.0: no letter in it.
     .filter((word) => /[A-Z]/.test(word.replace(/(\d)P(?=\d)/g, "$1")));
   const scored = { ...input, queryTokens: [] };
@@ -801,16 +813,26 @@ export function couldBeTheProduct(
       named);
   const isItsModel = (word: string): boolean =>
     /\d/.test(word) &&
-    !/^\d+(?:P\d+)?[A-Z]+$/.test(word) &&
+    !/^\d+(?:P\d+)?[A-Z]*$/.test(word) &&
     !/^\d+X\d+$/.test(word);
+  const holdsItsModel = read.some(({ telling, found: held }) => {
+    const numbered = telling.filter((word) => /\d/.test(word));
+    return (
+      numbered.some(isItsModel) && numbered.every((word) => held.includes(word))
+    );
+  });
   return (
     isOne &&
     (named ||
       (hasPartNumberEvidence(scored) &&
-        !contradicts({
-          ...input,
-          partNumbers: [...partNumbers, ...input.knownPartNumbers],
-        })) ||
+        ((holdsItsModel && !input.anotherBarcodeSeen) ||
+          !contradicts({
+            ...input,
+            // Cut before its region, one is held by the same of any region.
+            partNumbers: [...partNumbers, ...input.knownPartNumbers].flatMap(
+              (own) => [own, own.replace(REGION_CODE, "")],
+            ),
+          }))) ||
       lookAlikeWords(input) > 0 ||
       (agrees && found.some(isItsModel) && !contradicts(input)))
   );

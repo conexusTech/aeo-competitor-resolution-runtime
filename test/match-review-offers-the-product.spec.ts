@@ -179,6 +179,20 @@ const ANOTHER_PRODUCT: readonly Case[] = [
     "11348-03-20G",
   ],
   [
+    "Sandisk",
+    "SDSQXWG32GANCMA",
+    "**32GB EXTREME+ MSDHC W/A",
+    "SanDisk SDSQXCY-128G-GN6MA DCM 128GB 8p MSDXC r170MB/s w90MB/s Class 10 UHS-I U3 A2 V30 SanDisk Extreme Pro Micro Secure Digital Extended Capacity Card w/ Adapter Retail",
+    "SDSQXCY-128G-GN6MA",
+  ],
+  [
+    "WD",
+    "WDBTBU0060BBL-W",
+    "6TB MYPSPT USBC BLUE",
+    "WD 6TB My Passport Portable Storage External Hard Drive USB-C Black (WDBTBU0060BBK-WESN)",
+    "WDBTBU0060BBK-WESN",
+  ],
+  [
     "Phanteks",
     "PH-ES620PC_BK03",
     "ENTHOO PRO 2 SERVER V2 CL",
@@ -359,6 +373,13 @@ const MOUSE = card(
   "Razer DeathAdder V3 Wired Gaming Mouse, 8Khz, 59g, Black",
 );
 
+const LG_C4: Case = [
+  "LG",
+  "OLED55C4AUA",
+  '55" LG OLED C4 AUA - R',
+  'LG - 55" Class C4 Series OLED evo 4K UHD Smart webOS TV (2024)',
+  "OLED55C4PUA",
+];
 const LAUNCHKEY_61: Case = [
   "Novation",
   "LAUNCHKEY49MK4",
@@ -369,7 +390,13 @@ const LAUNCHKEY_61: Case = [
 
 const couldBe = (
   [brand, partNumber, name, title, model]: Case,
-  knownPartNumbers: readonly string[] = [],
+  {
+    knownPartNumbers = [],
+    anotherBarcodeSeen = false,
+  }: {
+    knownPartNumbers?: readonly string[];
+    anotherBarcodeSeen?: boolean;
+  } = {},
 ): boolean =>
   couldBeTheProduct({
     candidate: card("B0LISTING0", title, { model }),
@@ -379,6 +406,7 @@ const couldBe = (
     partNumber,
     partNumbers: [partNumber],
     knownPartNumbers,
+    anotherBarcodeSeen,
     barcode: "735858550444",
     answeredTheBarcode: false,
   });
@@ -451,6 +479,81 @@ describe("what Match Review may be offered", () => {
     expect(couldBe(pair)).toBe(true);
   });
 
+  const RM750 = [
+    "Corsair",
+    "CP-9020231-NA",
+    "**RM750 FM 80+G ATX WHITE",
+    "CORSAIR RM750 750W 80 PLUS Gold Fully Modular ATX Power Supply White",
+  ] as const;
+  it.each<[string, Case]>([
+    ["Corsair's -NA as -WW", [...RM750, "CP-9020231-WW"]],
+    [
+      "Corsair's -WW as -NA",
+      [
+        "Corsair",
+        "CO-9051001-WW",
+        "QX120 RGB PWM FAN 1PK BLK",
+        "CORSAIR iCUE LINK QX120 RGB 120mm PWM Fan Black",
+        "CO-9051001-NA",
+      ],
+    ],
+    [
+      "HP's #ABA as #ABB",
+      [
+        "HP",
+        "18H24AA#ABA",
+        "HP 230 WRLS KB MSE COMBO",
+        "HP 230 Wireless Mouse and Keyboard Combo",
+        "18H24AA#ABB",
+      ],
+    ],
+  ])(
+    "🔑 its part number for another region is its own, whatever the barcode: %s",
+    (_, pair) => {
+      expect(couldBe(pair, { anotherBarcodeSeen: true })).toBe(true);
+    },
+  );
+
+  it.each<[string, Case]>([
+    [
+      "a letter before the region",
+      [
+        "Shokz",
+        "C120-AC-BK-US",
+        "OPENCOMM2 UC USB-C BLK",
+        "SHOKZ OpenComm2 UC Open-Ear Headset, USB-C Dongle, Noise-Canceling Mic",
+        "C120-AN-BK-US",
+      ],
+    ],
+    [
+      "a colour, which is no region",
+      [RM750[0], "CP-9020231-WT", RM750[2], RM750[3], "CP-9020231-BK"],
+    ],
+    ["another number of the same region", [...RM750, "CP-9020292-NA"]],
+  ])("🔴 but another model is not: %s", (_, pair) => {
+    expect(couldBe(pair, { anotherBarcodeSeen: true })).toBe(false);
+  });
+
+  it.each<[string, Case]>([
+    ["LG's C4 under another number", LG_C4],
+    [
+      "Montech's RX120 PRO under a shorter one",
+      [
+        "Montech",
+        "RX120PROW",
+        "RX120 PRO FAN WT 1PK",
+        "Montech - RX120 PRO RX120PW 120mm ARGB Fan, 1600PWM - White",
+        "RX120PW",
+      ],
+    ],
+  ])(
+    "🔑 one whose title holds the model its name states, until its page shows another barcode: %s",
+    (_, pair) => {
+      expect(couldBe(pair)).toBe(true);
+      expect(couldBe(pair, { anotherBarcodeSeen: true })).toBe(false);
+    },
+  );
+
   it("🔑 a model another store proved, though the client's is another", () => {
     const pair: Case = [
       "KLEVV",
@@ -459,7 +562,8 @@ describe("what Match Review may be offered", () => {
       "KLEVV CRAS 2TB, M.2 NVMe 2280, PCIe Gen5x4 with Heatsink",
       "K02TBM2SP0-56G",
     ];
-    expect(couldBe(pair, ["K02TBM2SP0-56G"])).toBe(true);
+    const known = { knownPartNumbers: ["K02TBM2SP0-56G"] };
+    expect(couldBe(pair, known)).toBe(true);
     expect(couldBe(pair)).toBe(false);
   });
 
@@ -566,6 +670,7 @@ async function resolve(
   ],
   listings: readonly (readonly [ParsedCandidate, ParsedProduct | "unread"])[],
   options: Partial<typeof DEFAULT_OPTIONS> = {},
+  memory = createProbeMemory(),
 ) {
   const pages = new Map(listings.map(([c, says]) => [c.url, says]));
   const opened: string[] = [];
@@ -601,7 +706,7 @@ async function resolve(
     },
     fetcher,
     { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: null, ...options },
-    createProbeMemory(),
+    memory,
   );
   return { r, opened };
 }
@@ -672,6 +777,10 @@ describe("a listing stating another model of the item's family", () => {
   const [brand, partNumber, name, title, model] = LAUNCHKEY_61;
   const LAUNCHKEY = [brand, partNumber, name] as const;
   const SIXTY_ONE = card("B0SIXTYONE", title, { model, isFirstParty: true });
+  const TWENTY_FIVE = card("B0TWENTY50", "Novation Launchkey 25 MK4 Keyboard", {
+    model: "LAUNCHKEY-25-MK4",
+    isFirstParty: true,
+  });
   const LOOKS_IT = card("B0LOOKSIT0", "Novation Launchkey 49 MK4 Keyboard");
 
   it.each([
@@ -696,7 +805,8 @@ describe("a listing stating another model of the item's family", () => {
 
   it.each([
     ["read beside it", {}],
-    ["opened after it", { maxProbes: 1 }],
+    // The barcode's search opens two pages of its own: the others'.
+    ["opened after it", { maxProbes: 0 }],
   ])(
     "🔑 leaves its place to one that looks like it, %s",
     async (_, options) => {
@@ -704,6 +814,7 @@ describe("a listing stating another model of the item's family", () => {
         LAUNCHKEY,
         [
           [SIXTY_ONE, NO_BARCODE],
+          [TWENTY_FIVE, NO_BARCODE],
           [LOOKS_IT, NO_BARCODE],
         ],
         options,
@@ -715,6 +826,66 @@ describe("a listing stating another model of the item's family", () => {
       });
     },
   );
+
+  describe("whose title holds the model the item's name states", () => {
+    const [lg, own, tv, c4, c4Model] = LG_C4;
+    const LG = [lg, own, tv] as const;
+    const C4 = card("B0LGC40000", c4, { model: c4Model });
+    const B6E = card("B0LGB60000", 'LG - 55" Class B6E OLED AI 4K Smart TV', {
+      model: "OLED55B6EUA",
+      isFirstParty: true,
+    });
+    const G6 = card("B0LGG60000", 'LG - 55" Class G6 OLED evo AI 4K Smart TV', {
+      model: "OLED55G6WUA",
+      isFirstParty: true,
+    });
+
+    it.each<[string, ParsedProduct, string]>([
+      ["no barcode", NO_BARCODE, "unverifiable"],
+      ["only a shop's own barcode", page("482819823528"), "unconfirmed"],
+      ["another product's", ANOTHER, "not-found"],
+    ])("🔑 read, publishing %s", async (_, says, outcome) => {
+      const { r } = await resolve(LG, [
+        [B6E, ANOTHER],
+        [C4, says],
+      ]);
+      expect(r).toMatchObject({ outcome, failure: null });
+      expect(r.match?.itemId ?? null).toBe(
+        outcome === "not-found" ? null : "B0LGC40000",
+      );
+    });
+
+    it("🔴 is a failure while nobody opened it, never not carried", async () => {
+      const { r, opened } = await resolve(
+        LG,
+        [
+          [B6E, ANOTHER],
+          [G6, ANOTHER],
+          [C4, NO_BARCODE],
+        ],
+        { maxProbes: 0 },
+      );
+      expect(opened).toEqual(["B0LGB60000", "B0LGG60000"]);
+      expect(r.outcome).toBe("not-found");
+      expect(r.failure).toMatch(/was never opened/);
+    });
+
+    it("🔴 unless an earlier item read another product's barcode on it", async () => {
+      const memory = createProbeMemory();
+      memory.remember("B0LGC40000", ["036000291452"]);
+      const { r } = await resolve(
+        LG,
+        [
+          [B6E, ANOTHER],
+          [G6, ANOTHER],
+          [C4, ANOTHER],
+        ],
+        { maxProbes: 0 },
+        memory,
+      );
+      expect(r).toMatchObject({ outcome: "not-found", failure: null });
+    });
+  });
 
   it("🔑 goes to a person where another store proved that model", async () => {
     const { r } = await resolve(

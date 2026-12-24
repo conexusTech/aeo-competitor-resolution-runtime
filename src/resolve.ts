@@ -1783,6 +1783,12 @@ async function resolveCounted(
       partNumber: supplied(request.partNumber),
       partNumbers,
       knownPartNumbers: request.knownPartNumbers ?? [],
+      // One that agrees has proven the item before this is asked.
+      anotherBarcodeSeen: (
+        probed.get(candidate.url) ??
+        memory?.get(candidate.itemId)?.barcodes ??
+        []
+      ).some(isManufacturersGtin),
       barcode: request.barcode,
       answeredTheBarcode:
         adapter.querySupport.barcodeAnswersMayBeUnrelated !== true &&
