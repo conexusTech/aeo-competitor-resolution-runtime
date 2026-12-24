@@ -1007,6 +1007,16 @@ the largest, about 3 MB.
 
 **Checked by:** resolution-strict-empty-asked-another-way
 
+#### Scenario: The client's own words are asked at Newegg however many listings came back before them
+- GIVEN an item whose part-number searches at Newegg came back as full pages of other products
+- WHEN the item is resolved
+- THEN the client's part number, with the brand and without, and its name are all still asked, and the product its name finds is proven
+- AND the item is "not carried" only after every one of them was answered
+- AND a search we worked out ourselves, from the barcode or from search results, is not asked past that many listings
+- AND at every other store the plan stops there, as before
+
+**Checked by:** resolution-clients-own-words-are-always-asked
+
 #### Scenario: A search Newegg's full search never answered is never "not carried"
 - GIVEN an item one of whose searches found nothing at all eight addresses, none of the answers from the full search
 - WHEN nothing else finds the item

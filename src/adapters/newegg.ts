@@ -72,7 +72,8 @@ interface InitialState {
  * said, and a harmless parameter gets a fresh answer. 18 of 20 searches that
  * were strict zeros three times in 24 minutes found products at one of these,
  * after 1 to 7 asks. The shorter pages first: a page of 36 is what a search
- * answers with anyway, and 96 end the plan (`candidateFlood`) after one query.
+ * answers with anyway, and after one of 96 only the client's own queries are
+ * asked (`candidateFlood`).
  */
 const OTHER_ADDRESSES = [
   "&isdeptsrh=1",

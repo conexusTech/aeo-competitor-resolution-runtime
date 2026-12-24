@@ -3976,6 +3976,32 @@ live in about 1,200 pages.
 
 ---
 
+### Check: resolution-clients-own-words-are-always-asked
+
+**Requirement:** The client's own words are asked at Newegg however many listings came back before them
+**Surface:** the plan's loop in `resolveItem` (`runaway`, `candidateFlood`)
+**Automated:** `test/a-strict-empty-is-asked-another-way.spec.ts` — "full answers to the first searches never cost the client's own"; `test/amazon-is-asked-the-barcode-first.spec.ts` — "found by the bare part number, after 16 others"
+
+**Do**
+
+```bash
+npx vitest run test/a-strict-empty-is-asked-another-way.spec.ts -t "never cost the client's own"
+```
+
+**Expect**
+
+All pass. Two part-number searches each answered with 36 other products, 72 in all and past
+the stop at 60, still leave the client's name to be asked, and it proves the item. A miss
+then is clean with the name's 0 on its trail. The query derived from the barcode, which
+stands before the name, is asked where the answers are short and not past the stop.
+🔴 Mutations: ending the plan at the stop, or letting every query past it, each redden a
+named test.
+
+⚠️ **Not covered:** Amazon, B&H, Best Buy and Costco still end the plan there, the client's
+name included.
+
+---
+
 ### Check: resolution-strict-empty-is-never-not-carried
 
 **Requirement:** A search Newegg's full search never answered is never "not carried"

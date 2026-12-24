@@ -9,6 +9,7 @@ import { bestbuyAdapter } from "../src/adapters/bestbuy.js";
 import { bhAdapter } from "../src/adapters/bh.js";
 import { costcoAdapter } from "../src/adapters/costco.js";
 import { isStrictEmpty, neweggAdapter } from "../src/adapters/newegg.js";
+import type { RetailerAdapter } from "../src/adapters/types.js";
 import { LIVE_DEFAULTS, LiveFetcher } from "../src/fetcher/live.js";
 import {
   DEFAULT_OPTIONS,
@@ -70,6 +71,22 @@ const listing = (
     TotalItemCount: 1,
     ResultMessage: { RecallType: type },
   });
+/** A full page of other products, no two pages sharing one. */
+const others = (count: number, page: string): string =>
+  searchPage({
+    Products: Array.from({ length: count }, (_, i) => ({
+      ItemCell: {
+        Item: `${page}${i}`,
+        Model: `${page}-${i}`,
+        Description: { Title: `Desk Lamp ${i}` },
+        ItemManufactory: { Manufactory: "Acme" },
+        FinalPrice: 10,
+        Instock: true,
+      },
+    })),
+    TotalItemCount: 80,
+    ResultMessage: { RecallType: "MultiSearch" },
+  });
 const productPage = (barcode: string): string =>
   `"UPCCode":"${barcode}"<!--${"x".repeat(2500)}-->`;
 
@@ -108,6 +125,7 @@ async function run(
   answer: (query: string, address: string, before: number) => string | null,
   barcodes: Readonly<Record<string, string>> = { A1: UPC },
   over: Partial<ResolveRequest> = {},
+  adapter: RetailerAdapter = neweggAdapter,
 ) {
   const asked: string[] = [];
   const searches: string[] = [];
@@ -138,17 +156,12 @@ async function run(
     zone: "z",
     cacheDir: path.join(dir, "cache"),
   });
-  const results = await runList(
-    [{ ...ITEM, ...over }],
-    neweggAdapter,
-    fetcher,
-    {
-      ...RUN_DEFAULTS,
-      ...DEFAULT_OPTIONS,
-      clientCatalogueUrlTemplate: null,
-      runDir: path.join(dir, "run"),
-    },
-  );
+  const results = await runList([{ ...ITEM, ...over }], adapter, fetcher, {
+    ...RUN_DEFAULTS,
+    ...DEFAULT_OPTIONS,
+    clientCatalogueUrlTemplate: null,
+    runDir: path.join(dir, "run"),
+  });
   const [r] = results;
   // Every ask is charged to the item, whichever address it was sent to.
   expect(r?.requests).toBe(asked.length);
@@ -250,6 +263,84 @@ describe("a strict empty is asked at another address", () => {
     expect(new Set(searches)).toEqual(new Set([""]));
     expect(r?.failure).toMatch(/1 could not be fetched/);
     expect(r?.failure).not.toMatch(/strict/);
+  });
+});
+
+describe("full answers to the first searches never cost the client's own", () => {
+  /** A barcode a part number is derived from, asked between them and the name. */
+  const US = "097855066237";
+  const FAN = {
+    barcode: US,
+    brand: "Acme",
+    partNumber: "ZX900TK",
+    productName: "Quiet Tower Fan Heater",
+  };
+  const OWN = ["Acme ZX900TK", "ZX900TK", FAN.productName];
+  /** Both part-number searches are strict, then `count` others each. */
+  const after =
+    (count: number, named: string) =>
+    (query: string, address: string): string =>
+      query === FAN.productName
+        ? named
+        : address === ""
+          ? STRICT
+          : others(count, `P${query.length}`);
+
+  it.each([
+    ["two full pages of 36", 36],
+    ["each more than the stop by itself", 70],
+  ])("🔴 its name is asked and proves the item: %s", async (_, count) => {
+    const card = listing("A1", { Model: null });
+    const { r } = await run(after(count, card), { A1: US }, FAN);
+    expect(r).toMatchObject({ outcome: "verified", match: { itemId: "A1" } });
+    // The runaway stop still holds for what is not the client's own.
+    expect(r?.queriesTried).toEqual(OWN);
+  });
+
+  it("CONTROL: the derived query is asked where the answers are short", async () => {
+    const { r } = await run(after(4, NOTHING), {}, FAN);
+    expect(r?.queriesTried).toEqual([...OWN.slice(0, 2), "Acme 06623", OWN[2]]);
+  });
+
+  it("🔴 a miss after them is clean only with its name asked", async () => {
+    const { r } = await run(after(36, NOTHING), {}, FAN);
+    expect(r).toMatchObject({ outcome: "not-found", failure: null });
+    expect(r?.queryTrail.at(-1)).toEqual({ query: OWN[2], candidateCount: 0 });
+  });
+
+  it("a store with one address for a search stops there, as before", async () => {
+    const other: RetailerAdapter = { ...neweggAdapter };
+    Reflect.deleteProperty(other, "strictSearch");
+    const { r } = await run(() => others(70, "P"), {}, FAN, other);
+    expect(r?.queriesTried).toEqual(OWN.slice(0, 1));
+  });
+
+  it("nor its name spelled out, where the name as written finds nothing", async () => {
+    const { r } = await run(
+      (query) =>
+        query.endsWith("WIFI")
+          ? listing("A1", {
+              Model: null,
+              Description: { Title: "MSI MAG X870E TOMAHAWK WIFI" },
+              ItemManufactory: { Manufactory: "MSI" },
+            })
+          : query.endsWith("WF")
+            ? NOTHING
+            : others(70, "D"),
+      { A1: US },
+      {
+        barcode: US,
+        partNumber: null,
+        brand: "MSI",
+        productName: "MAG X870E TOMAHAWK WF",
+      },
+    );
+    expect(r?.queriesTried).toEqual([
+      "MSI 06623",
+      "MAG X870E TOMAHAWK WF",
+      "MSI MAG X870E TOMAHAWK WIFI",
+    ]);
+    expect(r?.outcome).toBe("verified");
   });
 });
 
