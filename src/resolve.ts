@@ -54,6 +54,7 @@ import {
   couldBeTheProduct,
   hasConclusiveCandidate,
   hasPartNumberEvidence,
+  isAnotherModel,
   isNotNew,
   isUniquePartNumber,
   listingsNamed,
@@ -1763,6 +1764,27 @@ async function resolveCounted(
     adapter.querySupport.marketplaceCodesMayBeTheSellers === true &&
     candidate.isFirstParty === false;
 
+  /** The item and this listing, as `ranking.ts` compares them. */
+  const compared = (candidate: ParsedCandidate) => ({
+    candidate,
+    model: pages.get(candidate.url)?.model ?? candidate.model,
+    brand: itemBrand,
+    names: [request.productName ?? "", request.knownName ?? ""],
+    partNumber: supplied(request.partNumber),
+    partNumbers,
+    knownPartNumbers: request.knownPartNumbers ?? [],
+    // One that agrees has proven the item before this is asked.
+    anotherBarcodeSeen: (
+      probed.get(candidate.url) ??
+      memory?.get(candidate.itemId)?.barcodes ??
+      []
+    ).some(isManufacturersGtin),
+    barcode: request.barcode,
+    answeredTheBarcode:
+      adapter.querySupport.barcodeAnswersMayBeUnrelated !== true &&
+      firstQuery !== null &&
+      (answers.get(firstQuery) ?? []).some((c) => c.url === candidate.url),
+  });
   /**
    * May a person be offered this listing (`couldBeTheProduct`)? 🔴 Not asked of
    * a product index's: its lead word is their floor (`leadWordFloor`). 🔴 Nor
@@ -1774,27 +1796,7 @@ async function resolveCounted(
   }: {
     candidate: ParsedCandidate;
   }): boolean =>
-    productIndex !== null ||
-    couldBeTheProduct({
-      candidate,
-      model: pages.get(candidate.url)?.model ?? candidate.model,
-      brand: itemBrand,
-      names: [request.productName ?? "", request.knownName ?? ""],
-      partNumber: supplied(request.partNumber),
-      partNumbers,
-      knownPartNumbers: request.knownPartNumbers ?? [],
-      // One that agrees has proven the item before this is asked.
-      anotherBarcodeSeen: (
-        probed.get(candidate.url) ??
-        memory?.get(candidate.itemId)?.barcodes ??
-        []
-      ).some(isManufacturersGtin),
-      barcode: request.barcode,
-      answeredTheBarcode:
-        adapter.querySupport.barcodeAnswersMayBeUnrelated !== true &&
-        firstQuery !== null &&
-        (answers.get(firstQuery) ?? []).some((c) => c.url === candidate.url),
-    });
+    productIndex !== null || couldBeTheProduct(compared(candidate));
 
   /** The best listing we found but could not compare — an `unverifiable`. */
   let noBarcodeFound: { candidate: ParsedCandidate; score: number } | null =
@@ -2099,7 +2101,11 @@ async function resolveCounted(
   /** Probes after identity: the item's `maxProbes`, the barcode stage's apart. */
   let itemProbes = 0;
   let openedSecondHand = false;
-  for (const entry of newFirst(ranked)) {
+  const siblings = ranked.filter((e) => isAnotherModel(compared(e.candidate)));
+  for (const entry of newFirst([
+    ...ranked.filter((e) => !siblings.includes(e)),
+    ...siblings,
+  ])) {
     const secondHand = isSecondHand(entry.candidate);
     if (fallback !== null && secondHand) continue;
     // 🔑 A listing already opened, by the barcode or for another store's words,

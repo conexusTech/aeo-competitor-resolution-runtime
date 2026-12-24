@@ -749,6 +749,34 @@ export function lookAlikeWords(input: ItemAndListing): number {
  */
 const REGION_CODE = /(?:[^A-Z0-9](?:US|WW|EU|UK|CA|AU|JP|NA|INTL)|#AB[A-Z])$/i;
 
+interface ItemAndOffer extends ItemAndListing {
+  /** The client's own. */
+  readonly partNumber: string | null;
+  /** Those another store proved: a listing stating one contradicts nothing. */
+  readonly knownPartNumbers: readonly string[];
+  /** Whether its page was read, and shows a manufacturer's other barcode. */
+  readonly anotherBarcodeSeen: boolean;
+  readonly barcode: string;
+  /** By a retailer whose answers to a barcode are never unrelated. */
+  readonly answeredTheBarcode: boolean;
+}
+
+/** Does it name the item's part number, or did the barcode itself find it? */
+const isNamed = (input: ItemAndOffer): boolean =>
+  input.answeredTheBarcode ||
+  namesThePartNumber({ ...input, queryTokens: [] }) ||
+  pageModelNames(input.model ?? "", input.partNumbers) !== null;
+
+/** `contradicts`, of the item's part numbers and known ones, for any region. */
+const contradictsAnyRegion = (input: ItemAndOffer): boolean =>
+  contradicts({
+    ...input,
+    // Cut before its region, one is held by the same of any region.
+    partNumbers: [...input.partNumbers, ...input.knownPartNumbers].flatMap(
+      (own) => [own, own.replace(REGION_CODE, "")],
+    ),
+  });
+
 /**
  * Could this listing be the product at all, so that a person may be offered it?
  *
@@ -771,20 +799,8 @@ const REGION_CODE = /(?:[^A-Z0-9](?:US|WW|EU|UK|CA|AU|JP|NA|INTL)|#AB[A-Z])$/i;
  *   model its name states and every other number of it, until the page shows
  *   another barcode: LG's C4 is `OLED55C4PUA` and `OLED55C4AUA`.
  */
-export function couldBeTheProduct(
-  input: ItemAndListing & {
-    /** The client's own. */
-    readonly partNumber: string | null;
-    /** Those another store proved: a listing stating one contradicts nothing. */
-    readonly knownPartNumbers: readonly string[];
-    /** Whether its page was read, and shows a manufacturer's other barcode. */
-    readonly anotherBarcodeSeen: boolean;
-    readonly barcode: string;
-    /** By a retailer whose answers to a barcode are never unrelated. */
-    readonly answeredTheBarcode: boolean;
-  },
-): boolean {
-  const { candidate, model, names, partNumber, partNumbers } = input;
+export function couldBeTheProduct(input: ItemAndOffer): boolean {
+  const { candidate, model, names, partNumber } = input;
   const cut = (text: string) => text.slice(0, EVIDENCE_LIMITS.title);
   const title = cut(candidate.title);
   const brand = brandWord(input.brand ?? "");
@@ -801,10 +817,7 @@ export function couldBeTheProduct(
     // `14P0` is 14.0: no letter in it.
     .filter((word) => /[A-Z]/.test(word.replace(/(\d)P(?=\d)/g, "$1")));
   const scored = { ...input, queryTokens: [] };
-  const named =
-    input.answeredTheBarcode ||
-    namesThePartNumber(scored) ||
-    pageModelNames(model ?? "", partNumbers) !== null;
+  const named = isNamed(input);
   const isOne =
     found.length > 0 ||
     isUniquePartNumber(model ?? "", partNumber ?? "") ||
@@ -826,15 +839,34 @@ export function couldBeTheProduct(
     (named ||
       (hasPartNumberEvidence(scored) &&
         ((holdsItsModel && !input.anotherBarcodeSeen) ||
-          !contradicts({
-            ...input,
-            // Cut before its region, one is held by the same of any region.
-            partNumbers: [...partNumbers, ...input.knownPartNumbers].flatMap(
-              (own) => [own, own.replace(REGION_CODE, "")],
-            ),
-          }))) ||
+          !contradictsAnyRegion(input))) ||
       lookAlikeWords(input) > 0 ||
       (agrees && found.some(isItsModel) && !contradicts(input)))
+  );
+}
+
+/**
+ * Is it another model of the item's family, whose page is asked last?
+ *
+ * LG's G6 and C6 took a C4's three pages at Best Buy, and its own was never
+ * opened (2026-12-24). It states another part number that starts as the item's
+ * does, and 🔴 its title lacks a number of each name the item has: two listings
+ * proven for a 32GB card and a mouse mat state another part number too, and
+ * behind unrelated ones they would not have been opened.
+ */
+export function isAnotherModel(input: ItemAndOffer): boolean {
+  const cut = (text: string) => text.slice(0, EVIDENCE_LIMITS.title);
+  const read = input.names
+    .map((n) => tellingWords(cut(n), cut(input.candidate.title), input.brand))
+    .filter(({ telling }) => telling.length > 0);
+  return (
+    hasPartNumberEvidence({ ...input, queryTokens: [] }) &&
+    !isNamed(input) &&
+    contradictsAnyRegion(input) &&
+    read.length > 0 &&
+    read.every(({ telling, found }) =>
+      telling.some((word) => /\d/.test(word) && !found.includes(word)),
+    )
   );
 }
 

@@ -7,7 +7,7 @@ import {
   type Fetcher,
   type FetchResult,
 } from "../src/fetcher/types.js";
-import { couldBeTheProduct } from "../src/ranking.js";
+import { couldBeTheProduct, isAnotherModel } from "../src/ranking.js";
 import {
   createProbeMemory,
   DEFAULT_OPTIONS,
@@ -388,28 +388,31 @@ const LAUNCHKEY_61: Case = [
   "LAUNCHKEY-61-MK4",
 ];
 
-const couldBe = (
+const offer = (
   [brand, partNumber, name, title, model]: Case,
   {
     knownPartNumbers = [],
     anotherBarcodeSeen = false,
+    answeredTheBarcode = false,
   }: {
     knownPartNumbers?: readonly string[];
     anotherBarcodeSeen?: boolean;
+    answeredTheBarcode?: boolean;
   } = {},
-): boolean =>
-  couldBeTheProduct({
-    candidate: card("B0LISTING0", title, { model }),
-    model,
-    brand,
-    names: [name, ""],
-    partNumber,
-    partNumbers: [partNumber],
-    knownPartNumbers,
-    anotherBarcodeSeen,
-    barcode: "735858550444",
-    answeredTheBarcode: false,
-  });
+): Parameters<typeof couldBeTheProduct>[0] => ({
+  candidate: card("B0LISTING0", title, { model }),
+  model,
+  brand,
+  names: [name, ""],
+  partNumber,
+  partNumbers: [partNumber],
+  knownPartNumbers,
+  anotherBarcodeSeen,
+  barcode: "735858550444",
+  answeredTheBarcode,
+});
+const couldBe = (...asked: Parameters<typeof offer>): boolean =>
+  couldBeTheProduct(offer(...asked));
 
 describe("what Match Review may be offered", () => {
   it.each(ANOTHER_PRODUCT)("🔴 never, for %s %s %s: %s", (...pair) => {
@@ -671,6 +674,7 @@ async function resolve(
   listings: readonly (readonly [ParsedCandidate, ParsedProduct | "unread"])[],
   options: Partial<typeof DEFAULT_OPTIONS> = {},
   memory = createProbeMemory(),
+  answersBarcode = true,
 ) {
   const pages = new Map(listings.map(([c, says]) => [c.url, says]));
   const opened: string[] = [];
@@ -698,7 +702,10 @@ async function resolve(
     {
       ...amazonAdapter,
       buildSearchUrl: (query) => `https://www.amazon.com/s/${query}`,
-      parseSearchResults: () => listings.map(([c]) => c),
+      parseSearchResults: (url) =>
+        answersBarcode || !url.endsWith("735858550444")
+          ? listings.map(([c]) => c)
+          : [],
       parseProductPage: (url) => {
         const says = pages.get(url);
         return says === undefined || says === "unread" ? null : says;
@@ -897,6 +904,169 @@ describe("a listing stating another model of the item's family", () => {
       match: { itemId: "B0SIXTYONE" },
     });
   });
+});
+
+describe("what is another model of the item's family", () => {
+  const isAnother = (...asked: Parameters<typeof offer>): boolean =>
+    isAnotherModel(offer(...asked));
+  const FIVE_K90: Case = [
+    "Zotac",
+    "ZT-B50800J2-10P-US",
+    "RTX5080 SOLID CORE OC 16G",
+    "ZOTAC GeForce RTX 5090 SOLID OC 32GB Graphics Card",
+    "ZT-B50900J-10P",
+  ];
+  const [brand, partNumber, name, title] = FIVE_K90;
+
+  it("🔑 one stating another part number, whose title lacks a number of the name", () => {
+    expect(isAnother(FIVE_K90)).toBe(true);
+    expect(isAnother(LAUNCHKEY_61)).toBe(true);
+  });
+
+  it.each<[string, ...Parameters<typeof offer>]>([
+    [
+      "its part number for another region",
+      [brand, partNumber, name, title, "ZT-B50800J2-10P-WW"],
+    ],
+    [
+      "one another store proved",
+      FIVE_K90,
+      { knownPartNumbers: ["ZT-B50900J-10P"] },
+    ],
+    [
+      "one another store proved, for another region",
+      [brand, partNumber, name, title, "ZT-B50900J-10P-WW"],
+      { knownPartNumbers: ["ZT-B50900J-10P-US"] },
+    ],
+    [
+      "its part number in the title, beside another model",
+      [brand, partNumber, name, `${title} ${partNumber}`, "ZT-B50900J-10P"],
+    ],
+    [
+      "the listing the retailer answered the barcode with",
+      FIVE_K90,
+      { answeredTheBarcode: true },
+    ],
+    [
+      "a title holding every number of the name",
+      [brand, partNumber, "RTX5090", title, "ZT-B50900J-10P"],
+    ],
+    [
+      "a name with no number",
+      [brand, partNumber, "SOLID CORE", title, "ZT-B50900J-10P"],
+    ],
+    ["no name at all", [brand, partNumber, "", title, "ZT-B50900J-10P"]],
+    [
+      "no evidence to go by: a listing of nothing alike",
+      [brand, partNumber, name, title, "AXIS-02485"],
+    ],
+  ])("🔴 never %s", (_, ...asked) => {
+    expect(isAnother(...asked)).toBe(false);
+  });
+
+  it("🔴 nor where another store's name holds its numbers", () => {
+    const names = ["RTX5080 SOLID", "ZOTAC RTX 5090 SOLID"];
+    expect(isAnotherModel({ ...offer(FIVE_K90), names })).toBe(false);
+  });
+});
+
+describe("another model of the item's family is opened last", () => {
+  const CLIENTS = page("735858550444");
+  const [lg, ownNumber, tv, c4, c4Model] = LG_C4;
+  const LG = [lg, ownNumber, tv] as const;
+  const sibling = (tvModel: string) =>
+    card(`B0LG${tvModel}0000`, `LG - 55" Class ${tvModel} OLED evo AI 4K TV`, {
+      isFirstParty: true,
+      model: `OLED55${tvModel}PUA`,
+    });
+  const [B6E, G6, C6] = [sibling("B6"), sibling("G6"), sibling("C6")];
+  const C4 = card("B0LGC40000", c4, { model: c4Model });
+  /** As Best Buy: the barcode finds nothing, and an item has three pages. */
+  const asBestBuy = (
+    item: Parameters<typeof resolve>[0],
+    listings: Parameters<typeof resolve>[1],
+  ) => resolve(item, listings, { maxProbes: 3 }, createProbeMemory(), false);
+
+  it("🔑 LG's C4 is opened first, and the client's barcode proves it", async () => {
+    const { r, opened } = await asBestBuy(LG, [
+      [B6E, ANOTHER],
+      [G6, ANOTHER],
+      [C6, ANOTHER],
+      [C4, CLIENTS],
+    ]);
+    expect(opened).toEqual(["B0LGC40000"]);
+    expect(r).toMatchObject({
+      outcome: "verified",
+      match: { itemId: "B0LGC40000" },
+    });
+  });
+
+  it("🔴 and is not carried under another barcode, for no page more", async () => {
+    const { r, opened } = await asBestBuy(LG, [
+      [B6E, ANOTHER],
+      [G6, ANOTHER],
+      [C6, ANOTHER],
+      [C4, ANOTHER],
+    ]);
+    expect(opened).toEqual(["B0LGC40000", "B0LGB60000", "B0LGG60000"]);
+    expect(r).toMatchObject({ outcome: "not-found", failure: null });
+  });
+
+  it("🔑 is still opened where nothing else is left, and can be proven", async () => {
+    const stand = card("B0STAND000", "Wall mount", { isFirstParty: true });
+    const { r, opened } = await asBestBuy(LG, [
+      [G6, CLIENTS],
+      [stand, ANOTHER],
+    ]);
+    expect(opened).toEqual(["B0STAND000", "B0LGG60000"]);
+    expect(r).toMatchObject({
+      outcome: "verified",
+      match: { itemId: "B0LGG60000" },
+    });
+  });
+
+  // Proven in production under a part number that only starts as the client's.
+  it.each<[string, Case]>([
+    [
+      "Razer's Atlas Pro, whose name states no number",
+      [
+        "Razer",
+        "RZ02-05490900-3",
+        "ATLAS PRO GLASS MPAD",
+        "Razer Atlas Pro Tempered Glass Gaming Mouse Mat (Black)",
+        "RZ02-05760100-R3U1",
+      ],
+    ],
+    [
+      "SanDisk's 32GB card, whose title holds the number",
+      [
+        "Sandisk",
+        "SDSQXWG32GANCMA",
+        "**32GB EXTREME+ MSDHC W/A",
+        "SANDISK - Extreme PLUS 32GB microSDHC UHS-I Memory Card",
+        "SDSQXWG-032G-ANCMA",
+      ],
+    ],
+  ])(
+    "🔴 but never the product behind unrelated ones: %s",
+    async (_, [brand, partNumber, name, title, model]) => {
+      const { r, opened } = await asBestBuy(
+        [brand, partNumber, name ?? ""],
+        [
+          ...[1, 2, 3, 4].map(
+            (n) =>
+              [
+                card(`B0OTHER00${n}`, "Something else", { isFirstParty: true }),
+                ANOTHER,
+              ] as const,
+          ),
+          [card("B0THEITEM0", title, { model }), CLIENTS] as const,
+        ],
+      );
+      expect(opened).toEqual(["B0THEITEM0"]);
+      expect(r.outcome).toBe("verified");
+    },
+  );
 });
 
 describe("what goes to a person instead", () => {
