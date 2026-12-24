@@ -18,6 +18,7 @@ import {
 } from "../src/resolve.js";
 import {
   describeSearchTally,
+  type RunOptions,
   RUN_DEFAULTS,
   runList,
   tallySearches,
@@ -117,15 +118,21 @@ const ADDRESSES = [
 ];
 
 /**
- * A run of one item, its retry included. `answer` gives the body of a search by
+ * A run of one item, or of each of `over`, its retry included. `answer` gives the body of a search by
  * its query, its address (what follows the query) and how many searches were
- * sent before it, or `null` for a refusal. Pages publish `barcodes[id]`.
+ * sent before it, `null` for a failed fetch or 401 where our account is refused.
+ * Pages publish `barcodes[id]`.
  */
 async function run(
-  answer: (query: string, address: string, before: number) => string | null,
+  answer: (
+    query: string,
+    address: string,
+    before: number,
+  ) => string | 401 | null,
   barcodes: Readonly<Record<string, string>> = { A1: UPC },
-  over: Partial<ResolveRequest> = {},
+  over: Partial<ResolveRequest> | readonly Partial<ResolveRequest>[] = {},
   adapter: RetailerAdapter = neweggAdapter,
+  options: Partial<RunOptions> = {},
 ) {
   const asked: string[] = [];
   const searches: string[] = [];
@@ -136,7 +143,7 @@ async function run(
     const url = String(Reflect.get(Object(sent), "url"));
     asked.push(url);
     const search = /\/p\/pl\?d=([^&]*)(.*)$/.exec(url);
-    let body: string | null;
+    let body: string | 401 | null;
     if (search === null) {
       body = productPage(barcodes[url.split("/p/")[1] ?? ""] ?? "");
     } else {
@@ -145,9 +152,9 @@ async function run(
       searches.push(search[2] ?? "");
     }
     return Promise.resolve(
-      body === null
-        ? new Response("", { status: 500 })
-        : new Response(body, { status: 200 }),
+      typeof body === "string"
+        ? new Response(body, { status: 200 })
+        : new Response("", { status: body ?? 500 }),
     );
   });
   const fetcher = new LiveFetcher({
@@ -156,15 +163,19 @@ async function run(
     zone: "z",
     cacheDir: path.join(dir, "cache"),
   });
-  const results = await runList([{ ...ITEM, ...over }], adapter, fetcher, {
+  const items = [over].flat().map((item) => ({ ...ITEM, ...item }));
+  const results = await runList(items, adapter, fetcher, {
     ...RUN_DEFAULTS,
     ...DEFAULT_OPTIONS,
     clientCatalogueUrlTemplate: null,
     runDir: path.join(dir, "run"),
+    ...options,
   });
   const [r] = results;
-  // Every ask is charged to the item, whichever address it was sent to.
-  expect(r?.requests).toBe(asked.length);
+  // Every ask is charged to its item, whichever address it was sent to.
+  expect(results.reduce((sum, one) => sum + one.requests, 0)).toBe(
+    asked.length,
+  );
   return { r, results, searches };
 }
 
@@ -262,7 +273,7 @@ describe("a strict empty is asked at another address", () => {
     const { r, searches } = await run(() => null);
     expect(new Set(searches)).toEqual(new Set([""]));
     expect(r?.failure).toMatch(/1 could not be fetched/);
-    expect(r?.failure).not.toMatch(/strict/);
+    expect(r?.failure).not.toMatch(/full search/);
   });
 });
 
@@ -351,9 +362,9 @@ describe("answered by the strict search alone, nothing is known", () => {
     expect(r).toMatchObject({ outcome: "not-found", searchesStrictOnly: 2 });
     expect(r?.failure).toBe(
       "1 of 1 searches went unanswered by the retailer: 0 could not be " +
-        "fetched and 0 came back as not a results page, and 1 found nothing " +
-        "in its strict search and never reached its full one, so a miss here " +
-        "cannot be told from a search nobody answered",
+        "fetched and 0 came back as not a results page, and 1 came back " +
+        "empty, never from its full search, so a miss here cannot be told " +
+        "from a search nobody answered",
     );
     expect(r?.queryTrail).toEqual([{ query: "ZX900TK", candidateCount: null }]);
     expect(describeSearchTally(tallySearches(results))).toBe(
@@ -361,6 +372,11 @@ describe("answered by the strict search alone, nothing is known", () => {
         "results page, 2 never reached the retailer's full search, across " +
         "1 item(s)",
     );
+  });
+
+  it("so is one answered with its home page, in words that hold for it too", async () => {
+    const { r } = await run(() => searchPage({ Other: 1 }));
+    expect(r?.failure).toMatch(/1 came back empty, never from its full search/);
   });
 
   it("🔴 the retry asks Newegg again, never the stored page, and finds it", async () => {
@@ -422,6 +438,168 @@ describe("a search only the strict one answered costs nothing in hand", () => {
     });
     // Two a try. The name's own page was good, so it is not bought again.
     expect(r?.searchesStrictOnly).toBe(4);
+  });
+
+  /** What a first try can hold that waits for the second, and how it is found. */
+  const KNOWN = { brand: "Acme", knownPartNumbers: ["KN-90"] };
+  const USED = { Feature: { ProductType: 2 } };
+  const HELD = [
+    {
+      what: "a look-alike",
+      card: listing("A1", {
+        Model: null,
+        Description: { Title: "Acme Quiet Tower Fan Heater" },
+      }),
+      barcode: "",
+      over: NAMED,
+      outcome: "unverifiable",
+    },
+    {
+      what: "a listing stating another store's part number",
+      card: listing("A1", {
+        Model: "KN-90",
+        Description: { Title: "Acme KN-90 Widget" },
+      }),
+      barcode: "",
+      over: KNOWN,
+      outcome: "unverifiable",
+    },
+    {
+      what: "a second-hand copy",
+      card: listing("A1", USED),
+      barcode: UPC,
+      over: NAMED,
+      outcome: "verified",
+    },
+    {
+      what: "a second-hand copy found by another store's part number",
+      card: listing("A1", { ...USED, Model: "KN-90" }),
+      barcode: UPC,
+      over: KNOWN,
+      outcome: "verified",
+    },
+  ] as const;
+  type Held = (typeof HELD)[number];
+  /** A first try that holds it, then a second answered with `second`. */
+  const heldThen = (
+    { card, barcode, over }: Held,
+    second: string | 401 | null,
+    options: Partial<RunOptions> = {},
+    barcodes: Readonly<Record<string, string>> = {},
+  ) => {
+    let retrying = false;
+    return run(
+      (query) =>
+        retrying ? second : query.endsWith(ITEM.partNumber) ? STRICT : card,
+      { A1: barcode, ...barcodes },
+      over,
+      neweggAdapter,
+      { onHeldBack: () => (retrying = true), ...options },
+    );
+  };
+
+  describe.each(HELD)("$what", (held) => {
+    const FOUND = {
+      outcome: held.outcome,
+      failure: null,
+      match: { itemId: "A1" },
+    };
+
+    it("🔴 is filed where the second try is not reached", async () => {
+      const { r } = await heldThen(held, null, { shouldRetry: () => false });
+      expect(r).toMatchObject(FOUND);
+      expect(r).not.toHaveProperty("heldForRetry");
+    });
+
+    it.each([
+      ["fails", null],
+      ["finds nothing", NOTHING],
+      ["is refused with our account", 401 as const],
+    ])("🔴 is filed where the second try %s", async (_, second) => {
+      const { r } = await heldThen(held, second);
+      expect(r).toMatchObject(FOUND);
+    });
+
+    it("gives way to a new listing the second try proves", async () => {
+      const better = listing("B2");
+      const { r } = await heldThen(held, better, {}, { B2: UPC });
+      expect(r).toMatchObject({
+        outcome: "verified",
+        match: { itemId: "B2", priceCents: 1000 },
+      });
+    });
+  });
+
+  it("🔴 is filed too where our account was refused before its second try", async () => {
+    let held = 0;
+    const [{ card }] = HELD;
+    const { results } = await run(
+      (query) =>
+        held === 2 ? 401 : query.endsWith(ITEM.partNumber) ? STRICT : card,
+      { A1: "" },
+      [NAMED, { ...NAMED, barcode: "5901234123457", clientSku: "SKU-2" }],
+      neweggAdapter,
+      { onHeldBack: () => held++, concurrency: 1 },
+    );
+    expect(results.map((one) => one.outcome)).toEqual([
+      "unverifiable",
+      "unverifiable",
+    ]);
+  });
+
+  it("one that takes the place of a listing with another barcode stands at once", async () => {
+    const other = listing("C3", {
+      Model: null,
+      Description: { Title: "Acme ZX900TK Heater" },
+    });
+    const { r } = await run(
+      (query) =>
+        query === "KN-90"
+          ? HELD[0].card
+          : query === ITEM.partNumber
+            ? other
+            : query === NAMED.productName
+              ? NOTHING
+              : STRICT,
+      { A1: "", C3: "036000291452" },
+      { ...NAMED, knownPartNumbers: ["KN-90"] },
+    );
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
+      failure: null,
+      match: { itemId: "A1", unverifiableReason: LOOK_ALIKE_REASON },
+    });
+    // One try: the brand and part number together, strict at every address.
+    expect(r?.searchesStrictOnly).toBe(1);
+  });
+
+  it("a listing the second try leaves to a person replaces a look-alike, never a proof", async () => {
+    const stated = listing("B2");
+    const [lookAlike, , used] = HELD;
+    const one = await heldThen(lookAlike, stated, {}, { B2: "" });
+    expect(one.r?.match?.itemId).toBe("B2");
+
+    rmSync(dir, { recursive: true, force: true });
+    const two = await heldThen(used, stated, {}, { B2: "" });
+    expect(two.r).toMatchObject({
+      outcome: "verified",
+      match: { itemId: "A1" },
+    });
+  });
+
+  it("CONTROL: held back for any other reason, it is a failure as before", async () => {
+    for (const { card, barcode, over } of HELD) {
+      const { r } = await run(
+        (query) => (query === `Acme ${ITEM.partNumber}` ? null : card),
+        { A1: barcode },
+        { ...over, partNumber: ITEM.partNumber },
+        neweggAdapter,
+        { shouldRetry: () => false },
+      );
+      expect(r?.outcome).toBe("not-found");
+      expect(r?.failure).toMatch(/1 could not be fetched/);
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("🔴 what is asked only after an empty answer is asked after it", async () => {

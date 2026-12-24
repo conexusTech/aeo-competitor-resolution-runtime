@@ -919,7 +919,7 @@ As above, but stop while the next item's page is never answered, so the first pa
 
 **Expect**
 
-Items 1 and 2 filed, then `yielded` at 20 s; item 0 is unfiled, and the log says "1 item(s) whose first attempt failed were not filed before the wait ran out". 🔴 Mutation: not saying so turns this red.
+Items 1 and 2 filed, then `yielded` at 20 s; item 0 is unfiled, and the log says "1 item(s) held back for a second try were not filed before the wait ran out". 🔴 Mutation: not saying so turns this red.
 
 ### Check: dispatch-refused-account-sends-nothing-more
 

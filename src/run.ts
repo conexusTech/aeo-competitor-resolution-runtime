@@ -148,15 +148,16 @@ export interface RunOptions extends ResolveOptions {
    * held-back items are this container's own, already paid for once, and
    * leaving them unfiled hands them to the next container — first in line,
    * re-bought by every container after it. Whatever this says no to is filed
-   * with its first attempt's result: a failure with its reason, never a miss.
+   * with its first attempt's result: a failure with its reason, or a finding
+   * held for this pass (`Resolution.heldForRetry`), never a miss.
    */
   readonly shouldRetry?: (() => boolean) | undefined;
 
   /**
-   * Told of each item whose first attempt failed and is held back for the
-   * retry pass. Every one is later filed through `onResolved` — unless the
-   * caller stops waiting first or the vendor refuses our account, and this is
-   * how it can say how many.
+   * Told of each item whose first attempt failed, or found what a better
+   * listing would replace, and is held back for the retry pass. Every one is
+   * later filed through `onResolved` — unless the caller stops waiting first or
+   * the vendor refuses our account, and this is how it can say how many.
    */
   readonly onHeldBack?: ((item: ResolveRequest) => void) | undefined;
 }
@@ -423,13 +424,23 @@ export async function runList(
 
       // 🔴 The refused account cut THIS item's look-up short, so whatever it
       // came to is not what a whole one would have said: neither journalled
-      // nor filed, and still untried. Only a barcode proof stands on its own.
-      if (meter.accountRefused && resolution.outcome !== "verified") continue;
+      // nor filed, and still untried. Only a barcode proof stands on its own,
+      // and a finding the first attempt made whole.
+      const first = carried.get(item.barcode);
+      const firstFound = first !== undefined && first.failure === null;
+      if (
+        meter.accountRefused &&
+        resolution.outcome !== "verified" &&
+        !firstFound
+      )
+        continue;
 
       // ⚠️ One retry per item, and only for a pipeline that could not
-      // complete — never for a clean miss, which is a finding.
-      if (resolution.failure !== null && !isRetry) {
-        deferred.push({ item, first: resolution });
+      // complete, or a finding held for it — never for a clean miss, which is
+      // a finding.
+      const { heldForRetry, ...attempt } = resolution;
+      if ((attempt.failure !== null || heldForRetry === true) && !isRetry) {
+        deferred.push({ item, first: attempt });
         options.onHeldBack?.(item);
         continue;
       }
@@ -437,13 +448,19 @@ export async function runList(
       // A retried item is charged for both attempts, because both were paid —
       // and keeps both attempts' unanswered searches, because both happened
       // in this run and the run reports them.
-      const first = carried.get(item.barcode);
+      //
+      // 🔴 What the first attempt found stands, unless the retry proved the
+      // item or found as much: a failure or a miss never takes its place.
       if (first !== undefined) {
+        const firstStands =
+          firstFound &&
+          resolution.outcome !== "verified" &&
+          resolution.outcome !== first.outcome;
         const strictOnly =
           (resolution.searchesStrictOnly ?? 0) +
           (first.searchesStrictOnly ?? 0);
         resolution = {
-          ...resolution,
+          ...(firstStands ? first : resolution),
           requests: resolution.requests + first.requests,
           searchesUnfetched:
             resolution.searchesUnfetched + first.searchesUnfetched,
@@ -475,7 +492,8 @@ export async function runList(
   // ⚠️ Every held-back item is settled after this pass — `isRetry` stops it
   // being deferred a second time, so the queue cannot grow. The exception is
   // a refused account: no container follows an `error`, so an item still owed
-  // its retry is left untried rather than filed as a failure.
+  // its retry is left untried rather than filed as a failure. A finding held
+  // for the retry is no failure, and is filed.
   //
   // 🔴 **And one the pass does not reach is filed with its first attempt.**
   // `shouldRetry` can say no — a cap past a spent budget, a stop, a run the
@@ -483,7 +501,8 @@ export async function runList(
   // Unfiled is unfinished, and the gateway serves unfinished items first: a
   // budget yield handed every persistent failure to the next container, which
   // bought it again before any new work, leg after leg. The first attempt is
-  // what a failed retry would have filed too: a failure with its reason.
+  // what a failed retry would have filed too: a failure with its reason, or
+  // the finding it held.
   if (deferred.length > 0) {
     const held = deferred.splice(0, deferred.length);
     for (const d of held) carried.set(d.item.barcode, d.first);
@@ -496,7 +515,7 @@ export async function runList(
       true,
     );
     for (const d of held) {
-      if (fetcher.accountRefused) break;
+      if (fetcher.accountRefused && d.first.failure !== null) continue;
       if (!done.has(d.item.barcode)) await settle(d.first);
     }
   }

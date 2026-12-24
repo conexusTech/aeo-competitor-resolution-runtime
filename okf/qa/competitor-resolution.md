@@ -4005,7 +4005,7 @@ name included.
 ### Check: resolution-strict-empty-is-never-not-carried
 
 **Requirement:** A search Newegg's full search never answered is never "not carried"
-**Surface:** `ask`, `missFailure`, `reviewFailure` and `newMayBeUnseen` in `resolveItem`, and `runList`'s retry
+**Surface:** `ask`, `missFailure`, `reviewFailure` and `untilRetry` in `resolveItem`, and `runList`'s retry
 **Automated:** `test/a-strict-empty-is-asked-another-way.spec.ts` — "answered by the strict search alone, nothing is known", "a search only the strict one answered costs nothing in hand"
 
 **Do**
@@ -4017,11 +4017,16 @@ npx vitest run test/a-strict-empty-is-asked-another-way.spec.ts -t "nothing is k
 **Expect**
 
 All pass, through the real fetcher and its disk cache. An item answered strictly at every
-address is asked at all eight twice, no more, and fails saying its search "never reached
-its full one"; the search is reported with no count, never 0, and totalled on the run's
+address is asked at all eight twice, no more, and fails saying its search came back
+"empty, never from its full search"; the search is reported with no count, never 0, and totalled on the run's
 summary line. Answered on the second try, it is proven: the first try's page was not
-stored. A proof, or a listing stating the part number, stands at the first try; a
-look-alike and a second-hand copy fail it and stand at the second. The part number
+stored. A proof, or a listing stating the part number, stands at the first try. A
+look-alike, a listing stating another store's part number and a second-hand copy, however
+found, are held for the second: filed where it is never reached, fails, is refused with our
+account or finds nothing, and replaced by a new listing it proves. Held back for any other
+reason, the same items are failures, as before. 🔴 Mutations: letting a failed or empty
+second try, a refusal, or a stop drop what was held, or a listing for a person replace a
+proof, each redden a named test. The part number
 without its cut end and the name spelled out are still asked after such an answer.
 
 ---

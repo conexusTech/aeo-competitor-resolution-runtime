@@ -238,7 +238,7 @@ export async function runDispatchedJob(
    */
   const finishedHere: Resolution[] = [];
   /**
-   * Items whose first attempt failed and that are not yet filed. Empty at the
+   * Items held back for the retry pass and not yet filed. Empty at the
    * end of any run that finished its pass; after SIGTERM's wait runs out, or
    * when the vendor refuses our account, the ones the run never got back to —
    * and the log says how many.
@@ -394,7 +394,7 @@ export async function runDispatchedJob(
         // Only after SIGTERM's wait ran out: otherwise every held-back item is
         // retried or filed with its first attempt before the run gets here.
         log(
-          `${heldBack.size} item(s) whose first attempt failed were not ` +
+          `${heldBack.size} item(s) held back for a second try were not ` +
             `filed before the wait ran out; they go to the next container`,
         );
       }

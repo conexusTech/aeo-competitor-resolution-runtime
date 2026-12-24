@@ -351,7 +351,7 @@ describe("a run told to stop", () => {
     expect(filed(gateway.events)).toEqual(["SKU-1", "SKU-2"]);
     expect(types(gateway.events)).toEqual(["resolutions", "yielded"]);
     expect(lines.join("\n")).toMatch(
-      /1 item\(s\) whose first attempt failed .*next container/,
+      /1 item\(s\) held back for a second try .*next container/,
     );
   });
 

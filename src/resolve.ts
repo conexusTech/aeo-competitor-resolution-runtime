@@ -246,6 +246,12 @@ export interface Resolution {
    * that would have proven the pairing may be the very page nobody read.
    */
   readonly probesUnanswered: number;
+  /**
+   * A first attempt's finding that a new listing would replace, where a search
+   * was answered by the strict search alone. `runList` asks once more and files
+   * this where that finds nothing better; it never leaves the run.
+   */
+  readonly heldForRetry?: boolean;
 }
 
 /**
@@ -1525,13 +1531,16 @@ async function resolveCounted(
    * Whether a new listing may exist that nobody saw: a page unread, a search
    * unanswered, or one never asked because identifying the item failed. A
    * second-hand listing settles nothing until then. One only the strict search
-   * answered sends it to the retry, and no further.
+   * answered is not among them: see `untilRetry`.
    */
   const newMayBeUnseen = (): boolean =>
     identityUnfetched ||
     unreadNew.size + unreadApart.size > 0 ||
-    tally.unfetched + tally.notAResultsPage > 0 ||
-    (!lastAttempt && tally.strictOnly.size > 0);
+    tally.unfetched + tally.notAResultsPage > 0;
+
+  /** See `Resolution.heldForRetry`. */
+  const untilRetry = () =>
+    !lastAttempt && tally.strictOnly.size > 0 && { heldForRetry: true };
 
   /**
    * The item not found — or verified, with no price, on the second-hand listing
@@ -1550,7 +1559,7 @@ async function resolveCounted(
       return { ...found, outcome: "not-found", failure };
     const { candidate, page, agreeing } = secondHandApart;
     const match = evidenceApart(candidate, page, agreeing);
-    return { ...found, outcome: "verified", match };
+    return { ...found, outcome: "verified", match, ...untilRetry() };
   };
 
   // Back in on part-number evidence: its card's, or the model its page states.
@@ -1751,8 +1760,7 @@ async function resolveCounted(
           `came back as not a results page` +
           (strictOnly === 0
             ? ""
-            : `, and ${strictOnly} found nothing in its strict search and ` +
-              `never reached its full one`),
+            : `, and ${strictOnly} came back empty, never from its full search`),
       );
     }
     if (unread !== 0) {
@@ -1786,21 +1794,20 @@ async function resolveCounted(
    * 🔴 **What is asked last (`askedLastUnheard`) never costs the item a listing
    * already in hand by going unanswered.** It fails a first attempt, so the
    * retry can still prove the item; it does not count where no retry follows.
-   * Nor does one only the strict search answered: the retailer did answer it,
-   * with nothing.
+   * Nor does one only the strict search answered, on any attempt: the retailer
+   * did answer it, with nothing. See `untilRetry`.
    */
   const reviewFailure = (noRetryFollows: boolean): string | null =>
-    missFailure(
-      noRetryFollows
-        ? {
-            unanswered: tally.unanswered - askedLastUnheard.unanswered,
-            unfetched: tally.unfetched - askedLastUnheard.unfetched,
-            notAResultsPage:
-              tally.notAResultsPage - askedLastUnheard.notAResultsPage,
-            strictOnly: new Set(),
-          }
-        : tally,
-    );
+    missFailure({
+      ...tally,
+      ...(noRetryFollows && {
+        unanswered: tally.unanswered - askedLastUnheard.unanswered,
+        unfetched: tally.unfetched - askedLastUnheard.unfetched,
+        notAResultsPage:
+          tally.notAResultsPage - askedLastUnheard.notAResultsPage,
+      }),
+      strictOnly: new Set(),
+    });
 
   /**
    * The kinds of search this item asked, never their text.
@@ -1846,7 +1853,13 @@ async function resolveCounted(
       return ended;
     }
     const match = evidenceApart(forAPerson.candidate, forAPerson.page, null);
-    return { ...ended, outcome: "unverifiable", match, failure: null };
+    return {
+      ...ended,
+      outcome: "unverifiable",
+      match,
+      failure: null,
+      ...untilRetry(),
+    };
   };
 
   const miss = (): Promise<Counted> => orLookAlike(settledMiss);
@@ -2046,6 +2059,7 @@ async function resolveCounted(
         scoreInput: rankInput,
         isSecondHand,
       }),
+      ...(isSecondHand(entry.candidate) && untilRetry()),
     };
   };
 
@@ -2189,6 +2203,8 @@ async function resolveCounted(
     const reason = reasons.filter((r) => r !== null).join("; ");
     return {
       ...answer(),
+      // In place of a listing with another barcode, no retry follows either.
+      ...(held.outcome === "not-found" && untilRetry()),
       failure: null,
       outcome: "unverifiable",
       match: {
