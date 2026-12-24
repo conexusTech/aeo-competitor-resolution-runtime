@@ -72,13 +72,13 @@ const listing = (
     TotalItemCount: 1,
     ResultMessage: { RecallType: type },
   });
-/** A full page of other products, no two pages sharing one. */
-const others = (count: number, page: string): string =>
+/** A page of other products, no two pages sharing one; `model` is the first's. */
+const others = (count: number, page: string, model?: string): string =>
   searchPage({
     Products: Array.from({ length: count }, (_, i) => ({
       ItemCell: {
         Item: `${page}${i}`,
-        Model: `${page}-${i}`,
+        Model: i === 0 && model !== undefined ? model : `${page}-${i}`,
         Description: { Title: `Desk Lamp ${i}` },
         ItemManufactory: { Manufactory: "Acme" },
         FinalPrice: 10,
@@ -277,8 +277,7 @@ describe("a strict empty is asked at another address", () => {
   });
 });
 
-describe("full answers to the first searches never cost the client's own", () => {
-  /** A barcode a part number is derived from, asked between them and the name. */
+describe("the whole plan is asked until a listing is the item's part number", () => {
   const US = "097855066237";
   const FAN = {
     barcode: US,
@@ -286,72 +285,49 @@ describe("full answers to the first searches never cost the client's own", () =>
     partNumber: "ZX900TK",
     productName: "Quiet Tower Fan Heater",
   };
-  const OWN = ["Acme ZX900TK", "ZX900TK", FAN.productName];
-  /** Both part-number searches are strict, then `count` others each. */
+  const DERIVED = "Acme 06623";
+  const PLAN = ["Acme ZX900TK", "ZX900TK", DERIVED, FAN.productName];
+  const FOUND = listing("A1", { Model: null });
+  /** What `found` does not name is strict, then `count` others. */
   const after =
-    (count: number, named: string) =>
+    (count: number, found: Readonly<Record<string, string>>, model?: string) =>
     (query: string, address: string): string =>
-      query === FAN.productName
-        ? named
-        : address === ""
-          ? STRICT
-          : others(count, `P${query.length}`);
+      found[query] ??
+      (address === "" ? STRICT : others(count, `P${query.length}`, model));
 
   it.each([
-    ["two full pages of 36", 36],
-    ["each more than the stop by itself", 70],
-  ])("🔴 its name is asked and proves the item: %s", async (_, count) => {
-    const card = listing("A1", { Model: null });
-    const { r } = await run(after(count, card), { A1: US }, FAN);
+    ["its name, after pages of 36", FAN.productName, 36, undefined],
+    ["its name, after pages of 70", FAN.productName, 70, undefined],
+    // Only this one finds it: the name finds nothing.
+    ["a number from its barcode, after pages of 36", DERIVED, 36, undefined],
+    // Four digits of the barcode in another product's model.
+    ["its name, after a model that is not it", FAN.productName, 4, "KX-9785"],
+  ])("🔴 %s, proves it", async (_, query, count, model) => {
+    const found = { [FAN.productName]: NOTHING, [query]: FOUND };
+    const { r } = await run(after(count, found, model), { A1: US }, FAN);
     expect(r).toMatchObject({ outcome: "verified", match: { itemId: "A1" } });
-    // The runaway stop still holds for what is not the client's own.
-    expect(r?.queriesTried).toEqual(OWN);
+    expect(r?.queriesTried).toEqual(PLAN);
   });
 
-  it("CONTROL: the derived query is asked where the answers are short", async () => {
-    const { r } = await run(after(4, NOTHING), {}, FAN);
-    expect(r?.queriesTried).toEqual([...OWN.slice(0, 2), "Acme 06623", OWN[2]]);
-  });
-
-  it("🔴 a miss after them is clean only with its name asked", async () => {
-    const { r } = await run(after(36, NOTHING), {}, FAN);
+  it("🔴 and a miss is clean only after all of it", async () => {
+    const { r } = await run(after(36, {}), {}, FAN);
     expect(r).toMatchObject({ outcome: "not-found", failure: null });
-    expect(r?.queryTrail.at(-1)).toEqual({ query: OWN[2], candidateCount: 0 });
+    expect(r?.queriesTried).toEqual(PLAN);
   });
 
-  it("a store with one address for a search stops there, as before", async () => {
+  it("a listing whose model is the part number ends it", async () => {
+    const { r } = await run(after(4, {}, FAN.partNumber), {}, FAN);
+    expect(r?.queriesTried).toEqual(PLAN.slice(0, 1));
+  });
+
+  it("a store with one address for a search ends it as before: past 60 listings, or at such a model", async () => {
     const other: RetailerAdapter = { ...neweggAdapter };
     Reflect.deleteProperty(other, "strictSearch");
-    const { r } = await run(() => others(70, "P"), {}, FAN, other);
-    expect(r?.queriesTried).toEqual(OWN.slice(0, 1));
-  });
-
-  it("nor its name spelled out, where the name as written finds nothing", async () => {
-    const { r } = await run(
-      (query) =>
-        query.endsWith("WIFI")
-          ? listing("A1", {
-              Model: null,
-              Description: { Title: "MSI MAG X870E TOMAHAWK WIFI" },
-              ItemManufactory: { Manufactory: "MSI" },
-            })
-          : query.endsWith("WF")
-            ? NOTHING
-            : others(70, "D"),
-      { A1: US },
-      {
-        barcode: US,
-        partNumber: null,
-        brand: "MSI",
-        productName: "MAG X870E TOMAHAWK WF",
-      },
-    );
-    expect(r?.queriesTried).toEqual([
-      "MSI 06623",
-      "MAG X870E TOMAHAWK WF",
-      "MSI MAG X870E TOMAHAWK WIFI",
-    ]);
-    expect(r?.outcome).toBe("verified");
+    for (const page of [others(70, "P"), others(4, "P", "KX-9785")]) {
+      const { r } = await run(() => page, {}, FAN, other);
+      expect(r?.queriesTried).toEqual(PLAN.slice(0, 1));
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

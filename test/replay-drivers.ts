@@ -165,7 +165,7 @@ export async function replay(name: ReplayName): Promise<ReplayedRow[]> {
       return drive(
         rows.map((r) => ({ barcode: r.barcode, clientSku: "" })),
         neweggAdapter,
-        new ReplayFetcher(corpus("./corpus/launch-retailer-53.json.gz")),
+        new ReplayFetcher(neweggCorpus()),
         null,
         noCatalogue,
       );
@@ -208,6 +208,41 @@ export async function replay(name: ReplayName): Promise<ReplayedRow[]> {
       );
     }
   }
+}
+
+/**
+ * Searches that four of the 53 rows ask since Newegg's whole plan is asked, and
+ * that nobody recorded: a listing whose model held some of the barcode's digits
+ * used to end their plan. ⚠️ Answered as nothing, the page this corpus records
+ * for a search that listed nothing, so the four rows are still compared.
+ */
+const NEVER_RECORDED = [
+  "Case 21319",
+  "Case DCB306K",
+  "DCB306K",
+  "Case CASE-LOGIC-DCB-306-",
+  "Allsop Memory Foam Wrist Black",
+  "SanDisk 10218",
+  "SanDisk SDCZ48-064G-A46",
+  "SDCZ48-064G-A46",
+  "SanDisk 80MB",
+  "Sandisk 11355",
+  "Sandisk SDCZ48-128G-A46",
+  "SDCZ48-128G-A46",
+  "Sandisk 130MB",
+];
+
+/** Newegg's 53 rows as recorded, with the searches above. */
+export function neweggCorpus(): Corpus {
+  return {
+    entries: [
+      ...corpus("./corpus/launch-retailer-53.json.gz").entries,
+      ...NEVER_RECORDED.map((query) => ({
+        url: neweggAdapter.buildSearchUrl(query),
+        body: "<script>window.__initialState__ = {};</script>",
+      })),
+    ],
+  };
 }
 
 /** Costco's real sitemap index, its product sitemap and the probed pages. */

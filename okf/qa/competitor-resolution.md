@@ -3978,29 +3978,32 @@ live in about 1,200 pages.
 
 ---
 
-### Check: resolution-clients-own-words-are-always-asked
+### Check: resolution-newegg-asks-its-whole-plan
 
-**Requirement:** The client's own words are asked at Newegg however many listings came back before them
-**Surface:** the plan's loop in `resolveItem` (`runaway`, `candidateFlood`)
-**Automated:** `test/a-strict-empty-is-asked-another-way.spec.ts` — "full answers to the first searches never cost the client's own"; `test/amazon-is-asked-the-barcode-first.spec.ts` — "found by the bare part number, after 16 others"
+**Requirement:** Every search planned at Newegg is asked until a listing is the item's part number
+**Surface:** the plan's loop in `resolveItem`, and `hasConclusiveCandidate`
+**Automated:** `test/a-strict-empty-is-asked-another-way.spec.ts` — "the whole plan is asked until a listing is the item's part number"; `test/run.spec.ts` — "the true ceiling is the 124 pages main.ts states, at Newegg"
 
 **Do**
 
 ```bash
-npx vitest run test/a-strict-empty-is-asked-another-way.spec.ts -t "never cost the client's own"
+npx vitest run test/a-strict-empty-is-asked-another-way.spec.ts -t "the whole plan is asked"
 ```
 
 **Expect**
 
-All pass. Two part-number searches each answered with 36 other products, 72 in all and past
-the stop at 60, still leave the client's name to be asked, and it proves the item. A miss
-then is clean with the name's 0 on its trail. The query derived from the barcode, which
-stands before the name, is asked where the answers are short and not past the stop.
-🔴 Mutations: ending the plan at the stop, or letting every query past it, each redden a
-named test.
+All pass. After two searches answered with 36 or 70 other products each, and after one
+holding another product whose model has four of the barcode's digits, the number taken from
+the barcode and the client's name are still asked, and whichever finds the product proves
+it. A miss is clean with all four on its trail. A listing whose model is the part number
+ends the plan after one. The same store without other addresses still ends it past 60
+listings, or at such a model. An item can still cost 124 pages: that figure never counted
+on either stop. 🔴 Mutations: either stop back at Newegg, or either gone elsewhere, each
+redden a named test.
 
-⚠️ **Not covered:** Amazon, B&H, Best Buy and Costco still end the plan there, the client's
-name included.
+⚠️ **Not covered:** Amazon, B&H, Best Buy and Costco still end the plan at both, the
+client's name unasked. Everywhere, the plan holds six searches: a client who gives no part
+number can have the name cut from it by the numbers search results suggest.
 
 ---
 

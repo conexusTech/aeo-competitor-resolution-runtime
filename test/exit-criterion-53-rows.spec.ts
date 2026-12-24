@@ -1,11 +1,7 @@
-import { gunzipSync } from "node:zlib";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { neweggAdapter } from "../src/adapters/newegg.js";
-import { ReplayFetcher, type Corpus } from "../src/fetcher/replay.js";
+import { ReplayFetcher } from "../src/fetcher/replay.js";
 import { MAX_ALTERNATIVES } from "../src/alternatives.js";
 import { MIN_EVIDENCE_TO_REPORT } from "../src/ranking.js";
 import { NotInCorpus } from "../src/fetcher/types.js";
@@ -15,6 +11,7 @@ import {
   type Resolution,
 } from "../src/resolve.js";
 import measured from "./fixtures/measured-run-53.json" with { type: "json" };
+import { neweggCorpus } from "./replay-drivers.js";
 
 /**
  * **The row's exit criterion**: a run over the 53 measured rows reproduces or
@@ -32,13 +29,6 @@ import measured from "./fixtures/measured-run-53.json" with { type: "json" };
  * conservative one: `unverifiable` counts as the spike's `probable`, since that
  * is where the spike put those rows.
  */
-
-const CORPUS = (): Corpus => {
-  const url = new URL("./corpus/launch-retailer-53.json.gz", import.meta.url);
-  return JSON.parse(
-    gunzipSync(readFileSync(fileURLToPath(url))).toString("utf8"),
-  ) as Corpus;
-};
 
 interface MeasuredRow {
   readonly barcode: string;
@@ -82,7 +72,7 @@ describe("53 rows, replayed offline", () => {
   let fetcher: ReplayFetcher;
 
   beforeAll(async () => {
-    fetcher = new ReplayFetcher(CORPUS());
+    fetcher = new ReplayFetcher(neweggCorpus());
     resolutions = [];
     for (const row of rows) {
       try {

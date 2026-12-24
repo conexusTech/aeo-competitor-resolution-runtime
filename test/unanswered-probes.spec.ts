@@ -11,7 +11,7 @@ import type {
   ParsedProduct,
   RetailerAdapter,
 } from "../src/adapters/types.js";
-import { ReplayFetcher, type Corpus } from "../src/fetcher/replay.js";
+import { ReplayFetcher } from "../src/fetcher/replay.js";
 import {
   FetchFailed,
   NotInCorpus,
@@ -26,6 +26,7 @@ import {
 import investigation from "./fixtures/costco-investigation-20.json" with { type: "json" };
 import measured from "./fixtures/measured-run-53.json" with { type: "json" };
 import baseline from "./fixtures/newegg-53-outcomes-before-unanswered-probes.json" with { type: "json" };
+import { neweggCorpus } from "./replay-drivers.js";
 
 /**
  * 🔴 **Jody's rule: a failed or refused read is never "not carried".**
@@ -290,10 +291,7 @@ class ProductPagesFail implements Fetcher {
 
 describe("🔴 Newegg's real adapter, every product page failing", () => {
   it("no row that probed anything ends a clean miss", async () => {
-    const corpus = JSON.parse(
-      gunzip("./corpus/launch-retailer-53.json.gz"),
-    ) as Corpus;
-    const fetcher = new ProductPagesFail(new ReplayFetcher(corpus));
+    const fetcher = new ProductPagesFail(new ReplayFetcher(neweggCorpus()));
     let probedMisses = 0;
     for (const row of measured.rows as { barcode: string }[]) {
       let r: Resolution;
@@ -335,10 +333,7 @@ describe("🔴 the 53-row Newegg replay", () => {
   const after = new Map<string, Resolution | null>();
 
   beforeAll(async () => {
-    const corpus = JSON.parse(
-      gunzip("./corpus/launch-retailer-53.json.gz"),
-    ) as Corpus;
-    const fetcher = new ReplayFetcher(corpus);
+    const fetcher = new ReplayFetcher(neweggCorpus());
     for (const row of measured.rows as { barcode: string }[]) {
       try {
         after.set(

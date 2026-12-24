@@ -272,7 +272,7 @@
     "sellerName": "NothingButSavings",
     "imageUrl": null,
     "retailerBarcode": "085854213196",
-    "score": 25,
+    "score": 27,
     "unverifiableReason": null
    },
    "alternatives": [],
@@ -290,7 +290,11 @@
    },
    "queriesTried": [
     "Case DCB-306",
-    "DCB-306"
+    "DCB-306",
+    "Case 21319",
+    "Case DCB306K",
+    "DCB306K",
+    "Case CASE-LOGIC-DCB-306-"
    ],
    "requests": 0,
    "queryTrail": [
@@ -301,6 +305,22 @@
     {
      "query": "DCB-306",
      "candidateCount": 1
+    },
+    {
+     "query": "Case 21319",
+     "candidateCount": 0
+    },
+    {
+     "query": "Case DCB306K",
+     "candidateCount": 0
+    },
+    {
+     "query": "DCB306K",
+     "candidateCount": 0
+    },
+    {
+     "query": "Case CASE-LOGIC-DCB-306-",
+     "candidateCount": 0
     }
    ]
   },
@@ -308,6 +328,10 @@
    "https://www.google.com/search?q=%22085854213196%22",
    "https://www.newegg.com/p/pl?d=Case%20DCB-306",
    "https://www.newegg.com/p/pl?d=DCB-306",
+   "https://www.newegg.com/p/pl?d=Case%2021319",
+   "https://www.newegg.com/p/pl?d=Case%20DCB306K",
+   "https://www.newegg.com/p/pl?d=DCB306K",
+   "https://www.newegg.com/p/pl?d=Case%20CASE-LOGIC-DCB-306-",
    "https://www.newegg.com/p/0Z2-0025-00006"
   ]
  },
@@ -332,7 +356,7 @@
     "sellerName": "NothingButSavings",
     "imageUrl": null,
     "retailerBarcode": "035286302050",
-    "score": 26,
+    "score": 34,
     "unverifiableReason": null
    },
    "alternatives": [],
@@ -351,7 +375,8 @@
    "queriesTried": [
     "Allsop 120240127-M",
     "120240127-M",
-    "Allsop 30205"
+    "Allsop 30205",
+    "Allsop Memory Foam Wrist Black"
    ],
    "requests": 0,
    "queryTrail": [
@@ -366,6 +391,10 @@
     {
      "query": "Allsop 30205",
      "candidateCount": 2
+    },
+    {
+     "query": "Allsop Memory Foam Wrist Black",
+     "candidateCount": 0
     }
    ]
   },
@@ -374,13 +403,14 @@
    "https://www.newegg.com/p/pl?d=Allsop%20120240127-M",
    "https://www.newegg.com/p/pl?d=120240127-M",
    "https://www.newegg.com/p/pl?d=Allsop%2030205",
+   "https://www.newegg.com/p/pl?d=Allsop%20Memory%20Foam%20Wrist%20Black",
    "https://www.newegg.com/allsop-30205/p/2RC-0089-00007"
   ]
  },
  {
   "barcode": "710931610239",
   "kind": "stopped",
-  "missing": "https://www.newegg.com/p/0XP-06HB-000C2",
+  "missing": "https://www.newegg.com/p/pl?d=TRENDnet%2016-Port%20Gigabit%20GREENnet%20Switch",
   "asked": [
    "https://www.google.com/search?q=%22710931610239%22",
    "https://www.newegg.com/p/pl?d=TRENDnet%20TEG-S16G",
@@ -388,13 +418,7 @@
    "https://www.newegg.com/p/pl?d=TRENDnet%2061023",
    "https://www.newegg.com/p/pl?d=TRENDnet%2016-PORT",
    "https://www.newegg.com/p/pl?d=16-PORT",
-   "https://www.newegg.com/trendnet-teg-s17d-networking/p/0XP-001A-008U0",
-   "https://www.newegg.com/trendnet-teg-s3160/p/0XP-001A-00976",
-   "https://www.newegg.com/trendnet-teg-s16g/p/0XP-001A-009C7",
-   "https://www.newegg.com/p/3C6-00B3-00552",
-   "https://www.newegg.com/p/3C6-00B3-005A5",
-   "https://www.newegg.com/p/0XP-001A-00B90",
-   "https://www.newegg.com/p/0XP-06HB-000C2"
+   "https://www.newegg.com/p/pl?d=TRENDnet%2016-Port%20Gigabit%20GREENnet%20Switch"
   ]
  },
  {
@@ -987,7 +1011,11 @@
    },
    "queriesTried": [
     "SanDisk 64GB",
-    "64GB"
+    "64GB",
+    "SanDisk 10218",
+    "SanDisk SDCZ48-064G-A46",
+    "SDCZ48-064G-A46",
+    "SanDisk 80MB"
    ],
    "requests": 0,
    "queryTrail": [
@@ -998,6 +1026,22 @@
     {
      "query": "64GB",
      "candidateCount": 36
+    },
+    {
+     "query": "SanDisk 10218",
+     "candidateCount": 0
+    },
+    {
+     "query": "SanDisk SDCZ48-064G-A46",
+     "candidateCount": 0
+    },
+    {
+     "query": "SDCZ48-064G-A46",
+     "candidateCount": 0
+    },
+    {
+     "query": "SanDisk 80MB",
+     "candidateCount": 0
     }
    ]
   },
@@ -1005,6 +1049,10 @@
    "https://www.google.com/search?q=%22619659102180%22",
    "https://www.newegg.com/p/pl?d=SanDisk%2064GB",
    "https://www.newegg.com/p/pl?d=64GB",
+   "https://www.newegg.com/p/pl?d=SanDisk%2010218",
+   "https://www.newegg.com/p/pl?d=SanDisk%20SDCZ48-064G-A46",
+   "https://www.newegg.com/p/pl?d=SDCZ48-064G-A46",
+   "https://www.newegg.com/p/pl?d=SanDisk%2080MB",
    "https://www.newegg.com/sandisk-ultra-fit-64gb-usb-3-1-gen-1-black/p/N82E16820173395",
    "https://www.newegg.com/sandisk-ultra-64gb-usb-3-0/p/N82E16820171980",
    "https://www.newegg.com/sandisk-ultra-64gb-usb-3-1-gen-1-black/p/N82E16820173419",
@@ -1812,7 +1860,7 @@
  {
   "barcode": "810830022031",
   "kind": "stopped",
-  "missing": "https://www.newegg.com/ubquiti-uvc-ai-turret-w/p/0Z2-00DE-00062",
+  "missing": "https://www.newegg.com/p/pl?d=Night%20SPF-ADVR-12V5A",
   "asked": [
    "https://www.google.com/search?q=%22810830022031%22",
    "https://www.newegg.com/p/pl?d=Night%20B00WMJE3IM",
@@ -1820,7 +1868,7 @@
    "https://www.newegg.com/p/pl?d=Night%2002203",
    "https://www.newegg.com/p/pl?d=Night%209-WAY",
    "https://www.newegg.com/p/pl?d=9-WAY",
-   "https://www.newegg.com/ubquiti-uvc-ai-turret-w/p/0Z2-00DE-00062"
+   "https://www.newegg.com/p/pl?d=Night%20SPF-ADVR-12V5A"
   ]
  },
  {
@@ -2196,7 +2244,7 @@
     "sellerName": "BioStar",
     "imageUrl": null,
     "retailerBarcode": "619659113568",
-    "score": 33,
+    "score": 35,
     "unverifiableReason": null
    },
    "alternatives": [
@@ -2290,7 +2338,11 @@
    },
    "queriesTried": [
     "Sandisk 128GB",
-    "128GB"
+    "128GB",
+    "Sandisk 11355",
+    "Sandisk SDCZ48-128G-A46",
+    "SDCZ48-128G-A46",
+    "Sandisk 130MB"
    ],
    "requests": 0,
    "queryTrail": [
@@ -2301,6 +2353,22 @@
     {
      "query": "128GB",
      "candidateCount": 36
+    },
+    {
+     "query": "Sandisk 11355",
+     "candidateCount": 0
+    },
+    {
+     "query": "Sandisk SDCZ48-128G-A46",
+     "candidateCount": 0
+    },
+    {
+     "query": "SDCZ48-128G-A46",
+     "candidateCount": 0
+    },
+    {
+     "query": "Sandisk 130MB",
+     "candidateCount": 0
     }
    ]
   },
@@ -2308,6 +2376,10 @@
    "https://www.google.com/search?q=%22619659113551%22",
    "https://www.newegg.com/p/pl?d=Sandisk%20128GB",
    "https://www.newegg.com/p/pl?d=128GB",
+   "https://www.newegg.com/p/pl?d=Sandisk%2011355",
+   "https://www.newegg.com/p/pl?d=Sandisk%20SDCZ48-128G-A46",
+   "https://www.newegg.com/p/pl?d=SDCZ48-128G-A46",
+   "https://www.newegg.com/p/pl?d=Sandisk%20130MB",
    "https://www.newegg.com/sandisk-ultra-128gb-usb-3-0/p/0BD-000B-002P0",
    "https://www.newegg.com/sandisk-ultra-fit-128gb-usb-3-2-gen-1-black/p/N82E16820173396",
    "https://www.newegg.com/sandisk-ultra-fit-640gb-usb-3-2-gen-1-black/p/N82E16820173573",
@@ -3034,19 +3106,12 @@
  {
   "barcode": "619659082321",
   "kind": "stopped",
-  "missing": "https://www.newegg.com/sandisk-ultra-luxe-128gb-usb-3-2-gen-1-silver/p/0BD-000B-00YZ1",
+  "missing": "https://www.newegg.com/p/pl?d=Sandisk%2008232",
   "asked": [
    "https://www.google.com/search?q=%22619659082321%22",
    "https://www.newegg.com/p/pl?d=Sandisk%20128GB",
    "https://www.newegg.com/p/pl?d=128GB",
-   "https://www.newegg.com/sandisk-cruzer-glide-128gb-usb-3-0/p/N82E16820173198",
-   "https://www.newegg.com/sandisk-ultra-flair-128gb-usb-3-0/p/N82E16820173135",
-   "https://www.newegg.com/sandisk-ultra-fit-128gb-usb-3-2-gen-1-black/p/N82E16820173396",
-   "https://www.newegg.com/sandisk-ultra-dual-drive-luxe-128gb-usb-3-2-gen-1-gray-silver/p/N82E16820173482",
-   "https://www.newegg.com/sandisk-ultra-128gb-usb-3-0/p/0BD-000B-002P0",
-   "https://www.newegg.com/sandisk-ultra-dual-drive-go-128gb-usb-3-2-gen-1-black/p/N82E16820173464",
-   "https://www.newegg.com/sandisk-128gb-usb-3-2-gen-1-5-gbps/p/N82E16820173690",
-   "https://www.newegg.com/sandisk-ultra-luxe-128gb-usb-3-2-gen-1-silver/p/0BD-000B-00YZ1"
+   "https://www.newegg.com/p/pl?d=Sandisk%2008232"
   ]
  },
  {
@@ -3140,15 +3205,14 @@
  {
   "barcode": "097855124180",
   "kind": "stopped",
-  "missing": "https://www.newegg.com/p/0TP-000C-01MT9",
+  "missing": "https://www.newegg.com/p/pl?d=LOGITECH-WIRELESS-3-",
   "asked": [
    "https://www.google.com/search?q=%22097855124180%22",
    "https://www.newegg.com/p/pl?d=Logitech%20M170",
    "https://www.newegg.com/p/pl?d=M170",
    "https://www.newegg.com/p/pl?d=Logitech%2012418",
    "https://www.newegg.com/p/pl?d=Logitech%20LOGITECH-WIRELESS-3-",
-   "https://www.newegg.com/p/0TP-000C-00HG3",
-   "https://www.newegg.com/p/0TP-000C-01MT9"
+   "https://www.newegg.com/p/pl?d=LOGITECH-WIRELESS-3-"
   ]
  },
  {

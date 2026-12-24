@@ -431,18 +431,19 @@ export function rankCandidates(
 
 /**
  * Does the pool already hold something conclusive enough that further searching
- * can only add noise?
+ * can only add noise? With no `barcode`, only a model that is a part number is.
  */
 export function hasConclusiveCandidate(
   candidates: readonly ParsedCandidate[],
   partNumbers: readonly string[],
-  barcode: string,
+  barcode: string | null,
 ): boolean {
   const upper = partNumbers.map((p) => p.toUpperCase());
   return candidates.some((candidate) => {
     const model = (candidate.model ?? "").toUpperCase();
     if (model !== "" && upper.includes(model)) return true;
     return (
+      barcode !== null &&
       scoreCandidate({
         candidate,
         partNumbers: [],

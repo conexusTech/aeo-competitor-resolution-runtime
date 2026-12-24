@@ -1688,20 +1688,13 @@ async function resolveCounted(
       own === null || gtinMatches(request.barcode, own)
         ? []
         : [own, `${itemBrand ?? ""} ${own}`];
-    /** Those, and the client's name, as written or spelled out. */
-    const isClientsOwn = (query: string): boolean =>
-      ownQueries.includes(query) ||
-      query === request.productName?.trim() ||
-      askedOnlyIfEmpty.has(query);
-    /** The answers so far hold a runaway generic query's worth of listings. */
-    let runaway = false;
+    // 🔴 Where an empty answer is asked for again, it comes back as a full page
+    // of other products: only the item's own part number ends the plan there,
+    // never how many were listed or four digits of the barcode in one's model.
+    const asksItAll = adapter.strictSearch !== undefined;
 
     for (const query of queries) {
       if (!canQuery(adapter.querySupport, query)) continue;
-      // 🔴 Never the client's own where an empty answer is asked for again
-      // (`strictSearch`): its part number alone can come back as two full pages
-      // of other products, and its name found what they did not.
-      if (runaway && !(adapter.strictSearch && isClientsOwn(query))) continue;
       // The barcode stage's query has been asked; never twice.
       if (tried.includes(query)) continue;
       // 🔑 A fallback is bought only when the query it stands behind was
@@ -1715,12 +1708,13 @@ async function resolveCounted(
         hasConclusiveCandidate(
           [...pool.values()].filter(isCandidate),
           partNumbers,
-          request.barcode,
+          asksItAll ? null : request.barcode,
         )
       ) {
         break;
       }
-      runaway ||= pool.size > options.candidateFlood * 4;
+      // A runaway generic query.
+      if (!asksItAll && pool.size > options.candidateFlood * 4) break;
     }
   }
 
