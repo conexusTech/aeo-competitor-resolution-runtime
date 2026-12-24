@@ -48,6 +48,11 @@ import {
  *   longer asked. With that page answered empty it proposes the same
  *   listing, 2WM-04B7-00001 — an experiment run off-corpus and not
  *   committed; the corpus holds no such page.
+ * - `match-review-offers-only-what-could-be-the-product` offers a person no
+ *   listing that is plainly another product: row 812348012672, a Kingwin
+ *   hub, loses its two StarTech alternatives (`ST7202USB` and
+ *   `5G7AS-USB-A-HUB`). Shown first to be the only difference in all four
+ *   records.
  */
 
 const recorded = (name: (typeof REPLAYS)[number]): ReplayedRow[] =>

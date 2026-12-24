@@ -2355,36 +2355,6 @@
    },
    "alternatives": [
     {
-     "itemId": "N82E16817707143",
-     "url": "https://www.newegg.com/startech-st7202usb/p/N82E16817707143",
-     "title": "StarTech.com ST7202USB 7 Port Compact Black USB 2.0 Hub - 7-Port USB Hub - Portable USB 2.0 Hub - Includes Optional Power Adapter",
-     "brand": "STARTECH",
-     "model": "ST7202USB",
-     "priceCents": 3799,
-     "inStock": true,
-     "isFirstParty": true,
-     "sellerName": null,
-     "retailerBarcode": "065030823814",
-     "barcodeState": "disagreed",
-     "score": 11,
-     "reasonRankedLower": "it matched the same signals as the chosen listing and lost a tie on discovery order — and the barcode it publishes disagrees with the client's"
-    },
-    {
-     "itemId": "N82E16817707514",
-     "url": "https://www.newegg.com/startech-com-5g7as-usb-a-hub/p/N82E16817707514",
-     "title": "StarTech.com 5G7AS-USB-A-HUB 7-Port USB Hub with On/Off Switch - USB 3.0 5Gbps - USB-A to 7x USB-A - Compact Self Powered USB-A Hub w/ 35W Power Supply - Desktop/Laptop USB Hub - USB Expansion Hub",
-     "brand": "STARTECH",
-     "model": "5G7AS-USB-A-HUB",
-     "priceCents": 6199,
-     "inStock": true,
-     "isFirstParty": true,
-     "sellerName": null,
-     "retailerBarcode": "065030894722",
-     "barcodeState": "disagreed",
-     "score": 11,
-     "reasonRankedLower": "it matched the same signals as the chosen listing and lost a tie on discovery order — and the barcode it publishes disagrees with the client's"
-    },
-    {
      "itemId": "2WM-04B7-00001",
      "url": "https://www.newegg.com/p/2WM-04B7-00001",
      "title": "Kingwin Powered USB Hub 3.0 w/ 1 USB-C Port, SD Card Reader & Micro SD Card Reader - Sata Power Port w/Lightning Speed Data Transfer Up to 5Gbps - 5.25\" Computer Case Front Bay, black (KW525-3U3CR)",

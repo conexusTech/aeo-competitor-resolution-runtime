@@ -243,7 +243,7 @@ describe("resolveItem, where a part number needs the brand", () => {
     expect(resolution.queriesTried).toEqual(["29538", "Allsop 29538"]);
   });
 
-  it("CONTROL: with the switch off, the same cable is probed and proposed", async () => {
+  it("CONTROL: with the switch off, the same cable is probed, and still never proposed", async () => {
     const { adapter, fetcher } = retailer(false, results, pages);
     const resolution = await resolveItem(
       { barcode: ALLSOP_UPC, clientSku: "SKU-1" },
@@ -252,8 +252,9 @@ describe("resolveItem, where a part number needs the brand", () => {
       OPTIONS,
     );
     expect(fetcher.asked).toContain(C2G_CABLE.url);
-    expect(resolution.outcome).toBe("unconfirmed");
-    expect(resolution.match?.itemId).toBe("C2G");
+    // Another brand's bare part number: `couldBeTheProduct`.
+    expect(resolution.outcome).toBe("not-found");
+    expect(resolution.match).toBeNull();
   });
 
   it("still finds the item's own listing among other brands'", async () => {

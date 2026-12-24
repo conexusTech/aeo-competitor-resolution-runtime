@@ -50,6 +50,7 @@ import {
 import {
   anotherColour,
   brandAgrees,
+  couldBeTheProduct,
   hasConclusiveCandidate,
   hasPartNumberEvidence,
   isNotNew,
@@ -1684,6 +1685,30 @@ async function resolveCounted(
     rankCandidates([...pool.values()].filter(isCandidate), rankInput),
   );
 
+  /**
+   * May a person be offered this listing (`couldBeTheProduct`)? 🔴 Not asked of
+   * a product index's: its lead word is their floor (`leadWordFloor`).
+   */
+  const mayBeOffered = ({
+    candidate,
+  }: {
+    candidate: ParsedCandidate;
+  }): boolean =>
+    productIndex !== null ||
+    couldBeTheProduct({
+      candidate,
+      model: pages.get(candidate.url)?.model ?? candidate.model,
+      brand: itemBrand,
+      names: [request.productName ?? "", request.knownName ?? ""],
+      partNumber: supplied(request.partNumber),
+      partNumbers,
+      barcode: request.barcode,
+      answeredTheBarcode:
+        adapter.querySupport.barcodeAnswersMayBeUnrelated !== true &&
+        firstQuery !== null &&
+        (answers.get(firstQuery) ?? []).some((c) => c.url === candidate.url),
+    });
+
   /** The best listing we found but could not compare — an `unverifiable`. */
   let noBarcodeFound: { candidate: ParsedCandidate; score: number } | null =
     null;
@@ -1939,7 +1964,7 @@ async function resolveCounted(
         ),
       },
       alternatives: alternativesFor({
-        ranked: ranked.filter(stillSold),
+        ranked: ranked.filter(stillSold).filter(mayBeOffered),
         chosen: candidate,
         probed: probeOutcomes,
         scoreInput: rankInput,
@@ -2004,9 +2029,12 @@ async function resolveCounted(
 
   // Every page read, best-ranked first: the order proposals are chosen in,
   // whatever order the pages were opened in.
+  let readOneWithoutBarcode = false;
   for (const entry of ranked) {
     const published = probed.get(entry.candidate.url) ?? null;
     if (published === null) continue;
+    readOneWithoutBarcode ||= published.length === 0;
+    if (!mayBeOffered(entry)) continue;
     // 🔴 No barcode at all is NOT a mismatch. Remember the best such listing:
     // if nothing verifies, this is an `unverifiable`, not an `unconfirmed`.
     if (published.length === 0 && noBarcodeFound === null) {
@@ -2052,7 +2080,7 @@ async function resolveCounted(
   let bestRead = probed.get(best.candidate.url) ?? null;
   if (
     bestRead === null &&
-    noBarcodeFound === null &&
+    !readOneWithoutBarcode &&
     bestHasEvidence &&
     best.score >= MIN_EVIDENCE_TO_REPORT &&
     itemProbes < maxProbes
@@ -2062,10 +2090,12 @@ async function resolveCounted(
     if (bestRead !== null) {
       const agreeing = agreeingIn(bestRead);
       if (agreeing !== null) return verifiedOn(best, agreeing);
-      // Ranked first, so it is the best such listing whatever came before.
-      if (bestRead.length === 0) noBarcodeFound = best;
-      // Nothing was held: every page read before this one had a barcode.
-      modelStated = stronger(modelStated, statedOnPage(best, bestRead));
+      if (mayBeOffered(best)) {
+        // Ranked first, so it is the best such listing whatever came before.
+        if (bestRead.length === 0) noBarcodeFound = best;
+        // Nothing was held: every page read before this one had a barcode.
+        modelStated = stronger(modelStated, statedOnPage(best, bestRead));
+      }
     }
   }
 
@@ -2141,7 +2171,7 @@ async function resolveCounted(
       requests: fetcher.liveRequestCount,
       match: evidenceOf(unverifiable, null, "unverifiable"),
       alternatives: alternativesFor({
-        ranked: live,
+        ranked: live.filter(mayBeOffered),
         chosen: unverifiable.candidate,
         probed: probeOutcomes,
         scoreInput: rankInput,
@@ -2154,7 +2184,8 @@ async function resolveCounted(
    * What goes to a person as `unconfirmed`: a listing whose page was READ and
    * whose published barcode disagrees — never one nobody read.
    *
-   * 🔴 **The best listing, where its page was read**, as it always was.
+   * 🔴 **The best listing that could be the product, where its page was read**;
+   * with none, the item is a miss.
    *
    * Where it was not, even after the read above, **retry first** (the lead,
    * 2026-11-11):
@@ -2172,28 +2203,27 @@ async function resolveCounted(
    *   the alternatives to choose instead. With none qualifying it stays a
    *   failure.
    *
-   * Every read page here disagrees: an agreeing one returned `verified`, and
-   * an empty one made this an `unverifiable` above.
+   * Every such page read here disagrees: an agreeing one returned `verified`,
+   * and an empty one made this an `unverifiable` above.
    */
-  const proposal =
-    bestRead !== null
-      ? best
-      : !lastAttempt
-        ? null
-        : (live.slice(1).find((entry) => {
-            const read = probed.get(entry.candidate.url);
-            return (
-              read !== undefined &&
-              read !== null &&
-              entry.score >= MIN_EVIDENCE_TO_REPORT &&
-              hasPartNumberEvidence({
-                ...rankInput,
-                candidate: entry.candidate,
-              })
-            );
-          }) ?? null);
+  const mayBeProposed = (entry: {
+    candidate: ParsedCandidate;
+    score: number;
+  }): boolean =>
+    entry.score >= MIN_EVIDENCE_TO_REPORT &&
+    hasPartNumberEvidence({ ...rankInput, candidate: entry.candidate }) &&
+    mayBeOffered(entry);
+  const wasRead = ({ candidate }: { candidate: ParsedCandidate }): boolean =>
+    (probed.get(candidate.url) ?? null) !== null;
+  const lead = live.find(mayBeProposed);
+  if (lead === undefined) return miss();
+  const proposal = wasRead(lead)
+    ? lead
+    : lastAttempt
+      ? live.find((entry) => wasRead(entry) && mayBeProposed(entry))
+      : undefined;
 
-  if (proposal === null) {
+  if (proposal === undefined) {
     // 🔴 **A failure, never a proposal and never a miss.** The listing most
     // likely to be this item was never compared by barcode, so this is an
     // item nobody managed to look at — `runList` retries it after the rest of
@@ -2201,7 +2231,7 @@ async function resolveCounted(
     const why = missFailure();
     return notFound(
       `the best candidate's page ` +
-        (probed.has(best.candidate.url)
+        (probed.has(lead.candidate.url)
           ? `could not be read`
           : `was never opened: the item's ${itemProbes} product pages went ` +
             `to other listings`) +
@@ -2238,14 +2268,14 @@ async function resolveCounted(
       "unconfirmed",
     ),
     alternatives: alternativesFor({
-      ranked: live.filter(stillSold),
+      ranked: live.filter(stillSold).filter(mayBeOffered),
       chosen: proposal.candidate,
       probed: probeOutcomes,
       scoreInput: rankInput,
       isSecondHand,
     }),
   });
-  // Not where the best candidate's own page was never opened: it may still
+  // Not where the best such candidate's own page was never opened: it may still
   // prove the pairing. Nor where the listing states the client's part number:
   // that, under another barcode, says more than a name. By letters and digits
   // alone, as the gateway compares them.
@@ -2257,9 +2287,7 @@ async function resolveCounted(
     [pages.get(candidate.url)?.model, candidate.model].some(
       (model) => lettersAndDigits(normalisePageModel(model ?? "")) === own,
     );
-  return bestRead === null || statesIt
-    ? unconfirmed()
-    : orLookAlike(unconfirmed);
+  return !wasRead(lead) || statesIt ? unconfirmed() : orLookAlike(unconfirmed);
 }
 
 /**

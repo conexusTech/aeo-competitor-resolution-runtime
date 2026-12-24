@@ -818,6 +818,16 @@ the largest, about 3 MB.
 
 **Checked by:** resolution-look-alike-goes-to-a-person, resolution-look-alike-never-replaces-better
 
+#### Scenario: A listing that is plainly another product is never offered to a person
+- GIVEN an item nothing proved, and a listing whose page publishes no barcode or another one
+- WHEN the listing is not of the item's brand, holds no word of the item's name before "for", "fits" or "compatible", and does not state the client's own part number, 7 characters or more with letters and digits
+- THEN it is never offered, as the match or beside one that is not proven: not a mug for a mouse bungee both numbered 60090, nor "Laptop Screen Replacement for Lenovo 83UR0084US" for the laptop
+- AND one of the item's brand, or sharing a word of its name, is offered only on evidence of its own: of the part number, by its look, or because a store that never answers a barcode with other products answered the client's with it
+- AND the best-ranked listing left is offered instead; with none, the item is not carried, or a failure where a search or a page went unanswered
+- AND what is proven and what is searched for do not change, and Costco's listings keep their own rule
+
+**Checked by:** resolution-never-offers-another-product
+
 #### Scenario: One page more is opened for a listing that looks like the product
 - GIVEN an item nothing proved, none of whose opened listings looks like the product
 - WHEN a listing nobody opened does, by its search result

@@ -1,0 +1,551 @@
+import { describe, expect, it } from "vitest";
+
+import { amazonAdapter } from "../src/adapters/amazon.js";
+import type { ParsedCandidate, ParsedProduct } from "../src/adapters/types.js";
+import {
+  FetchFailed,
+  type Fetcher,
+  type FetchResult,
+} from "../src/fetcher/types.js";
+import { couldBeTheProduct } from "../src/ranking.js";
+import {
+  createProbeMemory,
+  DEFAULT_OPTIONS,
+  resolveItem,
+  type ResolveRequest,
+} from "../src/resolve.js";
+
+/**
+ * 🔴 **Match Review was offered listings that are plainly another product**: a
+ * surveillance camera for a phone mount, a Disney mug for a mouse bungee, a
+ * laptop's replacement screen for the laptop. The cases are production's, from
+ * the 300-product sample of 2026-12-24.
+ */
+type Case = readonly [
+  brand: string | null,
+  partNumber: string,
+  name: string,
+  title: string,
+  model: string | null,
+];
+
+const ANOTHER_PRODUCT: readonly Case[] = [
+  [
+    "NETGEAR",
+    "CM2000-100NAS",
+    "**NHAWK 2.5GBPS CABL MODE",
+    "SMC CBL-NTWK-0688 Single-Mode Duplex Network Cable With LC Connector 3M",
+    "TGM-CBL-NTWK-0688",
+  ],
+  [
+    "Joby",
+    "JB01752",
+    "**GRPTGHT MNT F/MAGSAFE",
+    "JOBY Wavo Boom Arm, Professional Boom Microphone Arm for Streamers and Podcasters, Silent Boom Arm, Cup and Headphones Holder, Table Clamp, Hidden Cable Chanel for Cable Management, Black",
+    "GUHDB0BMFZ4KR6",
+  ],
+  [
+    "Gator Frameworks",
+    "GFW-MIC-CLMPBM1",
+    '16" CLAMP-ON MINI BOOM',
+    "Gator Frameworks Lightweight Tripod Mic Stand Bundle with Single Section Boom (GFW-MIC-1500) and Samson MB1 Mini Boom Stand",
+    "GUHDB0D2CK8V47",
+  ],
+  [
+    "BTI",
+    "HP-250G4X3",
+    "BTI 10.8V 2800MAH HP",
+    "BatPower 120W DC Car Laptop Charger, Vehicle Auto Power Adapter DC 12V-24V Input Compatible with HP Laptops, Portable Car Notebook Charger",
+    "AJM-C8JM0C2461",
+  ],
+  [
+    "Scosche Industries",
+    "0266MMV-RP",
+    "MAGICMOUNT SELECT VENT",
+    "AXIS M1135-E Mk II Box Camera, Outdoor-ready 2 MP surveillance camera | 02485-001",
+    "02485-001",
+  ],
+  [
+    "Audio-Technica",
+    "ATH-S220BTBK",
+    "ATH-S220 WRLS BT HDPH BLK",
+    "Audio-Technica ATH-M50xSTS-WL Wireless Headset",
+    null,
+  ],
+  [
+    "Bambu Lab",
+    "SL006",
+    "LASER UPGRADE KIT H2D",
+    "Bauer SL006 Replacement Keys: 2 Keys",
+    "SL006",
+  ],
+  [
+    "SmallRig",
+    "3986",
+    "UNIVERSAL TRIPOD DOLLY",
+    'Sponsored Ad - Auveco # 3986 SAE Flat Washer 1/4" Bolt Size 9/32" Inside Diameter 5/8" O.D. Qty 100.',
+    "3986",
+  ],
+  [
+    "Lenovo",
+    "83UR0084US",
+    "IPS3I CU7355/24/1/15/H",
+    'Laptop Screen Replacement for Lenovo 83UR0084US 15.3" WUXGA 60Hz Non-Touch',
+    null,
+  ],
+  [
+    "Lenovo",
+    "83F500M6US",
+    "LP7I CU9290HX/64/2/16/H",
+    "Laptop Screws KIT for Lenovo Legion Pro 7 16IAX10H 83F5 83F500M6US",
+    null,
+  ],
+  [
+    "Lenovo",
+    "83DR000TUS",
+    "**IP5 8645HS/16/1/14/HT",
+    'Replacement for Lenovo IdeaPad 5 14" 2-in-1 Gen 9 5-14AHP9 14IRU9 Type 83DT 83DR 83DR000TUS WUXGA 1920x1200 IPS 30Pin Laptop LCD Touch Screen Digitizer Assembly Bezel Panel Non-OLED',
+    null,
+  ],
+  [
+    "Lenovo",
+    "21HHS1EM00",
+    "**TP T16 1335U/16/1/16/P",
+    'New KrystalPix LCD Display FITS- Replacement LCD for Lenovo ThinkPad T16 Gen 2 21HHS1EM00-N 16" FHD+ 1920x1200 LCD LED Screen (Non-Touch) 30 pins Panel Display 21HHS1EM00N',
+    null,
+  ],
+  [
+    "Dell",
+    "LDB16250-9113BL",
+    "DB16250 CU9288V/32/2/16/H",
+    'Replacement LCD for Dell 16 Plus DB16250 LDB16250-9113BL LCD LED Screen 16" 2.5K 2560x1600 Non-Touch 40 pins eDP 120hz Display New',
+    "LDB16250-9113BL LCD",
+  ],
+  [
+    "Feelworld",
+    "POE20X",
+    "20X POE PTZ CAM",
+    "Remote Control for Feelworld USB10X POE20X NDI20X UHD4K12X AI HD Video Conference PTZ Camera",
+    null,
+  ],
+  [
+    "Lenovo",
+    "83RU0005US",
+    "LP7 9955HX3D/64/2/16/H",
+    'Laptop OLED Screen Replacement for Legion Pro 5 16AFR10 83F2 and Legion Pro 7 16AFR10H 83RU 16" WQXGA 2.5K 240Hz Non-Touch (83RU0005US)',
+    null,
+  ],
+  [
+    "beyerdynamic",
+    "1003225",
+    "AVENTHO Y WRLS HP PEACH",
+    "Replacement for USHIO 1003225 Light Bulb by Technical Precision",
+    "1003225",
+  ],
+  [
+    "Lenovo",
+    "21SK00FVUS",
+    "TB16 CU5225U/16/1/16T/P",
+    'Laptop Screen Replacement for Lenovo 21SK00FVUS 16" WUXGA 60Hz On-Cell Touch',
+    null,
+  ],
+  [
+    "SteelSeries",
+    "60090",
+    "MOUSE BUNGEE BLACK",
+    "Geeki Tikis Disney The Haunted Mansion Ezra Ceramic Mug | Holds 12 Ounces - Green",
+    "60090",
+  ],
+];
+
+const COULD_BE: readonly Case[] = [
+  [
+    "Alienware",
+    "DACT1250-7663BL",
+    "ACT1250 CU7265F/32/1/560T",
+    "Alienware Aurora Gaming Desktop ACT1250 - Intel Core Ultra 9 285 Processor, Liquid Cooled, NVIDIA GeForce RTX 5080, 32GB DDR5 RAM, 1TB SSD, 1000W Platinum Rated PSU, Win 11 Home - Clear Panel",
+    "DACT1250-9575BLK-PUS",
+  ],
+  [
+    "Sapphire Technology",
+    "11348-12-20G",
+    "RX9070XT VALOR MORTIS 16G",
+    "SAPPHIRE PULSE Radeon RX 9070 XT Graphics Card 11348-03-20G",
+    "11348-03-20G",
+  ],
+  [
+    "Audio-Technica",
+    "ATH-GL3BK",
+    "ATH-GL3 CLOSED-BACK",
+    "ATH-GL3 Gaming Headset, Airtight Type, PC, PS4, PS5, Switch, Xbox One, Removable Microphone, 0.1 inch (3.5 mm) Stereo 4, Ultra Mini Plug, ATH-GL3 BK",
+    "ATH-GL3BK",
+  ],
+  [
+    "Minisforum",
+    "UM890 PRO",
+    "**UM890 PC 8945HS/16/512/",
+    "MINISFORUM UM890 Pro Mini PC AMD Ryzen 9 8945HS(8C/16T, up to 5.2GHz) 32GB DDR5 2TB PCIe4.0 SSD, 2xUSB4(PD 8K)|1xHDMI|1xDP Four Outputs, 2x RJ45, BT5.2 4xUSB3.2 AMD Radeon 780M Graphics Micro Computer",
+    null,
+  ],
+  [
+    "maono",
+    "E2 GEN2",
+    "E2 GEN2 AUDIO MIXER",
+    "MAONO USB XLR Condenser Microphone with Audio Interface: PC Computer Podcast Cardioid Metal Mic Kit for Recording, Studio, Singing, YouTube (A04 Gen2 White+E2 Gen2)",
+    null,
+  ],
+  [
+    "Alphacool",
+    "13893",
+    "APEX 1 CPU BLOCK",
+    "Alphacool Apex 1 CPU Cooler - AM5 (13893)",
+    null,
+  ],
+  [
+    "KLEVV",
+    "K02TBM2SP0-G56",
+    "G560 2TB GEN5 SSD",
+    "Genuine G560 2TB M.2 2280 NVMe PCIe Gen5x4 Internal SSD Heatsink Included, up to 14000MB/s with DRAM Cache (K02TBM2SP0-G56)",
+    null,
+  ],
+  [
+    "Wyze",
+    "WBAT2",
+    "REMOVABLE BATTERY PACK",
+    "Removable Battery Pack",
+    "WBAT2",
+  ],
+  [
+    "ProMaster",
+    "1716",
+    "3N1 DIGITAL EXPOSURE SET",
+    "ProMaster 3-in-1 Pocket Digital Exposure Set, (Model 1716)",
+    "1716",
+  ],
+  [
+    null,
+    "ZORNHER  ZH980",
+    "ZORNHER ZH980 BK",
+    "ZORNHER ZH980 Mechanical Keyboard Wireless,95% Creamy Keyboard",
+    "ZORNHER ZH980",
+  ],
+  [
+    null,
+    "AMS-H200",
+    "H200 32 OHM MNT HDPH",
+    "ADAM Audio H200 Closed-Back Studio Headphones",
+    "AMS-H200",
+  ],
+  [
+    null,
+    "GL-BE9300",
+    "TRI-BAND WI-FI 7 ROUTER",
+    "GL.iNet GL-BE9300 Flint 3 Tri-Band Wi-Fi 7 Router 5 x 2.5G VPN Router",
+    "GL-BE9300",
+  ],
+  [
+    "Samsung",
+    "SM-A075MZGDGTO",
+    "SAMSUNG A07 64GB GREEN",
+    'Samsung Galaxy A07 4G Ai (Compatible only with T-Mobile Mint Tello & Global) (64GB + 4GB) Unlocked SM-A075/DS Dual Sim Warranty Latin America 6.7" 50MP Dual Cam (Green SM-A075MZGDGTO)',
+    null,
+  ],
+  [
+    "Fuji",
+    "16806262",
+    "**INSTAX MINI 12 GRN",
+    "Fujifilm Instax Mini 12 Instant Camera - Mint Green",
+    "16806262",
+  ],
+  [
+    "Keychron",
+    "M6S-A23",
+    "KEYCHRON M6S 8K ULTR BK",
+    "Keychron M6 8K Wireless Gaming Mouse, 2.4G/Bluetooth/Wired, PixArt 3950 Sensor, 8000Hz Polling, Silent Clicks, 5 On-Board Memory Profiles for Plug & Play, Programmable for Mac/Win/Linux – Black",
+    "M6S-A23",
+  ],
+  [
+    "Phanteks",
+    "PH-ES620PC_BK03",
+    "ENTHOO PRO 2 SERVER V2 CL",
+    "Phanteks - Enthoo Pro series PH-ES614PC_BK Black Steel / Plastic ATX Full Tower Computer Case (non-power supply cover) - Black",
+    "PH-ES614PC_BK",
+  ],
+  [
+    "Logitech G",
+    "988-000104",
+    "**YETI MIC WHITEOUT",
+    "Blue Microphones - Yeti USB Microphone Bundle with Headphones and Pop Filter - 988-000101-K4",
+    "988-000101-K4",
+  ],
+  [
+    "Zoom",
+    "ZV3",
+    "**V3 VOCAL PROCESSOR",
+    "Bundle - Zoom - V3 Vocal Processor and Effects Pedal with 4 AA Batteries and Accessories (10 Items)",
+    "ZV3-AG2-3",
+  ],
+  [
+    "Razer",
+    "RZ01-03600100-R",
+    "NAGA V2 HYPRSPD GMG BLK",
+    "Razer Naga V2 HyperSpeed Wireless Mouse",
+    "RZ01-03600100-R3U1",
+  ],
+  [
+    "TP-LINK",
+    "ARCHER T4U",
+    "T4U AC1300 DB USB ADAP",
+    "TP-Link Archer T4U Plus AC1300 Wireless USB Adapter",
+    "ARCHER T4U PLUS",
+  ],
+  [
+    "Joby",
+    "JB01752",
+    "**GRPTGHT MNT F/MAGSAFE",
+    "JOBY GripTight Tripod Mount for MagSafe",
+    "JB01752",
+  ],
+  [
+    "Bitspower",
+    "BP-WTP-CT",
+    "TEMP SENSOR SLV",
+    'Bitspower G1/4" Temperature Sensor Stop Fitting, Silver Shining',
+    "BP-WTP-CT",
+  ],
+  [
+    "Bitspower",
+    "BP-MBWP-C89",
+    "16MM FITTING MATT BLK",
+    'Bitspower G1/4" Advanced Multi-Link Fitting, for 16mm OD Rigid Tubing, Matte Black, 4-pack',
+    "BP-MBEMLA16-4P",
+  ],
+];
+
+const card = (
+  itemId: string,
+  title: string,
+  over: Partial<ParsedCandidate> = {},
+): ParsedCandidate => ({
+  itemId,
+  url: `https://www.amazon.com/dp/${itemId}`,
+  title,
+  brand: null,
+  model: null,
+  priceCents: 1999,
+  inStock: true,
+  isFirstParty: null,
+  sellerName: null,
+  imageUrl: null,
+  partialMatch: false,
+  ...over,
+});
+
+const couldBe = ([brand, partNumber, name, title, model]: Case): boolean =>
+  couldBeTheProduct({
+    candidate: card("B0LISTING0", title, { model }),
+    model,
+    brand,
+    names: [name, ""],
+    partNumber,
+    partNumbers: [partNumber],
+    barcode: "735858550444",
+    answeredTheBarcode: false,
+  });
+
+describe("what Match Review may be offered", () => {
+  it.each(ANOTHER_PRODUCT)("🔴 never, for %s %s %s: %s", (...pair) => {
+    expect(couldBe(pair)).toBe(false);
+  });
+  it.each(COULD_BE)("🔑 still, for %s %s %s: %s", (...pair) => {
+    expect(couldBe(pair)).toBe(true);
+  });
+
+  it("🔴 never for its size alone: a screen is 14 inches too", () => {
+    const title = '14" for Lenovo IdeaPad 5 83DR000TUS LCD Screen';
+    const name = "**IP5 8645HS/16/1/14/HT";
+    expect(couldBe(["Lenovo", "83DR000TUS", name, title, null])).toBe(false);
+  });
+  it("🔑 still where its title leads with the brand its card does not state", () => {
+    const title = "Alienware Aurora DACT1250-7254BLK-PUS Gaming Desktop PC";
+    const model = "DACT1250-7254BLK-PUS";
+    expect(
+      couldBeTheProduct({
+        candidate: card("B0LISTING0", title, { brand: "DELL", model }),
+        model,
+        brand: "Alienware",
+        names: ["ACT1250 CU7265F/32/1/560T"],
+        partNumber: "DACT1250-7663BL",
+        partNumbers: ["DACT1250-7663BL"],
+        barcode: "884116649663",
+        answeredTheBarcode: false,
+      }),
+    ).toBe(true);
+  });
+});
+
+const page = (
+  barcode: string | null,
+  model: string | null = null,
+): ParsedProduct => ({
+  barcode,
+  additionalBarcodes: [],
+  priceCents: null,
+  inStock: null,
+  title: null,
+  sellerName: null,
+  isFirstParty: null,
+  unverifiableReason: null,
+  category: null,
+  model,
+});
+const ANOTHER = page("036000291452");
+const NO_BARCODE = page(null);
+
+/** One item, every search answering with the same listings. */
+async function resolve(
+  [brand, partNumber, productName]: readonly [string | null, string, string],
+  listings: readonly (readonly [ParsedCandidate, ParsedProduct | "unread"])[],
+  options: Partial<typeof DEFAULT_OPTIONS> = {},
+) {
+  const pages = new Map(listings.map(([c, says]) => [c.url, says]));
+  const opened: string[] = [];
+  const fetcher: Fetcher & { liveRequestCount: number } = {
+    liveRequestCount: 0,
+    pagesDelivered: 0,
+    fetch(url: string): Promise<FetchResult> {
+      this.liveRequestCount++;
+      if (pages.has(url)) opened.push(url.split("/").at(-1) ?? "");
+      return pages.get(url) === "unread"
+        ? Promise.reject(new FetchFailed(url, undefined, null, 1))
+        : Promise.resolve({ url, body: url, cached: false, attempts: 1 });
+    },
+  };
+  const request: ResolveRequest = {
+    barcode: "735858550444",
+    clientSku: "1",
+    brand,
+    partNumber,
+    productName,
+  };
+  const r = await resolveItem(
+    request,
+    {
+      ...amazonAdapter,
+      buildSearchUrl: (query) => `https://www.amazon.com/s/${query}`,
+      parseSearchResults: () => listings.map(([c]) => c),
+      parseProductPage: (url) => {
+        const says = pages.get(url);
+        return says === undefined || says === "unread" ? null : says;
+      },
+    },
+    fetcher,
+    { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: null, ...options },
+    createProbeMemory(),
+  );
+  return { r, opened };
+}
+
+const SCOSCHE = [
+  "Scosche Industries",
+  "0266MMV-RP",
+  "MAGICMOUNT SELECT VENT",
+] as const;
+const BUNGEE = ["SteelSeries", "60090", "MOUSE BUNGEE BLACK"] as const;
+const LENOVO = ["Lenovo", "83UR0084US", "IPS3I CU7355/24/1/15/H"] as const;
+const FEELWORLD = ["Feelworld", "POE20X", "20X POE PTZ CAM"] as const;
+
+const CAMERA = card("B0CAMERA00", "AXIS M1135-E Mk II Box Camera", {
+  model: "02485-001",
+});
+const MUG = card("B0MUG00000", "Geeki Tikis Disney Haunted Mansion Mug", {
+  model: "60090",
+});
+const SCREEN = card(
+  "B0SCREEN00",
+  'Laptop Screen Replacement for Lenovo 83UR0084US 15.3"',
+);
+const REMOTE = card(
+  "B0REMOTE00",
+  "Remote Control for Feelworld USB10X POE20X PTZ Camera",
+);
+const PTZ = card("B0PTZ00000", "Sponsored Ad - POE20X 20X Zoom PoE PTZ Camera");
+
+describe("a listing that is plainly another product is not carried", () => {
+  it("🔴 one with no evidence of its own, beside another that has some", async () => {
+    // A screw whose part number shares its first five characters ranks best.
+    const screw = card("B0SCREW000", "MIDWEST FASTENER 0266M Machine Screw", {
+      model: "0266M",
+      isFirstParty: true,
+    });
+    const { r } = await resolve(SCOSCHE, [
+      [screw, ANOTHER],
+      [CAMERA, NO_BARCODE],
+    ]);
+    expect(r).toMatchObject({
+      outcome: "not-found",
+      failure: null,
+      match: null,
+    });
+  });
+
+  it.each([
+    ["no barcode", NO_BARCODE],
+    ["another barcode", ANOTHER],
+    ["no barcode, and the part number", page(null, "60090")],
+  ])("🔴 another brand's bare part number: %s", async (_, says) => {
+    const { r } = await resolve(BUNGEE, [[MUG, says]]);
+    expect(r).toMatchObject({ outcome: "not-found", failure: null });
+  });
+
+  it.each([
+    ["no barcode", NO_BARCODE],
+    ["another barcode", ANOTHER],
+    ["what it is for as its model", page(null, "83UR0084US LCD")],
+  ])("🔴 an accessory for the product: %s", async (_, says) => {
+    const { r } = await resolve(LENOVO, [[SCREEN, says]]);
+    expect(r).toMatchObject({ outcome: "not-found", failure: null });
+  });
+});
+
+describe("what goes to a person instead", () => {
+  it.each([
+    ["no barcode", NO_BARCODE, "unverifiable"],
+    ["another barcode", ANOTHER, "unconfirmed"],
+  ])("🔑 the best-ranked that could be it: %s", async (_, says, outcome) => {
+    const { r } = await resolve(FEELWORLD, [
+      [{ ...REMOTE, isFirstParty: true }, says],
+      [PTZ, says],
+    ]);
+    expect(r.outcome).toBe(outcome);
+    expect(r.match?.itemId).toBe("B0PTZ00000");
+    expect(r.alternatives).toEqual([]);
+  });
+
+  it("🔴 a failure while one that could be it is unread", async () => {
+    const { r } = await resolve(FEELWORLD, [
+      [{ ...REMOTE, isFirstParty: true }, NO_BARCODE],
+      [PTZ, "unread"],
+    ]);
+    expect(r.outcome).toBe("not-found");
+    expect(r.failure).not.toBeNull();
+  });
+
+  it("🔴 and a barcode that agrees proves a listing, whatever its title", async () => {
+    const { r } = await resolve(LENOVO, [[SCREEN, page("735858550444")]]);
+    expect(r).toMatchObject({
+      outcome: "verified",
+      match: { itemId: "B0SCREEN00" },
+    });
+  });
+
+  it("🔴 and the pages opened are those it always opened", async () => {
+    // The best listing unread is not read again once one without a barcode is,
+    // though that one is never offered.
+    const { opened } = await resolve(FEELWORLD, [
+      [{ ...PTZ, isFirstParty: true }, "unread"],
+      [REMOTE, NO_BARCODE],
+    ]);
+    expect(opened).toEqual(["B0PTZ00000", "B0REMOTE00"]);
+  });
+});

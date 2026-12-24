@@ -2970,7 +2970,7 @@ verified on the kit.
 
 **Requirement:** At B&H a part number names a product only with its brand
 **Surface:** `resolveItem` with `partNumberNeedsBrand`
-**Automated:** `test/adapter-bh.spec.ts` — "another brand's item under the same bare part number is not a candidate"; `test/part-number-needs-brand.spec.ts` — "never probes or proposes another brand's item with the same part number", "CONTROL: with the switch off, the same cable is probed and proposed", "still finds the item's own listing among other brands'"
+**Automated:** `test/adapter-bh.spec.ts` — "another brand's item under the same bare part number is not a candidate"; `test/part-number-needs-brand.spec.ts` — "never probes or proposes another brand's item with the same part number", "CONTROL: with the switch off, the same cable is probed, and still never proposed", "still finds the item's own listing among other brands'"
 
 **Do**
 
@@ -2983,7 +2983,7 @@ npx vitest run test/adapter-bh.spec.ts test/part-number-needs-brand.spec.ts -t "
 Four pass. Where the item's brand is known, a listing with the item's part
 number under another brand is never probed or proposed, and the item's own
 listing among them is still found. The CONTROL, with the rule switched off,
-probes and proposes the same cable. Measured at B&H: four of the
+probes the same cable and never proposes it. Measured at B&H: four of the
 investigation's not-carried rows had their MFR # on another brand's item there.
 
 ---
@@ -3329,6 +3329,31 @@ the part number and no barcode keeps its place, and one publishing another barco
 not, unless it states the client's part number as its model, hyphens or not (B&H's `TUFB650MPLUSWF`). With a search unanswered or a page unread the item is a failure on the first try
 and the last. 🔴 Mutations: dropping the unread test
 reddens both unread cases; dropping the model test reddens "keeps its place over a look-alike".
+
+---
+
+### Check: resolution-never-offers-another-product
+
+**Requirement:** A listing that is plainly another product is never offered to a person
+**Surface:** `couldBeTheProduct` (`src/ranking.ts`), `mayBeOffered` in `resolveItem`
+**Automated:** `test/match-review-offers-the-product.spec.ts`; `test/replays-unchanged.spec.ts` — "reproduces every row exactly"
+
+**Do**
+
+```bash
+npx vitest run test/match-review-offers-the-product.spec.ts test/replays-unchanged.spec.ts
+```
+
+**Expect**
+
+All pass. Of production's cases of 2026-12-24, eighteen listings are never offered (the
+camera for a Scosche mount, the mug, the washers, the light bulb, seven laptops' screens and
+screws, a camera's remote) and the ones that could be the product still are. The best
+listing left takes the place; an unread one makes the item a failure; an agreeing barcode
+still proves a listing whatever its title; and no page is opened that was not before. In
+the four replays only one row differs: a Kingwin hub no longer offers two StarTech ones.
+🔴 Mutations: dropping the evidence test, the brand-or-word test or the "for" cut each
+redden a named test.
 
 ---
 

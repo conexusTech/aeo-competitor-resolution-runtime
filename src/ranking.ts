@@ -567,6 +567,54 @@ export function isUniquePartNumber(model: string, partNumber: string): boolean {
   );
 }
 
+/**
+ * The words of a name that tell a product, and which of them a title holds.
+ *
+ * Not telling: the brand, a colour or pack size, a single letter, and two
+ * letters with no digit. Only what stands before "for", "fits" or "compatible"
+ * is read, so a case for the product is not the product.
+ */
+function tellingWords(
+  name: string,
+  listed: string,
+  brand: string | null,
+): { readonly telling: readonly string[]; readonly found: readonly string[] } {
+  const title = wordsOf(whatItIs(listed), /[^a-z0-9]+/i);
+  /**
+   * From where a word of the title starts, run together where it is split:
+   * `K10HE` in "K10 HE", `2TB` in "2 TB". One of 4 characters or more may be cut
+   * short (`BATT`), unless letters end its number: 265K is not a 265KF. A short
+   * number stands alone: 32 is not in "USB 3.2".
+   */
+  const startsAt = (word: string, at: number): boolean => {
+    if (title[at] === word) return true;
+    if (/^\d{1,3}$/.test(word)) return false;
+    let run = "";
+    for (let i = at; i < title.length && run.length < word.length; i++)
+      run += title[i] ?? "";
+    return (
+      run === word ||
+      (word.length >= 4 && !/\d[A-Z]+$/.test(word) && run.startsWith(word))
+    );
+  };
+  const holds = (word: string): boolean =>
+    title.some(
+      (_, at) =>
+        startsAt(word, at) ||
+        // The client's list writes a card's memory `16G`.
+        (/^\d+[GT]$/.test(word) && startsAt(`${word}B`, at)),
+    );
+  const brandWords = wordsOf(brand ?? "", /\s+/);
+  const words = wordsOf(whatItIs(name), /[\s,/()+]+/).filter(
+    (word) =>
+      !brandWords.includes(word) &&
+      !isColourOrPack(word) &&
+      (word.length > 2 || (word.length === 2 && /\d/.test(word))),
+  );
+  const telling = [...new Set(words)];
+  return { telling, found: telling.filter(holds) };
+}
+
 /** The share of a name's telling words a look-alike's title holds. */
 const LOOK_ALIKE_SHARE = 0.75;
 
@@ -609,31 +657,6 @@ export function lookAlikeWords(input: {
     (text) => text.slice(0, EVIDENCE_LIMITS.title),
   );
   const brand = brandWord(input.brand ?? "");
-  const title = wordsOf(whatItIs(listed), /[^a-z0-9]+/i);
-  /**
-   * From where a word of the title starts, run together where it is split:
-   * `K10HE` in "K10 HE", `2TB` in "2 TB". One of 4 characters or more may be cut
-   * short (`BATT`), unless letters end its number: 265K is not a 265KF. A short
-   * number stands alone: 32 is not in "USB 3.2".
-   */
-  const startsAt = (word: string, at: number): boolean => {
-    if (title[at] === word) return true;
-    if (/^\d{1,3}$/.test(word)) return false;
-    let run = "";
-    for (let i = at; i < title.length && run.length < word.length; i++)
-      run += title[i] ?? "";
-    return (
-      run === word ||
-      (word.length >= 4 && !/\d[A-Z]+$/.test(word) && run.startsWith(word))
-    );
-  };
-  const holds = (word: string): boolean =>
-    title.some(
-      (_, at) =>
-        startsAt(word, at) ||
-        // The client's list writes a card's memory `16G`.
-        (/^\d+[GT]$/.test(word) && startsAt(`${word}B`, at)),
-    );
   const brandWords = wordsOf(input.brand ?? "", /\s+/);
   const lead = wordsOf(whatItIs(listed), /\s+/);
   const agrees =
@@ -658,23 +681,58 @@ export function lookAlikeWords(input: {
   }
 
   const held = names.map((name) => {
-    const telling = new Set(
-      wordsOf(whatItIs(name), /[\s,/()+]+/).filter(
-        (word) =>
-          !brandWords.includes(word) &&
-          !isColourOrPack(word) &&
-          (word.length > 2 || (word.length === 2 && /\d/.test(word))),
-      ),
-    );
-    const found = [...telling].filter(holds);
-    if ([...telling].some((word) => /\d/.test(word) && !found.includes(word)))
+    const { telling, found } = tellingWords(name, listed, input.brand);
+    if (telling.some((word) => /\d/.test(word) && !found.includes(word)))
       return 0;
-    return found.length >= telling.size * LOOK_ALIKE_SHARE &&
+    return found.length >= telling.length * LOOK_ALIKE_SHARE &&
       (found.length >= 2 || found.some((word) => /\d/.test(word)))
       ? found.length
       : 0;
   });
   return Math.max(0, ...held);
+}
+
+/**
+ * Could this listing be the product at all, so that a person may be offered it?
+ *
+ * 🔴 **Of what is OFFERED only, never of what is proven or opened.** Production
+ * offered a surveillance camera for a phone mount, a Disney mug for a mouse
+ * bungee and a laptop's replacement screen for the laptop (2026-12-24).
+ *
+ * - It is what the item is: of its brand, stated or leading its title, or holding a word of its name before
+ *   any "for" (one with a letter: a screen is 16 inches too), or stating the
+ *   client's own part number, one no other brand is likely to use.
+ * - And it has evidence of its own: of the part number, by its look, or because
+ *   the retailer answered the client's barcode with it.
+ */
+export function couldBeTheProduct(
+  input: Parameters<typeof lookAlikeWords>[0] & {
+    /** The client's own. */
+    readonly partNumber: string | null;
+    readonly barcode: string;
+    /** By a retailer whose answers to a barcode are never unrelated. */
+    readonly answeredTheBarcode: boolean;
+  },
+): boolean {
+  const { candidate, model, brand, names, partNumber, partNumbers } = input;
+  const cut = (text: string) => text.slice(0, EVIDENCE_LIMITS.title);
+  const isOne =
+    brandAgrees(brand, candidate) ||
+    // A card files Dell's "Alienware Aurora …" under DELL.
+    brandAgrees(brand, { ...candidate, brand: null }) ||
+    isUniquePartNumber(model ?? "", partNumber ?? "") ||
+    names.some((name) =>
+      tellingWords(cut(name), cut(candidate.title), brand).found.some((word) =>
+        /[A-Z]/.test(word),
+      ),
+    );
+  return (
+    isOne &&
+    (input.answeredTheBarcode ||
+      hasPartNumberEvidence({ ...input, queryTokens: [] }) ||
+      pageModelNames(model ?? "", partNumbers) !== null ||
+      lookAlikeWords(input) > 0)
+  );
 }
 
 /** Probe first-party listings before marketplace ones at equal evidence. */
