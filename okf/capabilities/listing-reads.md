@@ -66,7 +66,7 @@ organization or a list:
 
 - `not-found` — the vendor relayed a **404 or 410** for the page, or the retailer's own page says it no longer sells the listing (B&H's discontinued-item page, since `bh-reads-discontinued-items`, 2026-12-21).
 - `fetch-failed` — any other status, or no response at all. A 401 or a 402 on the last attempt, or a 200 carrying such a refusal, is our account refused: no reading at all, and the batch ends (last scenario).
-- `not-a-product-page` — a body arrived and is not a product page: a robot check, an error page, a search page, a body cut short (at Amazon, one that does not end after its product title), or another country's shop.
+- `not-a-product-page` — a body arrived and is not a product page: a robot check, an error page, a search page, a body cut short (at Amazon, one that does not end after its product title), another country's shop, or a page priced in another currency.
 - `unreadable-offer` — a product page whose offer cannot be read: in stock with no readable price, or neither a price nor an availability with nothing saying there is no offer.
 
 🔴 **Whether the proxy relays a retailer's own 404 as its 404 is unproven.** The
@@ -390,7 +390,7 @@ and T-9 (filing). The runtime is built against them.
 **Checked by:** listing-reads-fetch-profile-on-every-read, listing-reads-timeout-is-a-failed-attempt, listing-reads-newegg-amazon-ask-from-the-us
 
 #### Scenario: A page of another country's shop is a failed reading, never a price
-- GIVEN a watched listing at Newegg or Amazon
+- GIVEN a watched listing at any competitor
 - WHEN its page says it is another country's Newegg, or is priced in another currency
 - THEN the reading is a failure saying which, with no price, no stock figure and no barcode
 - AND a page that names neither is read as it always was

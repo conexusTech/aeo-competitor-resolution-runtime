@@ -285,7 +285,7 @@ Each is not-a-category-page: the product page as "a product page", the search as
 ### Check: category-read-foreign-shop-is-a-failure
 
 **Requirement:** A page that is not a category page is a failure, never an empty category
-**Surface:** `neweggAdapter` and `amazonAdapter`'s `categoryReader.readCategoryPage`; `walkCategory`
+**Surface:** `neweggAdapter`, `amazonAdapter` and `bhAdapter`'s `categoryReader.readCategoryPage`; `walkCategory`
 **Automated:** test/another-countrys-shop-is-not-read.spec.ts
 
 **Do**
@@ -294,7 +294,7 @@ Walk a Newegg category whose page says it is Newegg New Zealand's, and read Amaz
 
 **Expect**
 
-The walk is failed, saying `NZL, NZD`; no card is priced and the watched listing is left to be read from its own page. Amazon's grid is not-a-category-page. 🔴 Mutation: reading the page prices the listing from it.
+The walk is failed, saying `NZL, NZD`; no card is priced and the watched listing is left to be read from its own page. Amazon's grid is not-a-category-page, and so is a B&H category page whose shop statement says `CAD`. 🔴 Mutation: reading the page prices the listing from it.
 
 ### Check: category-read-newegg-other-page-is-a-failure
 

@@ -584,11 +584,12 @@ website, so they stay with the adapter. Newegg and Amazon read 3 pages at once,
 asked for from the US since 2026-12-24.
 
 #### Scenario: A page of another country's shop is a page nobody read
-- GIVEN a run at Newegg or Amazon, which has every page asked for from the US
+- GIVEN a run at any competitor, which has every page asked for from the US
 - WHEN a search or a product page says it is another country's Newegg, or is priced in another currency
 - THEN it is an unanswered search or an unread page: never a price, never "no results", never a listing without a barcode
 - AND the item it fails is asked for again after the run, and proven at its US price where a US page answers
 - AND a page that names neither a country nor a currency is read as it always was
+- AND at Best Buy, B&H and Costco the currency is the one the page states for its own offer or shop: Best Buy's search pages state none, and are read as before
 
 **Checked by:** resolution-foreign-shop-is-not-read, resolution-foreign-shop-is-asked-again
 

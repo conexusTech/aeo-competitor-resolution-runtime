@@ -5,6 +5,9 @@ import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 import { amazonAdapter } from "../src/adapters/amazon.js";
+import { bestbuyAdapter } from "../src/adapters/bestbuy.js";
+import { bhAdapter } from "../src/adapters/bh.js";
+import { costcoAdapter } from "../src/adapters/costco.js";
 import { neweggAdapter } from "../src/adapters/newegg.js";
 import type { ListingReader, RetailerAdapter } from "../src/adapters/types.js";
 import type { CategoryReading } from "../src/adapters/types.js";
@@ -20,7 +23,9 @@ import manifest from "./raw/manifest.json" with { type: "json" };
  * is another country's shop, or priced in another currency, is one nobody read.
  *
  * ⚠️ Two real pages, distilled. The statements put on the others are made up,
- * in the form all 316 saved Newegg pages and 398 Amazon ones carry them.
+ * in the form all 316 saved Newegg pages and 398 Amazon ones carry them, and
+ * Best Buy's, B&H's and Costco's whole pages theirs: their distilled pages
+ * state no currency.
  */
 
 const raw = (name: string): string =>
@@ -196,5 +201,120 @@ describe("Amazon", () => {
     expect(today.daily.kind).toBe("page");
     expect(today.category?.kind).toBe("page");
     expect(readAll(amazonAdapter, PAGES, stating("USD"))).toEqual(today);
+  });
+});
+
+/** A real page with `statement` put just inside `at`, where its store states it. */
+const stating = (name: string, at: string, statement: string): string => {
+  const html = raw(name);
+  expect(html).toContain(at);
+  return html.replace(at, at + statement);
+};
+const bhShop = (name: string, code: string): string =>
+  stating(
+    name,
+    'data-data="{',
+    `&quot;UserStore&quot;:{&quot;state&quot;:{&quot;user&quot;:{&quot;currencyCode&quot;:&quot;${code}&quot;}}},`,
+  );
+
+describe.each([
+  [
+    "Best Buy, by its page's offer",
+    bestbuyAdapter,
+    "bestbuy-pdp-m310",
+    (code: string) =>
+      stating("bestbuy-pdp-m310", '"offers":[{', `"priceCurrency":"${code}",`),
+  ],
+  [
+    "B&H, by its shop",
+    bhAdapter,
+    "bh-pdp-m310",
+    (code: string) => bhShop("bh-pdp-m310", code),
+  ],
+  [
+    "B&H, by its page's offer",
+    bhAdapter,
+    "bh-pdp-m310",
+    (code: string) =>
+      stating(
+        "bh-pdp-m310",
+        '<script type="application/ld+json">{"@type":"Product",',
+        `"offers":{"priceCurrency":"${code}"},`,
+      ),
+  ],
+  [
+    "Costco, by its page's price",
+    costcoAdapter,
+    "costco-pdp-sl900uc",
+    (code: string) =>
+      stating(
+        "costco-pdp-sl900uc",
+        '\\"displayPrice\\":{',
+        `\\"currency\\":\\"${code}\\",`,
+      ),
+  ],
+  [
+    "Costco, by its page's offer",
+    costcoAdapter,
+    "costco-pdp-sl900uc",
+    (code: string) =>
+      stating("costco-pdp-sl900uc", '"offers":{', `"priceCurrency":"${code}",`),
+  ],
+])("%s", (_, adapter, name, saying) => {
+  it("🔴 a product page priced in another currency is one nobody read", () => {
+    const html = saying("CAD");
+    expect(adapter.parseProductPage(html)).toBeNull();
+    expect(adapter.readListingPage(html)).toEqual({
+      kind: "not-a-product-page",
+      detail: "priced in CAD, not in dollars",
+    });
+  });
+
+  it("one priced in dollars is read as before", () => {
+    const html = saying("USD");
+    const today = raw(name);
+    expect(adapter.parseProductPage(today)).not.toBeNull();
+    expect(adapter.parseProductPage(html)).toEqual(
+      adapter.parseProductPage(today),
+    );
+    expect(adapter.readListingPage(html)).toEqual(
+      adapter.readListingPage(today),
+    );
+  });
+});
+
+describe("B&H's results, category and discontinued-item pages", () => {
+  const SEARCH = "bh-search-upc-m310";
+  const CATEGORY = "bh-category-mice-p1";
+  const GONE = "bh-search-discontinued-sdsquab-128g-an";
+
+  it("🔴 priced in another currency, each is a page nobody read", () => {
+    expect(bhAdapter.parseSearchResults(bhShop(SEARCH, "CAD"))).toBeNull();
+    expect(
+      bhAdapter.categoryReader?.readCategoryPage(bhShop(CATEGORY, "CAD"), 1),
+    ).toEqual({
+      kind: "not-a-category-page",
+      detail: "priced in CAD, not in dollars",
+    });
+    // Nor does it say the listing is no longer sold.
+    const gone = bhShop(GONE, "CAD");
+    expect(bhAdapter.parseSearchResults(gone)).toBeNull();
+    expect(bhAdapter.isNoLongerSoldPage?.(gone)).toBe(false);
+    expect(bhAdapter.readListingPage(gone)).toEqual({
+      kind: "not-a-product-page",
+      detail: "priced in CAD, not in dollars",
+    });
+  });
+
+  it("priced in dollars, each is read as before", () => {
+    for (const name of [SEARCH, GONE]) {
+      expect(bhAdapter.parseSearchResults(bhShop(name, "USD"))).toEqual(
+        bhAdapter.parseSearchResults(raw(name)),
+      );
+    }
+    expect(
+      bhAdapter.categoryReader?.readCategoryPage(bhShop(CATEGORY, "USD"), 1),
+    ).toEqual(bhAdapter.categoryReader?.readCategoryPage(raw(CATEGORY), 1));
+    expect(bhAdapter.isNoLongerSoldPage?.(bhShop(GONE, "USD"))).toBe(true);
   });
 });

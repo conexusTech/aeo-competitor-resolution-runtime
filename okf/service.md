@@ -296,6 +296,8 @@ reader's. Newegg and Amazon state the country and leave the wait to the vendor.
 🔴 A page that says it is another country's Newegg, or is priced at either in
 another currency, is one nobody read, by every reader: asked for with no country,
 Newegg Thailand answered one search, and its price in baht was filed as dollars.
+Best Buy, B&H and Costco are held to the currency too, where a page states its own
+(`notInDollars`); Best Buy's search pages state none.
 
 **The client's part number and brand are on the job.** Each job item may carry
 `partNumber` and `brand` from the client's own list. They are the item's

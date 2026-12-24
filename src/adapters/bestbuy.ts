@@ -9,7 +9,7 @@ import type {
 } from "./types.js";
 import { ldJsonBlocks } from "../ld-json.js";
 import { isNotNew } from "../ranking.js";
-import { safeImageUrl } from "./types.js";
+import { notInDollars, safeImageUrl } from "./types.js";
 
 /**
  * The Best Buy adapter, read through Best Buy's website only.
@@ -364,6 +364,8 @@ interface PageProduct {
   /** `1P` Best Buy, `3P` a marketplace seller, `null` unstated. */
   readonly isFirstParty: boolean | null;
   readonly secondHand: boolean;
+  /** Why its offer is not in dollars, or `null`: see `notInDollars`. */
+  readonly foreign: string | null;
 }
 
 /** The page's `schema.org/Product` nodes, in page order. */
@@ -489,6 +491,9 @@ function pageProduct(html: string): PageProduct | null {
       (firstPartyOf(classification) === true ? "Best Buy" : null),
     isFirstParty: firstPartyOf(classification),
     secondHand: mine.some(statesSecondHand),
+    // The only statement of currency a Best Buy page makes; its search pages
+    // make none.
+    foreign: notInDollars(offers.map((offer) => strAt(offer, "priceCurrency"))),
   };
 }
 
@@ -498,7 +503,7 @@ function pageProduct(html: string): PageProduct | null {
  */
 export function parseProductPage(html: string): ParsedProduct | null {
   const product = pageProduct(html);
-  if (product === null) return null;
+  if (product === null || product.foreign !== null) return null;
   return {
     // Verbatim, as published; `gtinCore` reconciles widths at compare time.
     barcode: product.upcs[0] ?? null,
@@ -526,6 +531,9 @@ export function readListingPage(html: string): ListingPageResult {
   const product = pageProduct(html);
   if (product === null) {
     return { kind: "not-a-product-page", detail: "no product payload" };
+  }
+  if (product.foreign !== null) {
+    return { kind: "not-a-product-page", detail: product.foreign };
   }
   // 🔴 A refurbished copy is a listing of its own here, under the new product's
   // UPC: read, with no new price or stock, as Amazon's used-only page is.

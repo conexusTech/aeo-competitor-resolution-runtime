@@ -13,6 +13,7 @@ import type {
 } from "./types.js";
 import { ldJsonBlocks } from "../ld-json.js";
 import { isPreOwned } from "../ranking.js";
+import { notInDollars } from "./types.js";
 
 /**
  * The Costco adapter, read through Costco's public website only, signed out.
@@ -246,6 +247,8 @@ interface PageItem {
   readonly priceCents: number | null;
   /** Several items whose prices are not all known to be one price. */
   readonly severalPrices: boolean;
+  /** Why its price or its offer is not in dollars, or `null`. */
+  readonly foreign: string | null;
   /**
    * Where `severalPrices`, each of `upcs` with its own item's price, or
    * `null` for the barcode where that price is not shown. Absent otherwise:
@@ -368,6 +371,11 @@ function pageItem(html: string): PageItem | null {
     visibility,
     priceCents: visibility === "shown" ? onePrice : null,
     severalPrices,
+    // The price's currency and the offer's: either saying otherwise is enough.
+    foreign: notInDollars([
+      display?.["currency"],
+      ...[ld?.["offers"]].flat().map((o) => strAt(o, "priceCurrency")),
+    ]),
     barcodePrices: severalPrices
       ? upcs.map((barcode) => ({ barcode, priceCents: priceOf(barcode) }))
       : null,
@@ -382,7 +390,7 @@ function pageItem(html: string): PageItem | null {
  */
 export function parseProductPage(html: string): ParsedProduct | null {
   const page = pageItem(html);
-  if (page === null) return null;
+  if (page === null || page.foreign !== null) return null;
   return {
     barcode: page.upcs[0] ?? null,
     additionalBarcodes: page.upcs.slice(1),
@@ -420,6 +428,9 @@ export function readListingPage(html: string): ListingPageResult {
             ? "Costco's search app: a search or category shell"
             : "not a Costco product page",
     };
+  }
+  if (page.foreign !== null) {
+    return { kind: "not-a-product-page", detail: page.foreign };
   }
   // 🔴 Several items with no barcode to carry each one's price: the shown
   // price cannot be tied to an item, so the offer is unreadable — never a

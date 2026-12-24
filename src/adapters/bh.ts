@@ -13,7 +13,7 @@ import type {
 } from "./types.js";
 import { ldJsonBlocks } from "../ld-json.js";
 import { isNotNew, isPreOwned } from "../ranking.js";
-import { safeImageUrl } from "./types.js";
+import { notInDollars, safeImageUrl } from "./types.js";
 
 /**
  * The B&H Photo adapter, read through B&H's public website only, signed out.
@@ -308,9 +308,17 @@ function isDiscontinuedItemPage(html: string): boolean {
   );
 }
 
+/**
+ * Why B&H's shop statement, the currency it shows this visitor, is not
+ * dollars, or `null`: see `notInDollars`.
+ */
+const foreignShop = (pre: Json | null): string | null =>
+  notInDollars([
+    obj(obj(obj(pre, "UserStore"), "state"), "user")?.["currencyCode"],
+  ]);
+
 /** The listing response of a search or category page, or `null`. */
-function listingData(html: string): Json | null {
-  const pre = extractPreloadedData(html);
+function listingData(pre: Json | null): Json | null {
   return obj(obj(obj(obj(pre, "ListingStore"), "state"), "response"), "data");
 }
 
@@ -338,7 +346,9 @@ function listingData(html: string): Json | null {
  * 2026-12-21 it was `null`, a search nobody answered, and the item an error.
  */
 export function parseSearchResults(html: string): ParsedCandidate[] | null {
-  const data = listingData(html);
+  const pre = extractPreloadedData(html);
+  if (foreignShop(pre) !== null) return null;
+  const data = listingData(pre);
   if (data === null) return isDiscontinuedItemPage(html) ? [] : null;
 
   const items = arr(data, "items");
@@ -379,6 +389,8 @@ interface PageItem {
   /** The leaf of the item's primary category path, or `null`. */
   readonly category: ListingCategory | null;
   readonly secondHand: boolean;
+  /** Why its shop or its offer is not in dollars, or `null`. */
+  readonly foreign: string | null;
 }
 
 /**
@@ -495,6 +507,7 @@ function pageItem(html: string): PageItem | null {
   const others: string[] = [];
   let hasUpcField = false;
   let secondHand = false;
+  const offerCurrencies: unknown[] = [];
   for (const group of ["overview", "specifications"]) {
     for (const entry of arr(obj(item, group), "items")) {
       if (!isObj(entry) || !("upc" in entry)) continue;
@@ -509,8 +522,9 @@ function pageItem(html: string): PageItem | null {
     if (url !== null && !url.includes(`/${skuNo}-`)) continue;
     // schema.org allows one value or a list of them, in both places. A new
     // offer beside a used one leaves it new.
-    const conditions = [node["offers"]]
-      .flat()
+    const offers = [node["offers"]].flat();
+    offerCurrencies.push(...offers.map((o) => strAt(o, "priceCurrency")));
+    const conditions = offers
       .flatMap((offer) => (isObj(offer) ? offer["itemCondition"] : []))
       .flatMap((condition) => str(condition) ?? []);
     secondHand ||=
@@ -541,6 +555,7 @@ function pageItem(html: string): PageItem | null {
     title: strAt(core, "shortDescription"),
     category: categoryOf(item),
     secondHand,
+    foreign: foreignShop(pre) ?? notInDollars(offerCurrencies),
   };
 }
 
@@ -555,7 +570,7 @@ function pageItem(html: string): PageItem | null {
  */
 export function parseProductPage(html: string): ParsedProduct | null {
   const page = pageItem(html);
-  if (page === null) return null;
+  if (page === null || page.foreign !== null) return null;
   return {
     // Verbatim, as published; `gtinCore` reconciles widths at compare time.
     barcode: page.upcs[0] ?? null,
@@ -606,12 +621,18 @@ export function noBarcodeReason(html: string): string | null {
  * read as that product and goes to a person with `DISCONTINUED_NO_UPC`.
  */
 export function isNoLongerSoldPage(html: string): boolean {
-  return pageItem(html) === null && isDiscontinuedItemPage(html);
+  return (
+    pageItem(html) === null &&
+    isDiscontinuedItemPage(html) &&
+    foreignShop(extractPreloadedData(html)) === null
+  );
 }
 
 /** What a listing's own page says, for a read run. */
 export function readListingPage(html: string): ListingPageResult {
   const page = pageItem(html);
+  const foreign = page?.foreign ?? foreignShop(extractPreloadedData(html));
+  if (foreign !== null) return { kind: "not-a-product-page", detail: foreign };
   // 🔴 The listing's own url now says B&H no longer sells it: the page is
   // gone, as a relayed 404 is — never three failed reads and "kept failing".
   if (page === null && isDiscontinuedItemPage(html)) {
@@ -784,6 +805,8 @@ export function readCategoryPage(
   if (pre === null) {
     return { kind: "not-a-category-page", detail: "no preloaded state" };
   }
+  const foreign = foreignShop(pre);
+  if (foreign !== null) return { kind: "not-a-category-page", detail: foreign };
   const data = obj(
     obj(obj(obj(pre, "ListingStore"), "state"), "response"),
     "data",

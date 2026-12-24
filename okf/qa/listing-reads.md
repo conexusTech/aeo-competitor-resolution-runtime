@@ -1383,8 +1383,8 @@ profiles, with no client timeout. A fetch with no profile still names no country
 ### Check: listing-reads-foreign-shop-is-a-failed-reading
 
 **Requirement:** A page of another country's shop is a failed reading, never a price
-**Surface:** `readListing`, over `readListingPage` at Newegg and Amazon
-**Automated:** `test/another-countrys-shop-is-not-read.spec.ts` — "a daily read of one is a failed reading, with no price and no barcode", "a page priced in another currency is read as nothing at all"
+**Surface:** `readListing`, over `readListingPage` at every competitor
+**Automated:** `test/another-countrys-shop-is-not-read.spec.ts` — "a daily read of one is a failed reading, with no price and no barcode", "a page priced in another currency is read as nothing at all", "a product page priced in another currency is one nobody read"
 
 **Do**
 
@@ -1394,7 +1394,8 @@ npx vitest run test/another-countrys-shop-is-not-read.spec.ts -t "a daily read o
 
 **Expect**
 
-Two pass. Newegg New Zealand's real page of `0VN-00G9-00004` is a reading that failed,
+Eight pass. At Best Buy, B&H and Costco a page priced in `CAD` is
+`not-a-product-page: priced in CAD, not in dollars`. Newegg New Zealand's real page of `0VN-00G9-00004` is a reading that failed,
 `not-a-product-page: … NZL, NZD`, with no price and no barcode: read as a page it was
 $99,999.00, out of stock. ⚠️ Such a page is not asked for again in the same read run,
 as no page that is not a product page is; the next day's read asks for it.

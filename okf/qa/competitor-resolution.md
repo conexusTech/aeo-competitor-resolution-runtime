@@ -3424,7 +3424,7 @@ named test.
 ### Check: resolution-foreign-shop-is-not-read
 
 **Requirement:** A page of another country's shop is a page nobody read
-**Surface:** `parseSearchResults`, `parseProductPage`, `readListingPage` and `readCategoryPage` at Newegg and Amazon; their `fetchProfile`
+**Surface:** `parseSearchResults`, `parseProductPage`, `readListingPage` and `readCategoryPage` at Newegg, Amazon and B&H; `parseProductPage` and `readListingPage` at Best Buy and Costco; B&H's `isNoLongerSoldPage`; `notInDollars`; Newegg's and Amazon's `fetchProfile`
 **Automated:** `test/another-countrys-shop-is-not-read.spec.ts`; `test/fetch-profile.spec.ts` — "states the US and the vendor's own wait for Newegg and Amazon"
 
 **Do**
@@ -3443,6 +3443,15 @@ currency, is refused by all four readers; one naming neither is read as before. 
 Amazon page in another currency was ever captured, so its statement is put on
 committed pages. 🔴 Mutations: dropping the country, the currency, or the check in any
 one reader reddens a named test.
+
+At Best Buy, B&H and Costco a real product page priced in `CAD`, by its offer, B&H's
+shop or Costco's price, is no page, and says so; in `USD` it is read as before. So are
+B&H's search, category and discontinued-item pages, and a discontinued one in `CAD`
+never says the listing is gone. ⚠️ The committed pages are distilled and state no
+currency, so the statement is put on them in the whole pages' form; no page of any
+of the three in another currency was ever captured, and no B&H category page with a
+shop statement was saved. 🔴 Mutations: dropping any one statement or any one
+reader's check reddens a test.
 
 ---
 

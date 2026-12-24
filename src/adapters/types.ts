@@ -22,6 +22,20 @@
 import type { FetchProfile } from "../fetcher/types.js";
 
 /**
+ * Why a page is not priced in dollars, from the currency codes it states for
+ * itself, else `null`, as for a page that states none.
+ *
+ * 🔴 Such a page is one nobody read: its prices would be filed as dollars.
+ */
+export function notInDollars(stated: readonly unknown[]): string | null {
+  const other = stated.find(
+    (code): code is string =>
+      typeof code === "string" && /^[A-Z]{3}$/.test(code) && code !== "USD",
+  );
+  return other === undefined ? null : `priced in ${other}, not in dollars`;
+}
+
+/**
  * An image URL an adapter may publish, or `null`.
  *
  * 🔑 One implementation rather than one per adapter: two spellings of "is this

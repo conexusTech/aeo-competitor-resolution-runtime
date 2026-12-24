@@ -12,7 +12,7 @@ import type {
   RetailerAdapter,
 } from "./types.js";
 import { isPreOwned } from "../ranking.js";
-import { safeImageUrl } from "./types.js";
+import { notInDollars, safeImageUrl } from "./types.js";
 
 /**
  * The Amazon adapter.
@@ -115,10 +115,8 @@ const PAGE_CURRENCY = /"currencyInfo":\{"code":"([A-Z]{3})"/;
  * page that names no currency. 🔴 It is a page nobody read: its prices would be
  * filed as dollars. All 398 saved pages name one, and it is USD.
  */
-const foreignCurrency = (html: string): string | null => {
-  const code = PAGE_CURRENCY.exec(html)?.[1] ?? "USD";
-  return code === "USD" ? null : `priced in ${code}, not in dollars`;
-};
+const foreignCurrency = (html: string): string | null =>
+  notInDollars([PAGE_CURRENCY.exec(html)?.[1]]);
 
 /**
  * A row of the product-details table.
