@@ -202,6 +202,8 @@ export async function readJournal(
 export interface SearchTally {
   readonly unfetched: number;
   readonly notAResultsPage: number;
+  /** See `Resolution.searchesStrictOnly`. */
+  readonly strictOnly: number;
   /** Items with at least one unanswered search. */
   readonly items: number;
 }
@@ -217,19 +219,25 @@ export interface SearchTally {
 export function tallySearches(results: readonly Resolution[]): SearchTally {
   let unfetched = 0;
   let notAResultsPage = 0;
+  let strictOnly = 0;
   let items = 0;
   for (const r of results) {
     unfetched += r.searchesUnfetched;
     notAResultsPage += r.searchesNotResultsPage;
-    if (r.searchesUnfetched + r.searchesNotResultsPage > 0) items++;
+    const strict = r.searchesStrictOnly ?? 0;
+    strictOnly += strict;
+    if (r.searchesUnfetched + r.searchesNotResultsPage + strict > 0) items++;
   }
-  return { unfetched, notAResultsPage, items };
+  return { unfetched, notAResultsPage, strictOnly, items };
 }
 
 export function describeSearchTally(tally: SearchTally): string {
   return (
     `searches unanswered: ${tally.unfetched} could not be fetched, ` +
     `${tally.notAResultsPage} came back as not a results page, ` +
+    (tally.strictOnly === 0
+      ? ""
+      : `${tally.strictOnly} never reached the retailer's full search, `) +
     `across ${tally.items} item(s)`
   );
 }
@@ -431,6 +439,9 @@ export async function runList(
       // in this run and the run reports them.
       const first = carried.get(item.barcode);
       if (first !== undefined) {
+        const strictOnly =
+          (resolution.searchesStrictOnly ?? 0) +
+          (first.searchesStrictOnly ?? 0);
         resolution = {
           ...resolution,
           requests: resolution.requests + first.requests,
@@ -438,6 +449,7 @@ export async function runList(
             resolution.searchesUnfetched + first.searchesUnfetched,
           searchesNotResultsPage:
             resolution.searchesNotResultsPage + first.searchesNotResultsPage,
+          ...(strictOnly > 0 && { searchesStrictOnly: strictOnly }),
           probesUnanswered:
             resolution.probesUnanswered + first.probesUnanswered,
         };

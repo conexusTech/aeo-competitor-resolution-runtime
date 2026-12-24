@@ -61,7 +61,27 @@ const QUERY_SUPPORT: QuerySupport = {
 
 interface InitialState {
   readonly Products?: unknown;
+  readonly ResultMessage?: unknown;
 }
+
+/**
+ * What makes the same search another address, asked in this order.
+ *
+ * 🔴 **Newegg holds its answer per address** (2026-12-25): one repeats what it
+ * said, and a harmless parameter gets a fresh answer. 18 of 20 searches that
+ * were strict zeros three times in 24 minutes found products at one of these,
+ * after 1 to 7 asks. The shorter pages first: a page of 36 is what a search
+ * answers with anyway, and 96 end the plan (`candidateFlood`) after one query.
+ */
+const OTHER_ADDRESSES = [
+  "&isdeptsrh=1",
+  "&PageSize=36",
+  "&isdeptsrh=1&PageSize=36",
+  "&PageSize=60",
+  "&isdeptsrh=1&PageSize=60",
+  "&PageSize=96",
+  "&isdeptsrh=1&PageSize=96",
+];
 
 /** The embedded state, or `null` when the page carries none we can read. */
 export const extractInitialState = (html: string): InitialState | null =>
@@ -242,6 +262,22 @@ export function parseSearchResults(html: string): ParsedCandidate[] | null {
 
   return out;
 }
+
+/**
+ * Whether a page lists nothing and is not the full search's (`MultiSearch`):
+ * the strict search's, or no search's at all, as its home page is.
+ */
+export function isStrictEmpty(html: string): boolean {
+  const state = extractInitialState(html);
+  if (state === null || foreignShop(html) !== null) return false;
+  // A state holding nothing is the committed corpus's, cut to what is parsed.
+  if (Object.keys(state).length === 0) return false;
+  if (Array.isArray(state.Products) && state.Products.length > 0) return false;
+  return asRecord(state.ResultMessage)?.["RecallType"] !== "MultiSearch";
+}
+
+const searchUrl = (query: string): string =>
+  `https://www.newegg.com/p/pl?d=${encodeURIComponent(query)}`;
 
 /** The product a page is of, in its embedded state; only a product page's. */
 const itemDetail = (html: string): Record<string, unknown> | null =>
@@ -638,8 +674,12 @@ export const neweggAdapter: RetailerAdapter & ListingReader & CategoryReading =
     maxProbes: null,
     // It answers a search, so its candidates come from searching.
     productIndex: null,
-    buildSearchUrl: (query) =>
-      `https://www.newegg.com/p/pl?d=${encodeURIComponent(query)}`,
+    buildSearchUrl: searchUrl,
+    strictSearch: {
+      isStrictEmpty,
+      otherSearchUrls: (query) =>
+        OTHER_ADDRESSES.map((address) => searchUrl(query) + address),
+    },
     parseSearchResults,
     parseProductPage,
     hosts: ["newegg.com", "www.newegg.com"],

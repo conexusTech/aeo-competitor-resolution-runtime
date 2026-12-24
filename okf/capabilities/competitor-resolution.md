@@ -973,6 +973,28 @@ the largest, about 3 MB.
 
 **Checked by:** resolution-leading-asterisks-are-not-asked
 
+#### Scenario: A search Newegg answers with nothing from its strict search is asked another way
+- GIVEN a search Newegg answers with no products, on a page that says its full search was not the one that answered
+- WHEN an item is resolved
+- THEN the same words are asked at up to seven other addresses of that search, one at a time, until one lists products or the full search answers
+- AND one of those addresses nobody could read is passed over for the next
+- AND nothing from the full search is a clean miss, and products from the strict one are an answer: neither is asked again
+- AND every ask is counted as the item's request
+- AND no other store is asked anything more
+
+**Checked by:** resolution-strict-empty-asked-another-way
+
+#### Scenario: A search Newegg's full search never answered is never "not carried"
+- GIVEN an item one of whose searches found nothing at all eight addresses, none of the answers from the full search
+- WHEN nothing else finds the item
+- THEN it is a failure that says so, and is asked again at the end of the run, at Newegg and never from a stored page
+- AND that search is reported with no count, never 0
+- AND found then, it is proven as any other; not found, it is filed as a failed look-up
+- AND a pairing proven by another search, or a listing already for a person, stands at once
+- AND a second-hand copy with the item's barcode, or a listing that only looks like the product, waits for that second try, and stands after it
+
+**Checked by:** resolution-strict-empty-is-never-not-carried
+
 #### Scenario: Every search a resolution made reports how many listings it returned
 - GIVEN an item whose resolution asked a retailer several searches
 - WHEN its result reaches the gateway

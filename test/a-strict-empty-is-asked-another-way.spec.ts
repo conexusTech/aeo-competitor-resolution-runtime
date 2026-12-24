@@ -1,0 +1,354 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { amazonAdapter } from "../src/adapters/amazon.js";
+import { bestbuyAdapter } from "../src/adapters/bestbuy.js";
+import { bhAdapter } from "../src/adapters/bh.js";
+import { costcoAdapter } from "../src/adapters/costco.js";
+import { isStrictEmpty, neweggAdapter } from "../src/adapters/newegg.js";
+import { LIVE_DEFAULTS, LiveFetcher } from "../src/fetcher/live.js";
+import {
+  DEFAULT_OPTIONS,
+  LOOK_ALIKE_REASON,
+  type ResolveRequest,
+} from "../src/resolve.js";
+import {
+  describeSearchTally,
+  RUN_DEFAULTS,
+  runList,
+  tallySearches,
+} from "../src/run.js";
+
+/**
+ * 🔴 **Newegg's "0 items" is often its strict search's, not its full one's.**
+ *
+ * Its page names the search that answered (`RecallType`). Asked again later,
+ * 101 of 236 strict zeros returned products for the same words (2026-12-25);
+ * asked at other addresses of the same search, 18 of the 20 most stubborn did.
+ *
+ * ⚠️ Through the real adapter, the real `LiveFetcher` and a real disk cache;
+ * only the vendor is a stub, and `setTimeout` runs at once.
+ */
+
+const UPC = "4006381333931";
+/** One query is all this item asks. */
+const ITEM = { barcode: UPC, clientSku: "SKU-1", partNumber: "ZX900TK" };
+
+/** A search page, past the fetcher's least page size. */
+const searchPage = (state: object): string =>
+  `<script>window.__initialState__ = ${JSON.stringify(state)};</script>` +
+  `<!--${"x".repeat(2500)}-->`;
+const nothing = (RecallType: string): string =>
+  searchPage({
+    Products: null,
+    TotalItemCount: 0,
+    ResultMessage: { RecallType },
+  });
+const STRICT = nothing("ExactSearch");
+const NOTHING = nothing("MultiSearch");
+const listing = (
+  Item: string,
+  { type = "MultiSearch", ...cell }: Record<string, unknown> = {},
+): string =>
+  searchPage({
+    Products: [
+      {
+        ItemCell: {
+          Item,
+          Model: "ZX900TK",
+          Description: { Title: "Acme ZX900TK Widget" },
+          ItemManufactory: { Manufactory: "Acme" },
+          FinalPrice: 10,
+          Instock: true,
+          ...cell,
+        },
+      },
+    ],
+    TotalItemCount: 1,
+    ResultMessage: { RecallType: type },
+  });
+const productPage = (barcode: string): string =>
+  `"UPCCode":"${barcode}"<!--${"x".repeat(2500)}-->`;
+
+let dir: string;
+const realSetTimeout = globalThis.setTimeout;
+beforeEach(() => {
+  dir = mkdtempSync(path.join(os.tmpdir(), "a-strict-empty-"));
+  vi.spyOn(globalThis, "setTimeout").mockImplementation((fn: () => void) => {
+    fn();
+    return realSetTimeout(() => undefined, 0);
+  });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const ADDRESSES = [
+  "",
+  "&isdeptsrh=1",
+  "&PageSize=36",
+  "&isdeptsrh=1&PageSize=36",
+  "&PageSize=60",
+  "&isdeptsrh=1&PageSize=60",
+  "&PageSize=96",
+  "&isdeptsrh=1&PageSize=96",
+];
+
+/**
+ * A run of one item, its retry included. `answer` gives the body of a search by
+ * its query, its address (what follows the query) and how many searches were
+ * sent before it, or `null` for a refusal. Pages publish `barcodes[id]`.
+ */
+async function run(
+  answer: (query: string, address: string, before: number) => string | null,
+  barcodes: Readonly<Record<string, string>> = { A1: UPC },
+  over: Partial<ResolveRequest> = {},
+) {
+  const asked: string[] = [];
+  const searches: string[] = [];
+  vi.stubGlobal("fetch", (_: string, init: RequestInit) => {
+    const sent: unknown = JSON.parse(
+      typeof init.body === "string" ? init.body : "{}",
+    );
+    const url = String(Reflect.get(Object(sent), "url"));
+    asked.push(url);
+    const search = /\/p\/pl\?d=([^&]*)(.*)$/.exec(url);
+    let body: string | null;
+    if (search === null) {
+      body = productPage(barcodes[url.split("/p/")[1] ?? ""] ?? "");
+    } else {
+      const query = decodeURIComponent(search[1] ?? "");
+      body = answer(query, search[2] ?? "", searches.length);
+      searches.push(search[2] ?? "");
+    }
+    return Promise.resolve(
+      body === null
+        ? new Response("", { status: 500 })
+        : new Response(body, { status: 200 }),
+    );
+  });
+  const fetcher = new LiveFetcher({
+    ...LIVE_DEFAULTS,
+    apiKey: "k",
+    zone: "z",
+    cacheDir: path.join(dir, "cache"),
+  });
+  const results = await runList(
+    [{ ...ITEM, ...over }],
+    neweggAdapter,
+    fetcher,
+    {
+      ...RUN_DEFAULTS,
+      ...DEFAULT_OPTIONS,
+      clientCatalogueUrlTemplate: null,
+      runDir: path.join(dir, "run"),
+    },
+  );
+  const [r] = results;
+  // Every ask is charged to the item, whichever address it was sent to.
+  expect(r?.requests).toBe(asked.length);
+  return { r, results, searches };
+}
+
+describe("which of Newegg's searches answered", () => {
+  it.each([
+    ["the strict search, nothing", STRICT, true],
+    [
+      "another search but the full one, nothing",
+      nothing("ProfileSearch"),
+      true,
+    ],
+    ["no search at all: its home page", searchPage({ Other: 1 }), true],
+    ["the full search, nothing", NOTHING, false],
+    [
+      "the strict search, a listing",
+      listing("A1", { type: "ExactSearch" }),
+      false,
+    ],
+    ["no page of results", "<html></html>", false],
+    [
+      "another country's shop, nothing",
+      `${STRICT}<script>window.__neweggState__ = {"country":{"alpha3":"THA"}};</script>`,
+      false,
+    ],
+    ["the committed corpus's reduced page", searchPage({}), false],
+  ])("%s", (_, page, strict) => {
+    expect(isStrictEmpty(page)).toBe(strict);
+  });
+
+  it("seven other addresses, the shorter pages first, and the first as it was", () => {
+    const query = "A/B 1#2";
+    const first = neweggAdapter.buildSearchUrl(query);
+    expect(first).toBe("https://www.newegg.com/p/pl?d=A%2FB%201%232");
+    expect(neweggAdapter.strictSearch?.otherSearchUrls(query)).toEqual(
+      ADDRESSES.slice(1).map((address) => first + address),
+    );
+  });
+
+  it("no other store has one: an empty page there is its answer", () => {
+    for (const adapter of [
+      amazonAdapter,
+      bestbuyAdapter,
+      bhAdapter,
+      costcoAdapter,
+    ])
+      expect(adapter.strictSearch).toBeUndefined();
+  });
+});
+
+describe("a strict empty is asked at another address", () => {
+  it("🔴 and the product there is proven", async () => {
+    const { r, searches } = await run((_, address) =>
+      address === ADDRESSES[3] ? listing("A1") : STRICT,
+    );
+    expect(r).toMatchObject({ outcome: "verified", failure: null });
+    expect(searches).toEqual(ADDRESSES.slice(0, 4));
+    expect(r?.queryTrail).toEqual([{ query: "ZX900TK", candidateCount: 1 }]);
+    expect(r).not.toHaveProperty("searchesStrictOnly");
+  });
+
+  it("the full search's nothing is a clean miss, wherever it answers", async () => {
+    const once = await run(() => NOTHING);
+    expect(once.r).toMatchObject({ outcome: "not-found", failure: null });
+    expect(once.searches).toEqual([""]);
+
+    rmSync(dir, { recursive: true, force: true });
+    const second = await run((_, address) =>
+      address === "" ? STRICT : NOTHING,
+    );
+    expect(second.r).toMatchObject({ outcome: "not-found", failure: null });
+    expect(second.searches).toEqual(ADDRESSES.slice(0, 2));
+    expect(second.r?.queryTrail[0]?.candidateCount).toBe(0);
+  });
+
+  it("the strict search's products are an answer: asked once", async () => {
+    const { r, searches } = await run(() =>
+      listing("A1", { type: "ExactSearch" }),
+    );
+    expect(r?.outcome).toBe("verified");
+    expect(searches).toEqual([""]);
+  });
+
+  it.each([
+    ["could not be fetched", null],
+    ["was a block page", `<html></html><!--${"x".repeat(2500)}-->`],
+  ])("one that %s is passed over for the next", async (_, bad) => {
+    const { r, searches } = await run((__, address) =>
+      address === "" ? STRICT : address === ADDRESSES[1] ? bad : listing("A1"),
+    );
+    expect(r).toMatchObject({ outcome: "verified", failure: null });
+    expect([...new Set(searches)]).toEqual(ADDRESSES.slice(0, 3));
+  });
+
+  it("a first address nobody answered is not asked elsewhere: the retry asks it", async () => {
+    const { r, searches } = await run(() => null);
+    expect(new Set(searches)).toEqual(new Set([""]));
+    expect(r?.failure).toMatch(/1 could not be fetched/);
+    expect(r?.failure).not.toMatch(/strict/);
+  });
+});
+
+describe("answered by the strict search alone, nothing is known", () => {
+  it("🔴 the item is a failure, never not carried, and asks no more than twice", async () => {
+    const { r, results, searches } = await run(() => STRICT);
+    expect(searches).toEqual([...ADDRESSES, ...ADDRESSES]);
+    expect(r).toMatchObject({ outcome: "not-found", searchesStrictOnly: 2 });
+    expect(r?.failure).toBe(
+      "1 of 1 searches went unanswered by the retailer: 0 could not be " +
+        "fetched and 0 came back as not a results page, and 1 found nothing " +
+        "in its strict search and never reached its full one, so a miss here " +
+        "cannot be told from a search nobody answered",
+    );
+    expect(r?.queryTrail).toEqual([{ query: "ZX900TK", candidateCount: null }]);
+    expect(describeSearchTally(tallySearches(results))).toBe(
+      "searches unanswered: 0 could not be fetched, 0 came back as not a " +
+        "results page, 2 never reached the retailer's full search, across " +
+        "1 item(s)",
+    );
+  });
+
+  it("🔴 the retry asks Newegg again, never the stored page, and finds it", async () => {
+    const { r, searches } = await run((_, __, before) =>
+      before < ADDRESSES.length ? STRICT : listing("A1"),
+    );
+    expect(r).toMatchObject({ outcome: "verified", failure: null });
+    expect(searches).toEqual([...ADDRESSES, ""]);
+  });
+});
+
+describe("a search only the strict one answered costs nothing in hand", () => {
+  /** Both searches by part number are answered strictly; the name finds `card`. */
+  const byName =
+    (card: string) =>
+    (query: string): string =>
+      query.endsWith(ITEM.partNumber) ? STRICT : card;
+  const ONE_TRY = [...ADDRESSES, ...ADDRESSES, ""];
+  const NAMED = {
+    brand: "Acme",
+    partNumber: "ZX900TK",
+    productName: "Quiet Tower Fan Heater",
+  };
+
+  it("a proof, and a listing stating the part number, stand at once", async () => {
+    const found = byName(listing("A1"));
+    const proven = await run(found, { A1: UPC }, NAMED);
+    expect(proven.r?.outcome).toBe("verified");
+    expect(proven.searches).toEqual(ONE_TRY);
+
+    rmSync(dir, { recursive: true, force: true });
+    const { r, searches } = await run(found, { A1: "" }, NAMED);
+    expect(r).toMatchObject({ outcome: "unverifiable", failure: null });
+    expect(searches).toEqual(ONE_TRY);
+  });
+
+  it("🔴 a look-alike waits for the retry, and then goes to a person", async () => {
+    const card = listing("A1", {
+      Model: null,
+      Description: { Title: "Acme Quiet Tower Fan Heater" },
+    });
+    const { r } = await run(byName(card), { A1: "" }, NAMED);
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
+      failure: null,
+      match: { itemId: "A1", unverifiableReason: LOOK_ALIKE_REASON },
+    });
+    // Two a try. The name's own page was good, so it is not bought again.
+    expect(r?.searchesStrictOnly).toBe(4);
+  });
+
+  it("🔴 so does a second-hand copy with the item's barcode, and it stands", async () => {
+    const card = listing("A1", { Feature: { ProductType: 2 } });
+    const { r } = await run(byName(card), { A1: UPC }, NAMED);
+    expect(r).toMatchObject({
+      outcome: "verified",
+      failure: null,
+      match: { itemId: "A1", priceCents: null },
+    });
+    // Two a try. The name's own page was good, so it is not bought again.
+    expect(r?.searchesStrictOnly).toBe(4);
+  });
+
+  it("🔴 what is asked only after an empty answer is asked after it", async () => {
+    // A part number cut at 15 characters, asked without its cut end.
+    const cut = await run(
+      (query) => (query === "WDBWLG0120HBK" ? listing("A1") : STRICT),
+      { A1: UPC },
+      { partNumber: "WDBWLG0120HBK-N" },
+    );
+    expect(cut.r?.outcome).toBe("verified");
+
+    rmSync(dir, { recursive: true, force: true });
+    // The client's name, spelled out.
+    const spelled = await run(
+      (query) => (query.endsWith("WIFI") ? listing("A1") : STRICT),
+      { A1: UPC },
+      { partNumber: null, brand: "MSI", productName: "MAG X870E TOMAHAWK WF" },
+    );
+    expect(spelled.r?.outcome).toBe("verified");
+  });
+});

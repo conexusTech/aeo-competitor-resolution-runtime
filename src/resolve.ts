@@ -169,8 +169,9 @@ export interface ResolutionEvidence {
  * 🔴 **`0` and `null` are different answers, and the evidence panel prints
  * them differently.** `0` is a results page the retailer served that listed
  * nothing — a fact about the retailer. `null` is a query nothing answered: the
- * fetch failed, or the page was a block, a robot check or a truncated body
- * rather than a results page — a fact about the request, never "no results".
+ * fetch failed, the page was a block, a robot check or a truncated body
+ * rather than a results page, or only the retailer's strict search answered —
+ * a fact about the request, never "no results".
  */
 export interface QueryAttempt {
   readonly query: string;
@@ -230,6 +231,11 @@ export interface Resolution {
   readonly searchesUnfetched: number;
   /** Searches answered by a page that was not a results page — a block, a robot check, a truncated body. */
   readonly searchesNotResultsPage: number;
+  /**
+   * Searches the retailer answered with nothing, and never from its full search
+   * (`RetailerAdapter.strictSearch`). Absent = none.
+   */
+  readonly searchesStrictOnly?: number;
   /**
    * Product pages this item probed that answered nothing about the listing:
    * a page that could not be fetched, or a body that was not a product page.
@@ -651,6 +657,7 @@ export async function resolveItem(
     unanswered: 0,
     unfetched: 0,
     notAResultsPage: 0,
+    strictOnly: new Set(),
   };
   // 🔑 Filled as the searches are answered, and read once on the way out —
   // the same record the spelled-out fallback is decided on, so the trail and
@@ -672,6 +679,9 @@ export async function resolveItem(
     ...reportedQueries([...answeredWith.keys()], answeredWith),
     searchesUnfetched: tally.unfetched,
     searchesNotResultsPage: tally.notAResultsPage,
+    ...(tally.strictOnly.size > 0 && {
+      searchesStrictOnly: tally.strictOnly.size,
+    }),
     probesUnanswered: tally.unanswered,
   };
 }
@@ -687,12 +697,12 @@ export async function resolveItem(
 function trimmedQuery(
   request: ResolveRequest,
   support: QuerySupport,
-  answeredWith: ReadonlyMap<string, number | null>,
+  foundNothing: (query: string) => boolean,
 ): string | null {
   const partNumber = supplied(request.partNumber) ?? "";
   if (
     support.barcodeIsSearchable ||
-    answeredWith.get(partNumber) !== 0 ||
+    !foundNothing(partNumber) ||
     (request.knownPartNumbers ?? []).some(looksLikePartNumber)
   ) {
     return null;
@@ -773,6 +783,12 @@ interface Tally {
    */
   unfetched: number;
   notAResultsPage: number;
+  /**
+   * The queries answered with nothing, and never from the retailer's full
+   * search: nobody's answer to a miss, but no reason to hold back what an empty
+   * one leaves standing.
+   */
+  readonly strictOnly: Set<string>;
 }
 
 async function resolveCounted(
@@ -868,30 +884,54 @@ async function resolveCounted(
   const answers = new Map<string, readonly ParsedCandidate[] | null>();
   /**
    * Ask the retailer one query: the listings it answers with, or `null` where
-   * the fetch failed or the body is not a results page, both tallied as
-   * unanswered.
+   * the fetch failed, the body is not a results page or only the strict search
+   * answered, each tallied as unanswered.
+   *
+   * 🔴 A strict empty (`RetailerAdapter.strictSearch`) is asked at the next
+   * address, one at a time, and one of those that goes unread is passed over.
+   * A first address nobody answered is left to the run's retry, as ever.
    */
   const ask = async (
     query: string,
   ): Promise<readonly ParsedCandidate[] | null> => {
     const held = answers.get(query);
     if (held !== undefined) return held;
-    const { body } = await tryFetch(
-      fetcher,
-      adapter.buildSearchUrl(query),
-      adapter.fetchProfile,
-      (page) => adapter.parseSearchResults(page) !== null,
-    );
+    const { strictSearch } = adapter;
+    const isStrict = (page: string): boolean =>
+      strictSearch?.isStrictEmpty(page) === true;
     // A robot check or an error page is no more an answer than a failed
     // fetch. The adapter says which it got; it never guesses `[]`.
-    const candidates = body === null ? null : adapter.parseSearchResults(body);
+    const read = (page: string): readonly ParsedCandidate[] | null =>
+      isStrict(page) ? null : adapter.parseSearchResults(page);
+    const askAt = async (url: string) =>
+      (
+        await tryFetch(
+          fetcher,
+          url,
+          adapter.fetchProfile,
+          (page) => read(page) !== null,
+        )
+      ).body;
+
+    const body = await askAt(adapter.buildSearchUrl(query));
+    let candidates = body === null ? null : read(body);
     if (body === null) tally.unfetched++;
-    else if (candidates === null) tally.notAResultsPage++;
+    else if (isStrict(body)) {
+      for (const url of strictSearch?.otherSearchUrls(query) ?? []) {
+        const again = await askAt(url);
+        candidates = again === null ? null : read(again);
+        if (candidates !== null) break;
+      }
+      if (candidates === null) tally.strictOnly.add(query);
+    } else if (candidates === null) tally.notAResultsPage++;
     candidatesSeen += candidates?.length ?? 0;
     answeredWith.set(query, candidates?.length ?? null);
     answers.set(query, candidates);
     return candidates;
   };
+  /** Asked, and answered with nothing, whichever search answered. */
+  const foundNothing = (query: string): boolean =>
+    answeredWith.get(query) === 0 || tally.strictOnly.has(query);
   /** Ask one of the client's own queries, adding what it answers to the pool. */
   const search = async (query: string): Promise<boolean> => {
     tried.push(query);
@@ -1229,7 +1269,7 @@ async function resolveCounted(
   let forAPerson: { candidate: ParsedCandidate; page: ParsedProduct } | null =
     null;
   /** What asking by another store's name left unanswered, of `tally`. */
-  let byNameUnheard: Tally = {
+  let byNameUnheard: Omit<Tally, "strictOnly"> = {
     unanswered: 0,
     unfetched: 0,
     notAResultsPage: 0,
@@ -1438,12 +1478,14 @@ async function resolveCounted(
   /**
    * Whether a new listing may exist that nobody saw: a page unread, a search
    * unanswered, or one never asked because identifying the item failed. A
-   * second-hand listing settles nothing until then.
+   * second-hand listing settles nothing until then. One only the strict search
+   * answered sends it to the retry, and no further.
    */
   const newMayBeUnseen = (): boolean =>
     identityUnfetched ||
     unreadNew.size + unreadApart.size > 0 ||
-    tally.unfetched + tally.notAResultsPage > 0;
+    tally.unfetched + tally.notAResultsPage > 0 ||
+    (!lastAttempt && tally.strictOnly.size > 0);
 
   /**
    * The item not found — or verified, with no price, on the second-hand listing
@@ -1592,7 +1634,7 @@ async function resolveCounted(
       // answered with an empty results page — the client's name spelled out,
       // after the name as written found nothing.
       const opener = askedOnlyIfEmpty.get(query);
-      if (opener !== undefined && answeredWith.get(opener) !== 0) continue;
+      if (opener !== undefined && !foundNothing(opener)) continue;
       if (!(await search(query))) continue;
 
       if (
@@ -1638,13 +1680,18 @@ async function resolveCounted(
    */
   const missFailure = (counted: Tally = tally): string | null => {
     const { unfetched, notAResultsPage, unanswered: unread } = counted;
-    const unanswered = unfetched + notAResultsPage;
+    const strictOnly = counted.strictOnly.size;
+    const unanswered = unfetched + notAResultsPage + strictOnly;
     const clauses: string[] = [];
     if (unanswered !== 0) {
       clauses.push(
         `${unanswered} of ${answeredWith.size} searches went unanswered by the ` +
           `retailer: ${unfetched} could not be fetched and ${notAResultsPage} ` +
-          `came back as not a results page`,
+          `came back as not a results page` +
+          (strictOnly === 0
+            ? ""
+            : `, and ${strictOnly} found nothing in its strict search and ` +
+              `never reached its full one`),
       );
     }
     if (unread !== 0) {
@@ -1677,7 +1724,8 @@ async function resolveCounted(
    *
    * 🔴 **What another store's name left unanswered never costs the item a
    * listing already in hand.** It fails a first attempt, so the retry can
-   * still prove the item; it does not count where no retry follows.
+   * still prove the item; it does not count where no retry follows. Nor does one
+   * only the strict search answered: the retailer did answer it, with nothing.
    */
   const reviewFailure = (noRetryFollows: boolean): string | null =>
     missFailure(
@@ -1687,6 +1735,7 @@ async function resolveCounted(
             unfetched: tally.unfetched - byNameUnheard.unfetched,
             notAResultsPage:
               tally.notAResultsPage - byNameUnheard.notAResultsPage,
+            strictOnly: new Set(),
           }
         : tally,
     );
@@ -2145,7 +2194,7 @@ async function resolveCounted(
   // the product's own begins with what the client was left with. Last, and
   // only for an item nothing proved, so it takes nothing from one.
   let match: ResolutionEvidence | null = null;
-  const trimmed = trimmedQuery(request, adapter.querySupport, answeredWith);
+  const trimmed = trimmedQuery(request, adapter.querySupport, foundNothing);
   if (trimmed !== null) {
     const partNumber = normalisePageModel(request.partNumber ?? "");
     match = await askApart([trimmed], (m) => m.startsWith(partNumber));

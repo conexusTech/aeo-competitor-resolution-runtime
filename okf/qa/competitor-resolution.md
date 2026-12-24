@@ -3474,7 +3474,7 @@ All pass. With an item's two pages spent on other products, one more is opened, 
 the item fails; no longer sold, it is a clean miss; behind an unconfirmed listing, either
 leaves that listing as it was. One stating the client's part number is filed as that. A
 listing the run already read another barcode on is never the one. An item's ceiling is 27
-pages, 28 at a store that answers no barcode. 🔴 Mutations: opening every look-alike reddens "is one, never two"; not asking what
+pages, 28 at a store that answers no barcode, each search answered at once. 🔴 Mutations: opening every look-alike reddens "is one, never two"; not asking what
 the run already read reddens "is never a listing this run read another barcode on".
 
 ---
@@ -3794,7 +3794,7 @@ it. 🔴 Mutations: dropping any one of those conditions reddens its own case.
 
 **Requirement:** A miss is asked by the name another store uses
 **Surface:** `shortName`, `listingsNamed`, and `nameQuery` and `askApart` in `resolveItem`
-**Automated:** `test/known-at-another-store.spec.ts` — "a miss is asked by the name another store uses, where a store answers no barcode"; `test/run.spec.ts` — "the true ceiling is the 28 pages main.ts states, where no barcode is answered"
+**Automated:** `test/known-at-another-store.spec.ts` — "a miss is asked by the name another store uses, where a store answers no barcode"; `test/run.spec.ts` — "the true ceiling is the 98 pages main.ts states, at Newegg"
 
 **Do**
 
@@ -3813,7 +3813,7 @@ person is not lost to that failure: it is filed on the second try, unless one of
 item's own questions went unanswered too. A listing opened by name that states the
 client's part number or a known one, and no barcode, goes to a person; one the run read
 another barcode on uses up no page; the store's own comes before a seller's. An item can
-cost 28 pages, four of them these. 🔴 Mutations: removing the page limit, the failure on
+cost 28 pages with every search answered at once, four of them these. 🔴 Mutations: removing the page limit, the failure on
 a search nobody answered, the second-try rule, the part-number test or the skip of a
 listing already read, each redden a named test.
 
@@ -3892,6 +3892,59 @@ npx vitest run test/spelled-out-fallback.spec.ts
 **Expect**
 
 All pass. The spelled-out form is asked only after the name as written answered a results page with no listings, and finds the listing the name could not. It is not asked when the name found a listing, when the name's fetch failed or came back as something other than a results page, or for a row whose client supplied a part number. Removing the empty-answer condition reddens the three "NOT asked" cases; passing no client part number reddens the client-part-number case.
+
+---
+
+### Check: resolution-strict-empty-asked-another-way
+
+**Requirement:** A search Newegg answers with nothing from its strict search is asked another way
+**Surface:** `isStrictEmpty` and `strictSearch` in the Newegg adapter, and `ask` in `resolveItem`
+**Automated:** `test/a-strict-empty-is-asked-another-way.spec.ts` — "which of Newegg's searches answered", "a strict empty is asked at another address"; `test/run.spec.ts` — "the true ceiling is the 98 pages main.ts states, at Newegg"
+
+**Do**
+
+```bash
+npx vitest run test/a-strict-empty-is-asked-another-way.spec.ts && npx vitest run test/run.spec.ts -t "true ceiling"
+```
+
+**Expect**
+
+All pass. A product listed at the fourth address is proven after four searches, each
+charged to the item. The full search's nothing is a clean miss after one request, and the
+strict search's products are an answer after one. An address that fails or is a block page
+is passed over; a first address nobody answered is left to the retry, as before. An
+answer from any search but `MultiSearch`, and Newegg's own home page, count as strict.
+Amazon, Best Buy, B&H and Costco have no other address, and their replays are
+unchanged. 🔴 Mutations: reading a strict empty as an answer, or the last address's as
+one, each redden a named test.
+
+⚠️ **Not covered:** a page whose state holds nothing at all is read as an answered
+search, because that is how the committed 53-row corpus was cut down. None was seen
+live in about 1,200 pages.
+
+---
+
+### Check: resolution-strict-empty-is-never-not-carried
+
+**Requirement:** A search Newegg's full search never answered is never "not carried"
+**Surface:** `ask`, `missFailure`, `reviewFailure` and `newMayBeUnseen` in `resolveItem`, and `runList`'s retry
+**Automated:** `test/a-strict-empty-is-asked-another-way.spec.ts` — "answered by the strict search alone, nothing is known", "a search only the strict one answered costs nothing in hand"
+
+**Do**
+
+```bash
+npx vitest run test/a-strict-empty-is-asked-another-way.spec.ts -t "nothing is known|nothing in hand"
+```
+
+**Expect**
+
+All pass, through the real fetcher and its disk cache. An item answered strictly at every
+address is asked at all eight twice, no more, and fails saying its search "never reached
+its full one"; the search is reported with no count, never 0, and totalled on the run's
+summary line. Answered on the second try, it is proven: the first try's page was not
+stored. A proof, or a listing stating the part number, stands at the first try; a
+look-alike and a second-hand copy fail it and stand at the second. The part number
+without its cut end and the name spelled out are still asked after such an answer.
 
 ---
 

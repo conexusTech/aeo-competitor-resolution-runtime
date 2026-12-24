@@ -556,6 +556,20 @@ export interface RetailerAdapter {
   buildSearchUrl(query: string): string;
 
   /**
+   * For a retailer that can answer a search from a narrower one than its full
+   * one, and find nothing. Absent = a page of no results is its answer.
+   *
+   * 🔴 **Measured at Newegg** (2026-12-25): 101 of 236 empty answers from its
+   * strict search held products when the same words were asked again.
+   */
+  readonly strictSearch?: {
+    /** Whether a results page lists nothing and is not the full search's. Pure. */
+    isStrictEmpty(html: string): boolean;
+    /** The same search's other addresses, in the order to ask them. Pure. */
+    otherSearchUrls(query: string): readonly string[];
+  };
+
+  /**
    * Raw search-page body -> candidates. Pure.
    *
    * 🔴 **Two empty answers, and they must not be confused.** `[]` is the

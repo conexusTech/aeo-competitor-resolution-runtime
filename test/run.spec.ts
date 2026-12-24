@@ -314,6 +314,7 @@ describe("runList", () => {
     expect(tally).toEqual({
       unfetched: searchesAsked,
       notAResultsPage: 0,
+      strictOnly: 0,
       items: 1,
     });
     expect(describeSearchTally(tally)).toBe(
@@ -524,7 +525,7 @@ describe("estimateRun", () => {
     expect(asked).toHaveLength(27);
   });
 
-  it("the true ceiling is the 28 pages main.ts states, where no barcode is answered", async () => {
+  it("the true ceiling is the 98 pages main.ts states, at Newegg", async () => {
     const cards = (prefix: string, length: number, title: string) =>
       Array.from({ length }, (_, i) => ({
         ...candidate,
@@ -534,6 +535,10 @@ describe("estimateRun", () => {
         title,
         brand: null,
       }));
+    const others =
+      neweggAdapter.strictSearch?.otherSearchUrls("").map((_, i) => `@${i}`) ??
+      [];
+    const LAST = others.at(-1) ?? "none";
     const asked: string[] = [];
     const fetcher: Fetcher = {
       liveRequestCount: 0,
@@ -560,17 +565,24 @@ describe("estimateRun", () => {
       {
         ...neweggAdapter,
         buildSearchUrl: (q) => `search:${q}`,
-        parseSearchResults: (query) =>
-          query === "search:BX80768265KF-X1"
+        // Every search is answered at the last of its addresses.
+        strictSearch: {
+          isStrictEmpty: (url) => !url.endsWith(LAST),
+          otherSearchUrls: (q) => others.map((a) => `search:${q}${a}`),
+        },
+        parseSearchResults: (url) => {
+          const query = url.replace("search:", "").replace(LAST, "");
+          return query === "BX80768265KF-X1"
             ? []
-            : query === "search:BX80768265KF"
+            : query === "BX80768265KF"
               ? cards("T", 5, "Another CPU")
-              : query === "search:Intel Unlocked Desktop Processor"
+              : query === "Intel Unlocked Desktop Processor"
                 ? cards("N", 5, "Intel Unlocked Desktop Processor")
                 : [
                     ...cards("P", 12, "Intel Ultra 7 WF CPU"),
                     ...cards("R", 2, "CPU (Renewed)"),
-                  ],
+                  ];
+        },
         parseProductPage: () => ({
           barcode: "036000291452",
           additionalBarcodes: [],
@@ -599,12 +611,14 @@ describe("estimateRun", () => {
       namePages: count("/p/N"),
     }).toEqual({
       identity: 1,
-      searches: MAX_KNOWN_PART_NUMBERS + MAX_QUERY_ATTEMPTS + 1 + 1,
+      searches:
+        (MAX_KNOWN_PART_NUMBERS + MAX_QUERY_ATTEMPTS + 1 + 1) *
+        (1 + others.length),
       productPages: APART_PAGES + DEFAULT_OPTIONS.maxProbes + 1 + 1,
       cutPartNumberPages: APART_PAGES,
       namePages: NAME_PAGES,
     });
-    expect(asked).toHaveLength(28);
+    expect(asked).toHaveLength(98);
     expect(r).toMatchObject({ outcome: "not-found", failure: null });
   });
 

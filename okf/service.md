@@ -198,9 +198,10 @@ slug the image does not carry is refused before anything is bought. Behaviour:
 | `bh` | search, barcode first; a part number needs its brand | yes | 4 | `us` | 150 s | 3 | `www.bhphotovideo.com` |
 | `costco` | its product index | no | 4 | `us` | 280 s | 3 | `www.costco.com` |
 
-🔑 **Every field of the seam is required** but two,
-`barcodeAnswersMayBeUnrelated` and `marketplaceCodesMayBeTheSellers` (Newegg's
-only: a marketplace listing's model and barcode may be its seller's own), each
+🔑 **Every field of the seam is required** but three,
+`barcodeAnswersMayBeUnrelated`, `marketplaceCodesMayBeTheSellers` (Newegg's
+only: a marketplace listing's model and barcode may be its seller's own) and
+`strictSearch` (Newegg's only, below), each
 absent where it is not so. The next adapter must
 state an answer rather than inherit one: `querySupport` (including
 `barcodeIsSearchable` and `partNumberNeedsBrand`), `pacing`, `hosts`,
@@ -324,6 +325,15 @@ failure; and a listing of the item's brand stating a known part number, with no 
 published, goes to a person.
 Absent or `null` means nothing is known. A finding proven on Amazon carries the
 model its page states, which is where the next store's known part number comes from.
+
+**Newegg's "0 items" is asked another way.** Its page names the search that
+answered (`ResultMessage.RecallType`), and only `MultiSearch` is its full one: 101
+of 236 empty pages from the others held products when asked again. `strictSearch`
+tells such a page and gives the same search's seven other addresses, asked one at a
+time until one lists products or comes from the full search. Where none does, the
+search went unanswered: a miss is a failure, the run's retry asks Newegg again (such a
+page is never stored), and what is already in hand for the item is not lost to it.
+Each ask is a request, so an item can cost 98 pages there, against 27 elsewhere.
 
 **Every attempt is a request.** The meter counts each attempt sent to the
 vendor, retries, short bodies, timeouts and failures included, and reports
