@@ -8,7 +8,7 @@ import type {
   RetailerAdapter,
 } from "./types.js";
 import { ldJsonBlocks } from "../ld-json.js";
-import { isPreOwned } from "../ranking.js";
+import { isNotNew } from "../ranking.js";
 import { safeImageUrl } from "./types.js";
 
 /**
@@ -152,6 +152,16 @@ function firstPartyOf(classification: string | null): boolean | null {
   return null;
 }
 
+/**
+ * Whether a search card's product, or a page's own, states that it is not new.
+ * Seen on it: "new", "refurbished excellent" and "refurbished good".
+ *
+ * 🔴 Never `openBoxCondition`, nor the JSON-LD's `itemCondition`: a new
+ * product's page carries its open-box offers there.
+ */
+const statesSecondHand = (product: Json): boolean =>
+  strAt(obj(product, "condition"), "type")?.startsWith("refurbished") === true;
+
 /** What a search page's own rendered card says, where its JSON is silent. */
 interface HtmlCard {
   readonly title: string | null;
@@ -251,6 +261,7 @@ function toCandidate(
     // 🔑 Best Buy's look-alikes never reach here: a `dvsOnly` page answers
     // `[]` and an `isTermMatch: false` document is dropped.
     partialMatch: false,
+    secondHand: statesSecondHand(product),
   };
 }
 
@@ -352,6 +363,7 @@ interface PageProduct {
   readonly sellerName: string | null;
   /** `1P` Best Buy, `3P` a marketplace seller, `null` unstated. */
   readonly isFirstParty: boolean | null;
+  readonly secondHand: boolean;
 }
 
 /** The page's `schema.org/Product` nodes, in page order. */
@@ -476,6 +488,7 @@ function pageProduct(html: string): PageProduct | null {
       offerSeller ??
       (firstPartyOf(classification) === true ? "Best Buy" : null),
     isFirstParty: firstPartyOf(classification),
+    secondHand: mine.some(statesSecondHand),
   };
 }
 
@@ -504,6 +517,7 @@ export function parseProductPage(html: string): ParsedProduct | null {
     // Best Buy has no category reads (see `categoryReader`), so no listing is
     // placed in a category.
     category: null,
+    secondHand: product.secondHand,
   };
 }
 
@@ -515,7 +529,7 @@ export function readListingPage(html: string): ListingPageResult {
   }
   // 🔴 A refurbished copy is a listing of its own here, under the new product's
   // UPC: read, with no new price or stock, as Amazon's used-only page is.
-  const preOwned = isPreOwned(product.title ?? "");
+  const preOwned = isNotNew(product);
   // 🔴 An offer in stock always has a price, and a product page always says
   // something about its offer. Either gap is markup that moved, not a listing
   // with no price.

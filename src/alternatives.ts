@@ -105,6 +105,8 @@ export interface AlternativesInput {
   readonly probed: ReadonlyMap<string, ProbeOutcome>;
   /** The scoring context, so signals are derived rather than re-guessed. */
   readonly scoreInput: Omit<ScoreInput, "candidate">;
+  /** 🔴 Such a listing is offered without its price and stock, as a match is. */
+  readonly isSecondHand: (candidate: ParsedCandidate) => boolean;
 }
 
 /**
@@ -117,7 +119,7 @@ export interface AlternativesInput {
 export function alternativesFor(
   input: AlternativesInput,
 ): readonly ResolutionAlternative[] {
-  const { ranked, chosen, probed, scoreInput } = input;
+  const { ranked, chosen, probed, scoreInput, isSecondHand } = input;
   if (chosen === null) return [];
 
   const chosenSignals = new Set(
@@ -144,6 +146,7 @@ export function alternativesFor(
           ? "absent"
           : "disagreed";
 
+    const secondHand = isSecondHand(entry.candidate);
     // 🔴 Held to the gateway's limits, as the chosen listing is.
     out.push(
       withinEvidenceLimits({
@@ -152,8 +155,8 @@ export function alternativesFor(
         title: entry.candidate.title,
         brand: entry.candidate.brand,
         model: entry.candidate.model,
-        priceCents: entry.candidate.priceCents,
-        inStock: entry.candidate.inStock,
+        priceCents: secondHand ? null : entry.candidate.priceCents,
+        inStock: secondHand ? null : entry.candidate.inStock,
         isFirstParty: entry.candidate.isFirstParty,
         sellerName: entry.candidate.sellerName,
         retailerBarcode: probe?.retailerBarcode ?? null,

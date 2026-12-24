@@ -98,6 +98,11 @@ export interface ParsedCandidate {
    * that says nothing, or drops its look-alikes itself.
    */
   readonly partialMatch: boolean;
+  /**
+   * The retailer states, outside the title, that this copy is used, refurbished
+   * or open-box. Absent or `false`, the title decides: see `isNotNew`.
+   */
+  readonly secondHand?: boolean;
 }
 
 /** What a product page yields. */
@@ -228,6 +233,8 @@ export interface ParsedProduct {
    * leaves it out, and absent means exactly what it meant before it existed.
    */
   readonly model?: string | null;
+  /** As `ParsedCandidate.secondHand`, stated by the page of its own listing. */
+  readonly secondHand?: boolean;
 }
 
 /** One barcode a product page publishes, and the price of the item carrying it. */

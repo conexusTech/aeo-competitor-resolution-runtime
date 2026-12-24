@@ -50,7 +50,7 @@ import {
   brandAgrees,
   hasConclusiveCandidate,
   hasPartNumberEvidence,
-  isPreOwned,
+  isNotNew,
   looksLikePartNumber,
   namesThePartNumber,
   normalisePageModel,
@@ -277,8 +277,8 @@ export interface RememberedPage {
   /** Every barcode a probe found on it. */
   readonly barcodes: readonly string[];
   /**
-   * Whether its own title said it is not new. 🔴 Its search card may not, and
-   * the barcodes alone would prove it with that card's price.
+   * Whether it said it is not new. 🔴 Its search card may not, and the barcodes
+   * alone would prove it with that card's price.
    */
   readonly secondHand: boolean;
   /** The model it states, for a listing proven without reading it again. */
@@ -889,14 +889,18 @@ async function resolveCounted(
   /** The new listings whose page could not be read when last asked for. */
   const unreadNew = new Set<string>();
   /**
-   * Second-hand by the title of its search result, or of its page, read for this
-   * item or for an earlier one. 🔴 The one test of it: every choice below, and
-   * the evidence's price, asks this.
+   * Second-hand by what its search result says, or its page, read for this item
+   * or for an earlier one. 🔴 The one test of it: every choice below, and the
+   * evidence's price, asks this.
    */
-  const isSecondHand = (candidate: ParsedCandidate): boolean =>
-    isPreOwned(candidate.title) ||
-    isPreOwned(pages.get(candidate.url)?.title ?? "") ||
-    memory?.get(candidate.itemId)?.secondHand === true;
+  const isSecondHand = (candidate: ParsedCandidate): boolean => {
+    const page = pages.get(candidate.url);
+    return (
+      isNotNew(candidate) ||
+      (page !== undefined && isNotNew(page)) ||
+      memory?.get(candidate.itemId)?.secondHand === true
+    );
+  };
   /**
    * The same listings, the new ones before the second-hand, else in their order.
    *
@@ -979,7 +983,7 @@ async function resolveCounted(
     memory?.remember(
       candidate.itemId,
       published,
-      isPreOwned(product.title ?? ""),
+      isNotNew(product),
       product.model ?? null,
     );
     probed.set(candidate.url, published);
@@ -1076,6 +1080,7 @@ async function resolveCounted(
             chosen: entry.candidate,
             probed: probedSoFar,
             scoreInput: stageInput,
+            isSecondHand,
           }),
         };
       };
@@ -1220,7 +1225,8 @@ async function resolveCounted(
    *
    * `APART_PAGES` pages at most: the first listing of each answer that states
    * what was asked for, before the next question; then the others that do;
-   * then the rest, in the retailer's own order.
+   * then the rest. Of those that do, the retailer's own offers come first, a
+   * marketplace one carrying its seller's barcode; else the retailer's order.
    */
   const askApart = async (
     queries: readonly string[],
@@ -1231,6 +1237,13 @@ async function resolveCounted(
     const isExact = (candidate: ParsedCandidate): boolean =>
       isAskedFor(normalisePageModel(candidate.model ?? "")) &&
       brandAgrees(brand, candidate);
+    const exactOf = (listings: readonly ParsedCandidate[]) =>
+      listings
+        .filter(isExact)
+        .sort(
+          (a, b) =>
+            Number(b.isFirstParty === true) - Number(a.isFirstParty === true),
+        );
     let pagesLeft = APART_PAGES;
     const provenAmong = async (
       listings: readonly ParsedCandidate[],
@@ -1251,7 +1264,7 @@ async function resolveCounted(
           if (read === null || read === "gone") continue;
           page = read;
         }
-        if (isPreOwned(page.title ?? "")) continue;
+        if (isNotNew(page)) continue;
         const published = barcodesOn(page);
         const agreeing = agreeingIn(published);
         if (agreeing !== null) return evidenceApart(candidate, page, agreeing);
@@ -1288,12 +1301,12 @@ async function resolveCounted(
           !isSecondHand(candidate) &&
           (!candidate.partialMatch || isExact(candidate)),
       );
-      const proven = await provenAmong(openable.filter(isExact).slice(0, 1));
+      const proven = await provenAmong(exactOf(openable).slice(0, 1));
       if (proven !== null) return proven;
       found.push(...openable);
     }
     return provenAmong([
-      ...found.filter(isExact),
+      ...exactOf(found),
       ...found.filter((candidate) => !isExact(candidate)),
     ]);
   };
@@ -1714,6 +1727,7 @@ async function resolveCounted(
           ],
         ]),
         scoreInput: rankInput,
+        isSecondHand,
       }),
     };
   }
@@ -1744,6 +1758,7 @@ async function resolveCounted(
         chosen: entry.candidate,
         probed: probeOutcomes,
         scoreInput: rankInput,
+        isSecondHand,
       }),
     };
   };
@@ -1935,6 +1950,7 @@ async function resolveCounted(
         chosen: unverifiable.candidate,
         probed: probeOutcomes,
         scoreInput: rankInput,
+        isSecondHand,
       }),
     };
   }
@@ -2035,6 +2051,7 @@ async function resolveCounted(
       chosen: proposal.candidate,
       probed: probeOutcomes,
       scoreInput: rankInput,
+      isSecondHand,
     }),
   };
 }

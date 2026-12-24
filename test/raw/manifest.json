@@ -1110,6 +1110,94 @@
         "distilled": "Distilled by scripts/distil-category.mjs (amazon): only the results container, each result cell (its ASIN, title, image, offered price and any Currently unavailable), the no-results widget and the shown page are kept. The adapter's search parse, product-page parse (barcode and model), listing reading and category reader were proven to give identical output on the raw capture and on this file; session values do not survive by construction."
       },
       "gzBytes": 449
+    },
+    {
+      "name": "newegg-search-used-refurbished-and-new",
+      "why": "one part number answered by three listings: a new marketplace one, a used one ($503.52, type 7) and a refurbished one ($649.99, type 2), no title saying which",
+      "facts": {
+        "url": "https://www.newegg.com/p/pl?d=GV-R907XGAMINGOCICE-16GD",
+        "query": "GV-R907XGAMINGOCICE-16GD",
+        "candidates": 3,
+        "productTypes": [1, 7, 2],
+        "capturedOn": "2026-12-24",
+        "capturedThrough": "the vendor, by the lead's session (trial of resolution-asks-by-what-another-store-proved)",
+        "distilled": "Distilled by scripts/distil-category.mjs: only the embedded state fields the adapter reads (each card and the page's own item, with the type of copy it states, TotalItemCount, the breadcrumb stores), the rendered pagination marker, the breadcrumb links and the condition a product page shows are kept, and the category reader at pages 1, 2, 3, 6, 20 and 21, the search parse and both product-page parses were proven to give identical output on the raw capture and on this file. No session value survives by construction."
+      },
+      "gzBytes": 646
+    },
+    {
+      "name": "newegg-pdp-used-good",
+      "why": "the used listing's own page: Newegg shows \"Used - Good\" beside a title that says nothing of it, and states type 7 with IsNew, IsRefurbished and IsOpenBoxed all false",
+      "facts": {
+        "itemId": "9UC14-932-823",
+        "barcode": "889523055311",
+        "productType": 7,
+        "shown": "Used - Good",
+        "statedPriceCents": 50352,
+        "inStock": false,
+        "capturedOn": "2026-12-24",
+        "capturedThrough": "the vendor, by the lead's session (trial of resolution-asks-by-what-another-store-proved)",
+        "distilled": "Distilled by scripts/distil-category.mjs: only the embedded state fields the adapter reads (each card and the page's own item, with the type of copy it states, TotalItemCount, the breadcrumb stores), the rendered pagination marker, the breadcrumb links and the condition a product page shows are kept, and the category reader at pages 1, 2, 3, 6, 20 and 21, the search parse and both product-page parses were proven to give identical output on the raw capture and on this file. No session value survives by construction."
+      },
+      "gzBytes": 733
+    },
+    {
+      "name": "newegg-category-workstation-motherboards-p6",
+      "why": "the last page of a Newegg subcategory (Workstation Motherboards, SubCategory/ID-355): 20 priced cards, 18 of them refurbished or used by their type and none by their title",
+      "facts": {
+        "url": "https://www.newegg.com/Workstation-Motherboards/SubCategory/ID-355/Page-6",
+        "products": 20,
+        "pagination": "6/6",
+        "totalItemCount": 203,
+        "capturedOn": "2026-12-21",
+        "capturedThrough": "the vendor, by a category read's captures",
+        "distilled": "Distilled by scripts/distil-category.mjs: only the embedded state fields the adapter reads (each card and the page's own item, with the type of copy it states, TotalItemCount, the breadcrumb stores), the rendered pagination marker, the breadcrumb links and the condition a product page shows are kept, and the category reader at pages 1, 2, 3, 6, 20 and 21, the search parse and both product-page parses were proven to give identical output on the raw capture and on this file. No session value survives by construction."
+      },
+      "gzBytes": 1955
+    },
+    {
+      "name": "bestbuy-search-upc-refurbished",
+      "why": "a barcode search answered by one listing, whose own condition is \"refurbished excellent\"",
+      "facts": {
+        "query": "195553912112",
+        "candidates": 1,
+        "itemId": "13419554",
+        "condition": "refurbished excellent",
+        "statedPriceCents": 10999,
+        "capturedOn": "2026-12-24",
+        "capturedThrough": "the vendor, country us, by the lead's session (diagnosis of bestbuy-refurbished-is-not-a-new-price)",
+        "distilled": "Distilled by scripts/distil-bestbuy.mjs: only the fields the adapter reads are kept (the GraphQL search and product results, the JSON-LD Product's sku, UPC and seller, and each rendered card's link, title and price), and the adapter's three parsers were proven to give identical output on the raw capture and on this file. Every session value the raw page carried — the vendor's egress addresses in x-forwarded-for, the visitor token, cookies (SID, CTT, __gpi, s_ecid) and analytics ids — is gone by construction, and test/bestbuy-fixtures.spec.ts checks that none remains. Each listing's own condition is kept too, and beside it the open-box offers and their itemCondition, which the adapter does not read."
+      },
+      "gzBytes": 1002
+    },
+    {
+      "name": "bestbuy-pdp-refurbished",
+      "why": "that listing's own page: its condition is \"refurbished excellent\"",
+      "facts": {
+        "url": "https://www.bestbuy.com/product/asus-tuf-gaming-b650m-plus-wifi-amd-b650-am5-ddr5-microatx-desktop-motherboard/JJG7VW7YY9",
+        "sku": "13419554",
+        "barcode": "195553912112",
+        "condition": "refurbished excellent",
+        "capturedOn": "2026-12-24",
+        "capturedThrough": "the vendor, country us, by the lead's session (diagnosis of bestbuy-refurbished-is-not-a-new-price)",
+        "distilled": "Distilled by scripts/distil-bestbuy.mjs: only the fields the adapter reads are kept (the GraphQL search and product results, the JSON-LD Product's sku, UPC and seller, and each rendered card's link, title and price), and the adapter's three parsers were proven to give identical output on the raw capture and on this file. Every session value the raw page carried — the vendor's egress addresses in x-forwarded-for, the visitor token, cookies (SID, CTT, __gpi, s_ecid) and analytics ids — is gone by construction, and test/bestbuy-fixtures.spec.ts checks that none remains. Each listing's own condition is kept too, and beside it the open-box offers and their itemCondition, which the adapter does not read."
+      },
+      "gzBytes": 737
+    },
+    {
+      "name": "bestbuy-pdp-new-with-open-box-offers",
+      "why": "a new product's page that also carries its open-box offers, UsedCondition in its JSON-LD: the listing's own condition is \"new\"",
+      "facts": {
+        "url": "https://www.bestbuy.com/product/asus-vivobook-go-14-14-fhd-laptop-intel-processor-n50-2023-4gb-memory-128gb-storage-mixed-black/JJGHGSRH3T",
+        "sku": "6681026",
+        "condition": "new",
+        "priceCents": 18999,
+        "inStock": true,
+        "capturedOn": "2026-12-24",
+        "capturedThrough": "the vendor, country us, by the lead's session (diagnosis of bestbuy-refurbished-is-not-a-new-price)",
+        "distilled": "Distilled by scripts/distil-bestbuy.mjs: only the fields the adapter reads are kept (the GraphQL search and product results, the JSON-LD Product's sku, UPC and seller, and each rendered card's link, title and price), and the adapter's three parsers were proven to give identical output on the raw capture and on this file. Every session value the raw page carried — the vendor's egress addresses in x-forwarded-for, the visitor token, cookies (SID, CTT, __gpi, s_ecid) and analytics ids — is gone by construction, and test/bestbuy-fixtures.spec.ts checks that none remains. Each listing's own condition is kept too, and beside it the open-box offers and their itemCondition, which the adapter does not read."
+      },
+      "gzBytes": 745
     }
   ]
 }

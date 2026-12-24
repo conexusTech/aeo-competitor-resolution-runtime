@@ -24,7 +24,7 @@ import type {
   QuerySupport,
   RetailerAdapter,
 } from "./types.js";
-import { isPreOwned } from "../ranking.js";
+import { isNotNew } from "../ranking.js";
 import { safeImageUrl } from "./types.js";
 
 const INITIAL_STATE_ANCHOR = "window.__initialState__ =";
@@ -93,6 +93,20 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object"
     ? (value as Record<string, unknown>)
     : null;
+}
+
+/**
+ * Whether a card's `ItemCell`, or a page's `ItemDetail`, states a copy that is
+ * not new. What Newegg writes beside each type, on the saved pages: 2
+ * "Refurbished", 3 and 4 "Open Box", 5 "Used - Like New", 6 "Used - Very Good",
+ * 7 "Used - Good", 8 "Used - Acceptable", and nothing beside 1.
+ *
+ * 🔴 The type, never `IsNew`, `IsRefurbished` and `IsOpenBoxed`: all three are
+ * false on a used copy. Type 1, none, or one not seen leaves it to the title.
+ */
+function statesSecondHand(item: Record<string, unknown> | null): boolean {
+  const type = asRecord(item?.["Feature"])?.["ProductType"];
+  return typeof type === "number" && type >= 2 && type <= 8;
 }
 
 /**
@@ -197,6 +211,7 @@ export function parseSearchResults(html: string): ParsedCandidate[] | null {
       // looks like.
       isFirstParty: sellerName === null,
       sellerName,
+      secondHand: statesSecondHand(cell),
     });
   }
 
@@ -228,6 +243,7 @@ export function parseProductPage(html: string): ParsedProduct | null {
   if (!html.includes(BARCODE_KEY)) return null;
   const match = BARCODE_FIELD.exec(html);
   const raw = match?.[1] ?? null;
+  const detail = itemDetail(html);
   return {
     // Verbatim — the retailer zero-pads inconsistently and normalising here
     // would discard the evidence of what it actually said.
@@ -235,12 +251,13 @@ export function parseProductPage(html: string): ParsedProduct | null {
     additionalBarcodes: [],
     priceCents: null,
     inStock: null,
-    title: titleOf(itemDetail(html)),
+    title: titleOf(detail),
     sellerName: null,
     // Not read from the page: the search cell's answer stands.
     isFirstParty: null,
     unverifiableReason: null,
     category: breadcrumbCategory(html),
+    secondHand: statesSecondHand(detail),
   };
 }
 
@@ -377,7 +394,10 @@ export function readListingPage(html: string): ListingPageResult {
   // something about its offer. Either gap is markup that moved, and filing it
   // as "no price" would be a claim about the retailer made on our own parse.
   // 🔴 A second-hand copy is a listing of its own: no new price, no new stock.
-  const preOwned = isPreOwned(titleOf(detail) ?? "");
+  const preOwned = isNotNew({
+    title: titleOf(detail),
+    secondHand: statesSecondHand(detail),
+  });
   if (!preOwned && priceCents === null && inStock !== false) {
     return {
       kind: "unreadable-offer",
@@ -537,7 +557,7 @@ export function readCategoryPage(html: string, n: number): CategoryPageResult {
         typeof price === "number" &&
         Number.isFinite(price) &&
         price > 0 &&
-        !isPreOwned(titleOf(cell) ?? "")
+        !isNotNew({ title: titleOf(cell), secondHand: statesSecondHand(cell) })
           ? Math.round(price * 100)
           : null,
       inStock: typeof stock === "boolean" ? stock : null,

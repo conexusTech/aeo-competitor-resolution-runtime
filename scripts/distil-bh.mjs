@@ -196,7 +196,13 @@ function distilLd(html) {
     }
     for (const node of Array.isArray(parsed) ? parsed : [parsed]) {
       if (!isObj(node) || node["@type"] !== "Product") continue;
-      const kept = pick(node, { "@type": true, url: true, mpn: true, ...GTIN });
+      const kept = pick(node, {
+        "@type": true,
+        url: true,
+        mpn: true,
+        offers: (v) => pick(v, { itemCondition: true }),
+        ...GTIN,
+      });
       out.push(
         `<script type="application/ld+json">${JSON.stringify(kept)}</script>`,
       );

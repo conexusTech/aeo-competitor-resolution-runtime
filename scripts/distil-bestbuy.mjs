@@ -64,6 +64,7 @@ const fields = (keys) => (v) => pick(v, keys);
 const searchProduct = fields({
   skuId: true,
   brand: true,
+  condition: fields({ type: true }),
   name: fields({ short: true }),
   price: fields({ customerPrice: true, displayableCustomerPrice: true }),
   url: fields({ skuSpecificUrl: true, pdp: true }),
@@ -122,6 +123,12 @@ const specificationGroups = (groups) =>
 const productBySkuId = fields({
   skuId: true,
   upc: true,
+  condition: fields({ type: true }),
+  // The open-box offers of a new product, which the adapter does not read —
+  // kept so a fixture can prove it does not.
+  buyingOptions: each(
+    fields({ product: fields({ skuId: true, openBoxCondition: true }) }),
+  ),
   specificationGroups,
   name: fields({ short: true }),
   price: fields({ customerPrice: true, displayableCustomerPrice: true }),
@@ -175,7 +182,10 @@ function distilLd(html) {
                 )
                 .map(fields({ name: true, value: true }))
             : props,
-        offers: each(fields({ seller: fields({ name: true }) })),
+        // `itemCondition` is not read: a new product's open-box offers say used.
+        offers: each(
+          fields({ seller: fields({ name: true }), itemCondition: true }),
+        ),
       });
       out.push(
         `<script type="application/ld+json">${JSON.stringify(kept)}</script>`,

@@ -37,6 +37,20 @@ Rank three qualifying candidates, report one, and read the alternatives.
 
 The other two, in descending score order, the best first.
 
+### Check: alternatives-second-hand-has-no-price
+
+**Requirement:** A second-hand runner-up shows no price
+**Surface:** `alternativesFor`
+**Automated:** test/alternatives.spec.ts; test/second-hand-is-read-by-its-condition.spec.ts
+
+**Do**
+
+Offer a second-hand runner-up with a price; then replay Newegg's answer for the RX 9070 XT to each of its five ends: proven by the barcode search, from an earlier item's page, or by its own page, and shown to a person with no barcode or with another product's.
+
+**Expect**
+
+It is offered, with `priceCents` and `inStock` null. In the replay the used ($503.52) and refurbished ($649.99) runners-up show neither, and the new one keeps both where it is a runner-up. 🔴 Mutations: passing either value through, and leaving the test out at any one of the five ends, each redden a named test.
+
 ### Check: alternatives-exclude-the-chosen
 
 **Requirement:** A resolution that chose a candidate offers the runners-up

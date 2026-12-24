@@ -293,6 +293,7 @@ describe("parseProductPage", () => {
       // The page's `seller.classification`: `1P`.
       isFirstParty: true,
       unverifiableReason: null,
+      secondHand: false,
       // Best Buy has no category reads, so no listing is placed in one.
       category: null,
     });

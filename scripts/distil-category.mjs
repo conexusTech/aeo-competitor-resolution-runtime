@@ -69,12 +69,27 @@ const NEWEGG_PRODUCT = fields({
     Model: true,
     FinalPrice: true,
     Instock: true,
+    Feature: fields({ ProductType: true }),
     Description: fields({ Title: true, UrlKeywords: true }),
     Seller: fields({ SellerName: true }),
     ItemManufactory: fields({ Manufactory: true }),
     NewImage: fields({ ImageName: true }),
   }),
 });
+
+/** What a product page is read for. */
+const NEWEGG_DETAIL = fields({
+  Item: true,
+  ParentItem: true,
+  UPCCode: true,
+  FinalPrice: true,
+  Instock: true,
+  Feature: fields({ ProductType: true }),
+  Description: fields({ Title: true }),
+});
+const NEWEGG_BREADCRUMBS = /class="breadcrumbs"><ol>[\s\S]{0,8000}?<\/ol>/;
+/** Newegg's own words for the type, not read: they say what a number means. */
+const NEWEGG_CONDITION = /class="product-condition"><strong>[^<]*<\/strong>/;
 
 const NEWEGG_PAGINATION =
   /list-tool-pagination-text">Page(?:<!-- -->)?\s*<strong>\d+(?:<!-- -->)?\/(?:<!-- -->)?\d+<\/strong>/;
@@ -83,11 +98,15 @@ function distilNewegg(html) {
   const state = newegg.extractInitialState(html);
   if (state === null) throw new Error("no embedded state");
   const kept = pick(state, {
+    ItemDetail: NEWEGG_DETAIL,
     Products: each(NEWEGG_PRODUCT),
     TotalItemCount: true,
     Breadcrumbs: each(fields({ Name: true, StoreId: true, StoreType: true })),
   });
   const pagination = NEWEGG_PAGINATION.exec(html)?.[0] ?? "";
+  const ofThePage = [NEWEGG_BREADCRUMBS, NEWEGG_CONDITION].flatMap(
+    (element) => element.exec(html)?.[0] ?? [],
+  );
   // The state is JSON, so `</script>` cannot occur inside it once escaped.
   const json = JSON.stringify(kept).replace(/<\//g, "<\\/");
   return (
@@ -97,13 +116,14 @@ function distilNewegg(html) {
     // The marker starts inside its element's class attribute, so it is
     // reopened there: `<div class="list-tool-pagination-text">Page …</strong>`.
     (pagination === "" ? "" : `<div class="${pagination}</div>`) +
+    ofThePage.map((element) => `<div ${element}</div>`).join("") +
     "</body></html>"
   );
 }
 
 const neweggParses = (body) =>
   JSON.stringify({
-    category: [1, 2, 3, 20, 21].map((n) => newegg.readCategoryPage(body, n)),
+    category: [1, 2, 3, 6, 20, 21].map((n) => newegg.readCategoryPage(body, n)),
     search: newegg.parseSearchResults(body),
     reading: newegg.readListingPage(body),
     product: newegg.parseProductPage(body),

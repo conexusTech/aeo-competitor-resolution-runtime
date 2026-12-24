@@ -685,13 +685,13 @@ const SESSION_MARKERS: readonly RegExp[] = [
 const leaks = (body: string): string[] =>
   SESSION_MARKERS.filter((m) => m.test(body)).map(String);
 
-describe("the committed Newegg and Amazon category pages", () => {
+describe("the committed Newegg pages and Amazon category pages", () => {
   const names = readdirSync(fileURLToPath(new URL("./raw/", import.meta.url)))
-    .filter((n) => /^(newegg-category|amazon-grid)-/.test(n))
+    .filter((n) => /^(newegg|amazon-grid)-/.test(n))
     .map((n) => n.replace(/\.html\.gz$/, ""));
 
   it("🔴 carry no session value", () => {
-    expect(names).toHaveLength(5);
+    expect(names).toHaveLength(8);
     for (const name of names)
       expect([name, leaks(raw(name))]).toEqual([name, []]);
   });

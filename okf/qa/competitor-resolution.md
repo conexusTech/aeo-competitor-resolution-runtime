@@ -2582,6 +2582,72 @@ turns at least one of these.
 
 ---
 
+### Check: resolution-second-hand-by-its-stated-condition
+
+**Requirement:** A listing the store says is used is second-hand, whatever its title says
+**Surface:** `parseSearchResults` and `parseProductPage` at Newegg, Best Buy and B&H; `isNotNew`
+**Automated:** `test/second-hand-is-read-by-its-condition.spec.ts` — "Newegg's type of copy", "Best Buy's condition of the listing", "B&H's condition of the listing"
+
+**Do**
+
+```bash
+npx vitest run test/second-hand-is-read-by-its-condition.spec.ts -t "'s type of copy|'s condition of the listing"
+```
+
+**Expect**
+
+All pass. Newegg's real answer for one part number is a new card, a used one (type 7)
+and a refurbished one (type 2), and no title says which. Types 2 to 8 are second-hand
+on the card and on the page; 1, 0, 9 and none are not, unless the title says so. Best
+Buy's "refurbished excellent" counts with the title's words taken out. ⚠️ B&H's
+non-new values are schema.org's: every page captured states `NewCondition`. 🔴
+Mutations: a range ending at 7 or starting at 3, and dropping any one store's
+condition, each redden a named test.
+
+---
+
+### Check: resolution-open-box-offer-is-not-the-listing
+
+**Requirement:** A listing the store says is used is second-hand, whatever its title says
+**Surface:** the Best Buy adapter
+**Automated:** `test/second-hand-is-read-by-its-condition.spec.ts` — "a new product keeps its price, whatever its open-box offers"
+
+**Do**
+
+```bash
+npx vitest run test/second-hand-is-read-by-its-condition.spec.ts -t "whatever its open-box offers"
+```
+
+**Expect**
+
+One passes. The page's JSON-LD says `UsedCondition` and three of its buying options
+are open-box, and it reads as new, $189.99 and in stock.
+
+---
+
+### Check: resolution-used-listing-is-never-the-new-price
+
+**Requirement:** A listing the store says is used is second-hand, whatever its title says
+**Surface:** `resolveItem`, by another store's part number and by the client's own
+**Automated:** `test/second-hand-is-read-by-its-condition.spec.ts` — "a run at Newegg, over its real answer for the RX 9070 XT"; `test/known-at-another-store.spec.ts` — "stated used by its card", "stated used by its page"
+
+**Do**
+
+```bash
+npx vitest run test/second-hand-is-read-by-its-condition.spec.ts -t "over its real answer" && npx vitest run test/known-at-another-store.spec.ts -t "stated used by its"
+```
+
+**Expect**
+
+All pass. The new listing is proven at $1,339.98 and neither other page is opened. With
+its page unread the item fails and is asked again, never filed at $503.52 or $649.99.
+Where it is another product, the used one is the match, with no price and no stock.
+Where only the used listing's page states it, the known part number proves nothing by
+it and a later item of the run remembers it. 🔴 Mutations: ignoring the condition in
+the first pick, in the known stage or in the run's memory each redden a named test.
+
+---
+
 ### Check: resolution-new-before-refurbished
 
 **Requirement:** A new listing is proven before a refurbished one under the same barcode
@@ -3208,8 +3274,10 @@ All pass. A listing that is second-hand by its card or its page, no longer sold,
 another barcode's, a partial answer naming nothing, or off the store's own site
 proves nothing, and the item stays a clean miss. Two pages in all: each value's first
 listing of the item's brand that states it, then the others that do, then the store's
-own order; a page an earlier item of the run read is free. 🔴 Mutations: accepting any
-of those listings, and one page or three, each redden a named test.
+own order; of those that state it, the store's own offer comes before a marketplace
+one. A page an earlier item of the run read is free. 🔴 Mutations: accepting any of
+those listings, one page or three, and the store's order alone each redden a named
+test.
 
 ---
 

@@ -304,6 +304,18 @@ export function isPreOwned(title: string): boolean {
   return NOT_NEW.some((mark) => mark.test(spaced));
 }
 
+/**
+ * Whether a listing is not new, by the condition its retailer states or, where
+ * it states none, by its title. 🔴 The one test of it: Newegg's title says so on
+ * 3 of 137 such listings.
+ */
+export function isNotNew(listing: {
+  readonly title: string | null;
+  readonly secondHand?: boolean;
+}): boolean {
+  return listing.secondHand === true || isPreOwned(listing.title ?? "");
+}
+
 /** A signal the scorer can credit. The keys of `WEIGHTS`, and nothing else. */
 export type ScoreSignal = keyof typeof WEIGHTS;
 

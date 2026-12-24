@@ -98,6 +98,14 @@ the data, and is recorded as one.
 **Checked by:** alternatives-refuse-below-the-floor
 **Checked by:** alternatives-refuse-without-part-number-evidence
 
+#### Scenario: A second-hand runner-up shows no price
+
+- GIVEN a runner-up that is refurbished, open-box or used
+- WHEN alternatives are collected
+- THEN it is offered with no price and no stock figure, as a chosen one is filed
+
+**Checked by:** alternatives-second-hand-has-no-price
+
 #### Scenario: A run that resolved nothing offers nothing
 
 - GIVEN a resolution with no match

@@ -12,7 +12,7 @@ import type {
   RetailerAdapter,
 } from "./types.js";
 import { ldJsonBlocks } from "../ld-json.js";
-import { isPreOwned } from "../ranking.js";
+import { isNotNew, isPreOwned } from "../ranking.js";
 import { safeImageUrl } from "./types.js";
 
 /**
@@ -378,6 +378,7 @@ interface PageItem {
   readonly title: string | null;
   /** The leaf of the item's primary category path, or `null`. */
   readonly category: ListingCategory | null;
+  readonly secondHand: boolean;
 }
 
 /**
@@ -426,6 +427,12 @@ function ldProducts(html: string): Json[] {
   }
   return out;
 }
+
+/**
+ * The conditions that are not new, in schema.org's words. ⚠️ B&H's whole pages
+ * all state `NewCondition` (9 of 9): no page of a used item was ever captured.
+ */
+const NOT_NEW_CONDITION = /\/(?:Used|Refurbished|Damaged)Condition$/;
 
 /**
  * A rendered "UPC:" line, its value trimmed by the caller.
@@ -487,6 +494,7 @@ function pageItem(html: string): PageItem | null {
   const own: string[] = [];
   const others: string[] = [];
   let hasUpcField = false;
+  let secondHand = false;
   for (const group of ["overview", "specifications"]) {
     for (const entry of arr(obj(item, group), "items")) {
       if (!isObj(entry) || !("upc" in entry)) continue;
@@ -499,6 +507,9 @@ function pageItem(html: string): PageItem | null {
   for (const node of ld) {
     const url = strAt(node, "url");
     if (url !== null && !url.includes(`/${skuNo}-`)) continue;
+    secondHand ||= NOT_NEW_CONDITION.test(
+      strAt(obj(node, "offers"), "itemCondition") ?? "",
+    );
     for (const field of ["gtin", "gtin8", "gtin12", "gtin13", "gtin14"]) {
       if (!(field in node)) continue;
       hasUpcField = true;
@@ -523,6 +534,7 @@ function pageItem(html: string): PageItem | null {
     inStock: inStockOf(item),
     title: strAt(core, "shortDescription"),
     category: categoryOf(item),
+    secondHand,
   };
 }
 
@@ -555,6 +567,7 @@ export function parseProductPage(html: string): ParsedProduct | null {
     unverifiableReason:
       page.upcs.length === 0 && page.discontinued ? DISCONTINUED_NO_UPC : null,
     category: page.category,
+    secondHand: page.secondHand,
   };
 }
 
@@ -614,7 +627,7 @@ export function readListingPage(html: string): ListingPageResult {
   // price it WITHHOLDS (MAP) or no longer has (discontinued) is not: it is
   // the page's answer, and it reads as no price rather than a failed reading.
   // 🔴 A second-hand copy is a listing of its own: no new price, no new stock.
-  const preOwned = isPreOwned(page.title ?? "");
+  const preOwned = isNotNew(page);
   if (
     !preOwned &&
     page.priceCents === null &&

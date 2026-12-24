@@ -1079,6 +1079,26 @@ Where only Amazon's page says "(Renewed)", the run and the read both have no
 price. 🔴 Mutations: dropping the test at any one competitor turns that
 competitor's check red.
 
+### Check: listing-reads-stated-condition-has-no-new-price
+
+**Requirement:** A refurbished listing is read as having no new price or stock, at every competitor
+**Surface:** `readListingPage` at Newegg, Best Buy and B&H
+**Automated:** `test/second-hand-is-read-by-its-condition.spec.ts` — "marks the page Newegg calls Used - Good", "marks the card and the page, were the title silent", "a daily read of a page stating"
+
+**Do**
+
+```bash
+npx vitest run test/second-hand-is-read-by-its-condition.spec.ts -t "Newegg calls Used|were the title silent|a daily read of a page stating"
+```
+
+**Expect**
+
+All pass. Newegg's real page of 9UC14-932-823, which shows "Used - Good" and $503.52,
+is a page with its item id, barcode and category and with `priceCents` and `inStock`
+null. So are Best Buy's refurbished page with the title's words taken out, and a B&H
+page stating `UsedCondition`, `RefurbishedCondition` or `DamagedCondition`. 🔴 Mutation: judging any one of
+them by the title alone turns its test red.
+
 ### Check: listing-reads-unread-title-keeps-its-price
 
 **Requirement:** A refurbished listing is read as having no new price or stock, at every competitor

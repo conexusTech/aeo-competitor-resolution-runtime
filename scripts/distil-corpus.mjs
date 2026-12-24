@@ -118,6 +118,9 @@ function trimItemCell(cell) {
       if (k in cell.Description) out.Description[k] = cell.Description[k];
     }
   }
+  if (cell.Feature && typeof cell.Feature === "object") {
+    out.Feature = { ProductType: cell.Feature.ProductType ?? null };
+  }
   if (cell.Seller && typeof cell.Seller === "object") {
     out.Seller = { SellerName: cell.Seller.SellerName ?? null };
   }

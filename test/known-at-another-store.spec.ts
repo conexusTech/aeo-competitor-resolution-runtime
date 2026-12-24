@@ -426,6 +426,26 @@ describe("two pages in all, and only a proof ends the item", () => {
     expect(plain.opened()).toEqual(["CABLE", "SECOND"]);
   });
 
+  it("🔴 the store's own offer before a marketplace one, of those that state it", async () => {
+    const market = { isFirstParty: false, sellerName: "GreenElectronics" };
+    const answers = [
+      exact("M1", market),
+      exact("UNSTATED", { isFirstParty: null }),
+      card("OWN-OTHER"),
+      exact("OWN"),
+      exact("OWN2"),
+    ];
+    const shop = retailer(NO_BARCODE, { [FULL]: answers }, { OWN: page(UPC) });
+    expect((await shop.resolve(known)).match?.itemId).toBe("OWN");
+    expect(shop.opened()).toEqual(["OWN"]);
+
+    // Proving nothing, the second page is the next of its own; and one that
+    // does not state the part number is never put first for being its own.
+    const unproven = retailer(NO_BARCODE, { [FULL]: answers });
+    await unproven.resolve(known);
+    expect(unproven.opened()).toEqual(["OWN", "OWN2"]);
+  });
+
   it("one page for each value's first exact listing, before the next is asked", async () => {
     // `H390` is a name several products share; the full part number is not.
     const both = { ...CLIENT, knownPartNumbers: ["H390", FULL] };
@@ -447,6 +467,8 @@ describe("two pages in all, and only a proof ends the item", () => {
   it.each([
     ["second-hand by its card", { title: "AMD Ryzen (Renewed)" }, page(UPC)],
     ["second-hand by its page", {}, page(UPC, { title: "Ryzen, Refurbished" })],
+    ["stated used by its card", { secondHand: true }, page(UPC)],
+    ["stated used by its page", {}, page(UPC, { secondHand: true })],
     ["no longer sold", {}, "gone"],
     ["another barcode's", {}, page(OTHER_UPC)],
     ["a partial answer naming nothing", { partialMatch: true }, page(UPC)],
@@ -464,7 +486,9 @@ describe("two pages in all, and only a proof ends the item", () => {
       // 🔴 Answered, every one of them: a clean miss, never a failure.
       expect(r.failure).toBeNull();
       expect(shop.opened()).toEqual(
-        "title" in over || "url" in over || "partialMatch" in over ? [] : ["L"],
+        ["title", "url", "partialMatch", "secondHand"].some((k) => k in over)
+          ? []
+          : ["L"],
       );
     },
   );

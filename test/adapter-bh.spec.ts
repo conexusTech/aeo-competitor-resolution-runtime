@@ -327,6 +327,7 @@ describe("parseProductPage", () => {
       sellerName: "B&H Photo",
       isFirstParty: true,
       unverifiableReason: null,
+      secondHand: false,
       category: MICE_AND_TOUCHPADS,
     });
   });
@@ -363,6 +364,7 @@ describe("parseProductPage", () => {
       isFirstParty: true,
       // 🔑 Why it has no barcode, on the evidence a reviewer reads.
       unverifiableReason: "discontinued at B&H, no UPC published",
+      secondHand: false,
       category: COMPUTER_SPEAKERS,
     });
     expect(

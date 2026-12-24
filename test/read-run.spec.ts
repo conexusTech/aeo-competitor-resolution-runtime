@@ -566,6 +566,7 @@ describe("the adapter reads a product page it already knows", () => {
       sellerName: null,
       isFirstParty: null,
       unverifiableReason: null,
+      secondHand: false,
       category: {
         id: "sub-696",
         name: "TV Mounts & Install Accessories",

@@ -184,6 +184,20 @@ Read each competitor's committed page 1 with "Refurbished" put before its first 
 
 That card has `priceCents: null`, and every other card is as before. The walk then reads its listing from its own page, as `category-walk-missing-or-unpriced-falls-back` proves for any card with no price. 🔴 Mutation: dropping the test at any one competitor turns its check red.
 
+### Check: category-read-newegg-typed-card-has-no-price
+
+**Requirement:** A second-hand card shows no price
+**Surface:** `neweggAdapter.categoryReader.readCategoryPage`
+**Automated:** test/second-hand-is-read-by-its-condition.spec.ts
+
+**Do**
+
+Read the real last page of Newegg's Workstation Motherboards, 20 priced cards of which 18 are typed refurbished or used and none says so in its title.
+
+**Expect**
+
+Every card is listed, and only the two typed new have a price. With the type taken away all 20 do. 🔴 Mutation: judging a card by its title alone turns this red.
+
 ### Check: category-read-bh-past-the-end
 
 **Requirement:** The page past the last is the end of the category

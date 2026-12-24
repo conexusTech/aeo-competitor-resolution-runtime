@@ -610,6 +610,15 @@ terms forbid this use.
 
 **Checked by:** resolution-refurbished-has-no-new-price, resolution-used-for-is-not-second-hand
 
+#### Scenario: A listing the store says is used is second-hand, whatever its title says
+- GIVEN a listing whose title says nothing of its condition, which Newegg types refurbished, open-box or used, whose own condition at Best Buy is refurbished, or whose own page at B&H states a condition that is not new
+- WHEN a run or a daily read meets it, on a search result, on its own page or as a listing an earlier item opened
+- THEN it is second-hand in every choice and every price, exactly as one whose title says so
+- AND a type Newegg does not state, or one never seen, leaves it to the title
+- AND a new Best Buy product keeps its price, whatever open-box offers its page carries
+
+**Checked by:** resolution-second-hand-by-its-stated-condition, resolution-open-box-offer-is-not-the-listing, resolution-used-listing-is-never-the-new-price
+
 #### Scenario: A new listing is proven before a refurbished one under the same barcode
 - GIVEN a barcode search that returns a new listing and a refurbished one, both publishing the barcode
 - WHEN a run resolves the item
@@ -785,7 +794,7 @@ the largest, about 3 MB.
 #### Scenario: What another store proved decides what is asked, never what is proven
 - GIVEN an item whose barcode another store's page proved, and the part numbers that store states for it, at most two
 - WHEN the item is resolved at the next store, and its barcode proves nothing there
-- THEN each of them is searched as it is written, before the client's own part number, and at most two product pages are opened for them: a listing of the item's brand stating one of them first, then the store's own order
+- THEN each of them is searched as it is written, before the client's own part number, and at most two product pages are opened for them: a listing of the item's brand stating one of them first, the store's own offer before a marketplace seller's, then the store's own order
 - AND the item ends there only where a page publishes its barcode, on a listing that is new and still sold
 - AND none is asked twice, whether as what the client's row says, as the other one, or as the barcode in another width, and none under 4 letters or digits is asked
 - AND a job whose values are not a list of at most two part numbers, or whose name is not text of at most 512 characters, is refused naming the item

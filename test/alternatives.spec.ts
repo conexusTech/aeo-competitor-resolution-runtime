@@ -85,6 +85,7 @@ describe("which runners-up are worth offering", () => {
       chosen,
       probed: new Map(),
       scoreInput: SCORE_INPUT,
+      isSecondHand: () => false,
     });
 
     expect(out.map((a) => a.url)).toEqual([
@@ -115,6 +116,7 @@ describe("which runners-up are worth offering", () => {
       chosen,
       probed: new Map(),
       scoreInput: SCORE_INPUT,
+      isSecondHand: () => false,
     });
 
     expect(out).toHaveLength(0);
@@ -141,9 +143,30 @@ describe("which runners-up are worth offering", () => {
       chosen,
       probed: new Map(),
       scoreInput: SCORE_INPUT,
+      isSecondHand: () => false,
     });
 
     expect(out).toHaveLength(0);
+  });
+
+  it("🔴 offers a second-hand one without its price or stock", () => {
+    const used = candidate({ url: "https://retailer.test/p/used" });
+    const [offered] = alternativesFor({
+      ranked: ranked([
+        { candidate: chosen, score: 30 },
+        { candidate: used, score: 25 },
+      ]),
+      chosen,
+      probed: new Map(),
+      scoreInput: SCORE_INPUT,
+      isSecondHand: (listing) => listing === used,
+    });
+    expect(used.priceCents).not.toBeNull();
+    expect(offered).toMatchObject({
+      url: used.url,
+      priceCents: null,
+      inStock: null,
+    });
   });
 
   it("never offers the chosen candidate as an alternative to itself", () => {
@@ -158,6 +181,7 @@ describe("which runners-up are worth offering", () => {
       chosen,
       probed: new Map(),
       scoreInput: SCORE_INPUT,
+      isSecondHand: () => false,
     });
 
     expect(out.map((a) => a.url)).not.toContain(chosen.url);
@@ -178,6 +202,7 @@ describe("which runners-up are worth offering", () => {
       chosen,
       probed: new Map(),
       scoreInput: SCORE_INPUT,
+      isSecondHand: () => false,
     });
 
     expect(out).toHaveLength(MAX_ALTERNATIVES);
@@ -194,6 +219,7 @@ describe("which runners-up are worth offering", () => {
         chosen: null,
         probed: new Map(),
         scoreInput: SCORE_INPUT,
+        isSecondHand: () => false,
       }),
     ).toHaveLength(0);
   });
@@ -205,6 +231,7 @@ describe("which runners-up are worth offering", () => {
         chosen,
         probed: new Map(),
         scoreInput: SCORE_INPUT,
+        isSecondHand: () => false,
       }),
     ).toHaveLength(0);
   });
@@ -227,6 +254,7 @@ describe("what is known about an alternative's barcode", () => {
         chosen,
         probed: probe === undefined ? new Map() : new Map([[other.url, probe]]),
         scoreInput: SCORE_INPUT,
+        isSecondHand: () => false,
       }),
       "alternative",
     );
