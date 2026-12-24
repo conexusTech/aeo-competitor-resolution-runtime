@@ -303,6 +303,16 @@ supplied, so an older gateway's job runs exactly as before. A value that is not
 a string, or is longer than the gateway's own 128 (part number) or 160 (brand)
 characters, refuses the job.
 
+**What another store proved is on the job too.** `knownPartNumbers` (at most two)
+and `knownName` are what other retailers' listings proven for this barcode state.
+Each known part number is searched bare right after the barcode, outside the
+plan's six, and Costco's index is asked by the known name as well as the client's.
+🔴 They decide only what to ask, open and rank: a pairing is still proven by the
+barcode this retailer's own page publishes, and the reported identity is still the
+client's. One not shaped like a part number is asked and is evidence for nothing.
+Absent or `null` means nothing is known. A finding proven on Amazon carries the
+model its page states, which is where the next store's known part number comes from.
+
 **Every attempt is a request.** The meter counts each attempt sent to the
 vendor, retries, short bodies, timeouts and failures included, and reports
 `requests_spent` as attempts with `pages_delivered` beside it. See
@@ -327,7 +337,8 @@ drift:
 | a card's price on a category reading | 1,000,000,000 cents, whole, from 1 | anything else reads as no price, and its listing is read from its own page |
 
 A job item's `partNumber` and `brand` are checked on the way in against the
-gateway's own 128 and 160. Two ceilings guard the way in from the vendor: a
+gateway's own 128 and 160, and its `knownPartNumbers` and `knownName` against 2 of
+128 and 512. Two ceilings guard the way in from the vendor: a
 response larger than 12 MB is refused while it streams (Costco's product pages,
 the largest, are 2.8–3.8 MB), and a product index naming more files than its
 `maxFiles` is refused before any is fetched.

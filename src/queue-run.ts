@@ -253,6 +253,8 @@ export async function runDispatchedJob(
         productName: item.productName,
         partNumber: item.partNumber,
         brand: item.brand,
+        knownPartNumbers: item.knownPartNumbers,
+        knownName: item.knownName,
       })),
       adapter,
       deps.fetcher,

@@ -330,6 +330,13 @@ export function parseSearchResults(html: string): ParsedCandidate[] | null {
   // moved under us. Reading that as `[]` would file every item as not carried
   // the day Best Buy renames a field.
   if (out.length === 0 && offered > 0) return null;
+  // 🔴 Nor a page that counts results and carries none of them: it was served
+  // without its grid. Every honest empty page captured counts 0, or nothing.
+  const counted = searches.some((search) => {
+    const found = search["numFound"];
+    return typeof found === "number" && found > 0;
+  });
+  if (docs.length === 0 && counted) return null;
   return out;
 }
 

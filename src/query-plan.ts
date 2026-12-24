@@ -12,7 +12,7 @@
  */
 
 import { canQuery, type QuerySupport } from "./adapters/types.js";
-import { gtinCore } from "./gtin.js";
+import { gtinCore, gtinMatches } from "./gtin.js";
 import { manufacturerItemRef } from "./identity/from-barcode.js";
 import { partNumberStem } from "./identity/from-search-results.js";
 
@@ -31,6 +31,11 @@ export interface QueryPlanInput {
    * spelled-out name for.
    */
   readonly clientPartNumber: string | null;
+  /**
+   * The part numbers other retailers' listings of this barcode state — see
+   * `ResolveRequest.knownPartNumbers`. Absent = none is known.
+   */
+  readonly knownPartNumbers?: readonly string[];
   /** A phrase to fall back on when no part number is known. */
   readonly phrase: string | null;
   /**
@@ -141,11 +146,38 @@ export interface QueryPlan {
    * results page, says nothing about the query and opens nothing.
    */
   readonly askedOnlyIfEmpty: ReadonlyMap<string, string>;
+  /** Those of `queries` that ask a part number only another store states. */
+  readonly known: ReadonlySet<string>;
+}
+
+/** The length the client's file cuts every part number at. */
+const CUT_PART_NUMBER_LENGTH = 15;
+/** The fewest characters a cut part number may be trimmed to. */
+const MIN_TRIMMED_LENGTH = 7;
+
+/**
+ * A part number the client's file cut short, without the piece the cut went
+ * through: `WDBWLG0120HBK-N` -> `WDBWLG0120HBK`. `null` where it was not cut,
+ * or what is left names too little to ask.
+ *
+ * 🔑 Measured 2026-12-24: 1,843 of Micro Center's 8,951 part numbers are
+ * exactly 15 characters, and Newegg proved 19% of those against 33% of the
+ * rest. Trimmed, 3 of 23 found the product.
+ */
+function trimmedPartNumber(partNumber: string): string | null {
+  if (partNumber.length !== CUT_PART_NUMBER_LENGTH) return null;
+  const kept = /^(.*[a-z0-9])[^a-z0-9]+[a-z0-9]*$/i.exec(partNumber)?.[1];
+  return kept !== undefined &&
+    kept.length >= MIN_TRIMMED_LENGTH &&
+    /\d/.test(kept)
+    ? kept
+    : null;
 }
 
 /**
  * How many attempts are worth making before a query is just noise — not
- * counting the barcode, which a retailer that answers one is asked first.
+ * counting the barcode, which a retailer that answers one is asked first, nor
+ * the part numbers other stores state.
  */
 export const MAX_QUERY_ATTEMPTS = 6;
 
@@ -273,21 +305,53 @@ export function planSearch(
   push(input.productName);
   push(input.phrase);
 
-  const queries = [
-    ...attempts.slice(0, first),
-    ...attempts.slice(first, first + MAX_QUERY_ATTEMPTS),
-  ];
+  const queries = attempts.slice(0, first + MAX_QUERY_ATTEMPTS);
+  const isPlanned = (query: string): boolean =>
+    queries.some((planned) => sameQuery(planned, query));
+
+  /**
+   * 🔑 **What another store proved, bare, right after the barcode**: Newegg
+   * lists `100-100001973WOF` first where the client's cut `100-100001973WO`
+   * finds nothing (2026-12-24, about 14 of 38 such misses).
+   *
+   * 🔴 **Outside `MAX_QUERY_ATTEMPTS`, as the barcode is**, so nothing asked
+   * before is lost — and never where the plan already asks it, or for the
+   * barcode in another width. A dash is another query on purpose: Newegg finds
+   * `MGZ-NDSG-N07M-R2` and not `MGZNDSGN07MR2`.
+   */
+  const known = new Set<string>();
+  for (const partNumber of input.knownPartNumbers ?? []) {
+    const query = partNumber.trim();
+    if (
+      !canQuery(support, query) ||
+      gtinMatches(query, input.barcode) ||
+      isPlanned(query)
+    ) {
+      continue;
+    }
+    queries.splice(first + known.size, 0, query);
+    known.add(query);
+  }
+
+  /** Plan `query` last, asked only where `opener` was answered with nothing. */
+  const fallBackTo = (query: string, opener: string): void => {
+    if (!queries.includes(opener)) return;
+    if (!canQuery(support, query) || isPlanned(query)) return;
+    queries.push(query);
+    askedOnlyIfEmpty.set(query, opener);
+  };
 
   const asWritten = input.productName?.trim() ?? "";
-  if (input.clientPartNumber === null && queries.includes(asWritten)) {
-    const spelledOut = spelledOutName(asWritten, brand);
-    if (
-      canQuery(support, spelledOut) &&
-      !queries.some((planned) => sameQuery(planned, spelledOut))
-    ) {
-      queries.push(spelledOut);
-      askedOnlyIfEmpty.set(spelledOut, asWritten);
-    }
+  const clientPartNumber = input.clientPartNumber?.trim() ?? null;
+  if (clientPartNumber === null) {
+    fallBackTo(spelledOutName(asWritten, brand), asWritten);
+  } else if (
+    // Both name the product better than a part number with its end cut off.
+    !support.barcodeIsSearchable &&
+    (input.knownPartNumbers ?? []).length === 0
+  ) {
+    const trimmed = trimmedPartNumber(clientPartNumber);
+    if (trimmed !== null) fallBackTo(trimmed, clientPartNumber);
   }
-  return { queries, askedOnlyIfEmpty };
+  return { queries, askedOnlyIfEmpty, known };
 }

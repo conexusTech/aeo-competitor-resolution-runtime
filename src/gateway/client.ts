@@ -77,6 +77,12 @@ export const MAX_RESOLUTIONS_PER_EVENT = 250;
  */
 export const MAX_PART_NUMBER_LENGTH = 128;
 export const MAX_BRAND_LENGTH = 160;
+/**
+ * What the gateway may say other retailers' listings of an item state: this
+ * many part numbers, and a name this long.
+ */
+export const MAX_KNOWN_PART_NUMBERS = 2;
+export const MAX_KNOWN_NAME_LENGTH = 512;
 
 /**
  * An optional text field of a job item: `null` where absent or null, the
@@ -105,6 +111,41 @@ export function optionalItemText(
     );
   }
   return value;
+}
+
+/**
+ * A job item's `knownPartNumbers`: `[]` where absent or null, and an error
+ * where it is anything but a short list of part numbers — `optionalItemText`'s
+ * rule.
+ */
+export function knownPartNumbersOf(
+  item: Readonly<Record<string, unknown>>,
+  where: string,
+): string[] {
+  const value = item["knownPartNumbers"];
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) {
+    throw new Error(`${where} has a 'knownPartNumbers' that is not a list`);
+  }
+  if (value.length > MAX_KNOWN_PART_NUMBERS) {
+    throw new Error(
+      `${where} has more than ${MAX_KNOWN_PART_NUMBERS} 'knownPartNumbers' ` +
+        `(${value.length})`,
+    );
+  }
+  return value.map((entry: unknown) => {
+    if (
+      typeof entry !== "string" ||
+      entry === "" ||
+      entry.length > MAX_PART_NUMBER_LENGTH
+    ) {
+      throw new Error(
+        `${where} has a 'knownPartNumbers' entry that is not text of 1 to ` +
+          `${MAX_PART_NUMBER_LENGTH} characters`,
+      );
+    }
+    return entry;
+  });
 }
 
 /** Attempts per request, including the first. */
@@ -153,6 +194,12 @@ export interface JobItem {
    */
   readonly partNumber: string | null;
   readonly brand: string | null;
+  /**
+   * What OTHER retailers' listings publishing this item's barcode state: see
+   * `ResolveRequest.knownPartNumbers`. ⚠️ Absent means none is known.
+   */
+  readonly knownPartNumbers: readonly string[];
+  readonly knownName: string | null;
   /**
    * Whether this item's page is worth keeping.
    *
@@ -1036,6 +1083,13 @@ export function parseJob(body: unknown, runId: string): ResolutionJob {
       productName: productName ?? null,
       partNumber,
       brand,
+      knownPartNumbers: knownPartNumbersOf(item, where),
+      knownName: optionalItemText(
+        item,
+        "knownName",
+        MAX_KNOWN_NAME_LENGTH,
+        where,
+      ),
       capture: capture === true,
     });
   }

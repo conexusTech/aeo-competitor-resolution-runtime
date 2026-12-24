@@ -2631,7 +2631,7 @@ files the refurbished one.
 
 **Requirement:** A product sold only as refurbished is found behind new listings that are not it
 **Surface:** `resolveItem`'s barcode stage and `setAside`; the ceiling `src/main.ts` states
-**Automated:** `test/amazon-is-asked-the-barcode-first.spec.ts` — "a product Amazon's barcode search finds only as renewed"; `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts` — "a second-hand listing behind two new ones that disagree is opened, and proven with no price"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 21 pages main.ts states"
+**Automated:** `test/amazon-is-asked-the-barcode-first.spec.ts` — "a product Amazon's barcode search finds only as renewed"; `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts` — "a second-hand listing behind two new ones that disagree is opened, and proven with no price"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 23 pages main.ts states"
 
 **Do**
 
@@ -2645,7 +2645,7 @@ Eight pass. Behind two unrelated new listings the renewed one is proven with no
 price for one search and three pages, and nothing else is asked. Behind 48, two of
 them and one renewed listing are opened, then the searches run; a new listing they
 find is proven at $339.99, and with none found the renewed one is proven with no
-price. An item can cost 21 pages, one more than before. 🔴 Mutations: no page past
+price. An item can cost 23 pages, one of them this one. 🔴 Mutations: no page past
 the two files it as not carried; keeping the 48 as candidates once the renewed one
 agreed loses the $339.99.
 
@@ -2693,6 +2693,27 @@ Four pass. Best Buy's real page answering a part number with 18 air filters it
 marks as look-alikes parses to `[]`, and the item is `not-found` with no match
 and no failure, never `unconfirmed`. The CONTROL reads the same page as a
 hybrid page would and offers the filters, so the pass is the look-alike rule's.
+
+---
+
+### Check: resolution-bestbuy-counted-but-empty-is-not-read
+
+**Requirement:** A Best Buy page that counts results and shows none was not read
+**Surface:** the Best Buy adapter's `parseSearchResults`
+**Automated:** `test/adapter-bestbuy.spec.ts` — "a page that counts results and offers none was not read: null, never []"
+
+**Do**
+
+```bash
+npx vitest run test/adapter-bestbuy.spec.ts -t "counts results and offers none"
+```
+
+**Expect**
+
+Passes. Three results counted and none carried parses to `null`; a count of 0, no
+count, and look-alikes only parse to `[]`. Every one of the 216 saved Best Buy
+search pages parses as it did before. 🔴 Mutation: ignoring the count reads the page
+as an answer of nothing.
 
 ---
 
@@ -2983,6 +3004,27 @@ merely lead with it.
 
 ---
 
+### Check: resolution-costco-looked-up-by-the-known-name
+
+**Requirement:** A Costco product is also looked up by the name another store uses
+**Surface:** the product-index path of `resolveItem`
+**Automated:** `test/known-at-another-store.spec.ts` — "Costco: candidates by the client's name and by the known name, one pool"
+
+**Do**
+
+```bash
+npx vitest run test/known-at-another-store.spec.ts -t "one pool"
+```
+
+**Expect**
+
+Both pass. The client's candidates are opened first, then the known name's, three
+pages in all, and the search trail counts each product once. With neither a brand
+nor a client name the item is looked up by the known name. 🔴 Mutation: looking up by
+the client's name alone reddens both.
+
+---
+
 ### Check: resolution-costco-prices-the-matched-item
 
 **Requirement:** A Costco pairing carries the price of the item that matched
@@ -3119,6 +3161,163 @@ npx vitest run test/adapter-costco.spec.ts -t "never swallow a real barcode|EAN-
 Two pass. A genuine EAN-13 beginning `400`, and every real barcode on the
 committed pages, is still published. 🔑 The control: refusing every value
 beginning `4` would pass the check above and lose real European barcodes.
+
+---
+
+### Check: resolution-known-part-number-asked-bare
+
+**Requirement:** What another store proved decides what is asked, never what is proven
+**Surface:** `planSearch` and the search loop in `resolveItem`
+**Automated:** `test/known-at-another-store.spec.ts` — "a known part number is asked bare, before the client's", "takes nothing from what was found before"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 23 pages main.ts states"
+
+**Do**
+
+```bash
+npx vitest run test/known-at-another-store.spec.ts -t "asked bare|takes nothing from" && npx vitest run test/run.spec.ts -t "true ceiling"
+```
+
+**Expect**
+
+All pass. The order is the barcode, each known part number, then today's six, none
+of them lost; `100-100001973WOF` finds the listing the client's cut
+`100-100001973WO` does not. One equal to the client's own in another case, or to
+the barcode as 14 digits, is not asked again, and `MGZ-NDSG-N07M-R2` is asked
+beside `MGZNDSGN07MR2`. Two known searches answered with 48 listings each neither
+end the plan nor take a page from the client's eighth listing, and a listing naming
+nothing is opened after the client's refurbished one. An item can cost 23 pages, two
+more than before. 🔴 Mutations: planning it after the client's, inside the
+six, asking the barcode twice, and putting its listings straight in the pool each
+redden a named test.
+
+---
+
+### Check: resolution-known-part-number-proves-nothing
+
+**Requirement:** What another store proved decides what is asked, never what is proven
+**Surface:** `resolveItem`
+**Automated:** `test/known-at-another-store.spec.ts` — "never verifies", "is opened, and never proposed", "at B&H names a listing of the item's brand"
+
+**Do**
+
+```bash
+npx vitest run test/known-at-another-store.spec.ts -t "never verifies|never proposed|at B&H names"
+```
+
+**Expect**
+
+All pass. With no barcode on the page the listing is `unverifiable`, with another
+barcode `unconfirmed`, and only the agreeing barcode verifies; the identity is the
+client's in all three. A listing sharing only a prefix with it (Newegg's `S3607AA`
+laptops for `S3607NA-MS78`), or digits with the barcode, is opened with the pages
+left, verified by its own barcode, and otherwise not carried. 🔴 Mutation: treating
+such a listing as one naming the part number sends it to a person.
+
+---
+
+### Check: resolution-junk-known-value-is-no-evidence
+
+**Requirement:** What another store proved decides what is asked, never what is proven
+**Surface:** `resolveItem`
+**Automated:** `test/known-at-another-store.spec.ts` — "a known value that is not shaped like a part number is asked, and is no evidence"
+
+**Do**
+
+```bash
+npx vitest run test/known-at-another-store.spec.ts -t "is asked, and is no evidence"
+```
+
+**Expect**
+
+All pass. "Doorbell PoE" and "1" are searched and end no plan; a listing whose model
+is one of them is not carried unless its page publishes the client's barcode; the
+listing a person was to be shown is the same one with and without them; and the
+search engine is still asked for a part number. 🔴 Mutation: dropping the
+part-number shape test reddens all four.
+
+---
+
+### Check: resolution-known-fields-refused-when-malformed
+
+**Requirement:** What another store proved decides what is asked, never what is proven
+**Surface:** `parseJob`, `readJobEnvelope`, `runDispatchedJob`
+**Automated:** `test/known-at-another-store.spec.ts` — "the job carries what another store proved"
+
+**Do**
+
+```bash
+npx vitest run test/known-at-another-store.spec.ts -t "the job carries"
+```
+
+**Expect**
+
+All pass. Absent and `null` read as nothing known. A value that is not a list, a
+third part number, an entry that is not text of 1 to 128 characters, an empty name
+and one of 513 characters each refuse the job, naming the field and the item, from
+the gateway and from a job file alike. Both fields reach the resolver.
+
+---
+
+### Check: resolution-verified-model-comes-from-its-page
+
+**Requirement:** A proven listing is filed with the model its own page states
+**Surface:** `evidence` in `resolveItem`, and the run's `ProbeMemory`
+**Automated:** `test/known-at-another-store.spec.ts` — "a verified listing carries the model its own page states"
+
+**Do**
+
+```bash
+npx vitest run test/known-at-another-store.spec.ts -t "carries the model its own page states"
+```
+
+**Expect**
+
+All pass. On Amazon's captured search and product page for barcode 735858550444 the
+finding carries `BX80768265KF`, which the search result does not state. It is
+carried when an earlier item read the page, a blank model stays `null`, and an
+`unconfirmed` listing keeps its search result's. 🔴 Mutation: carrying it for every
+outcome reddens the `unconfirmed` case.
+
+---
+
+### Check: resolution-cut-part-number-asked-trimmed
+
+**Requirement:** A part number cut at 15 characters is also asked without its cut end
+**Surface:** `planSearch` and the search loop in `resolveItem`
+**Automated:** `test/known-at-another-store.spec.ts` — "a part number cut at 15 characters is asked trimmed, last"
+
+**Do**
+
+```bash
+npx vitest run test/known-at-another-store.spec.ts -t "asked trimmed, last"
+```
+
+**Expect**
+
+All pass. `WDBWLG0120HBK` is the last search and finds the listing. It is not asked
+where the part number as written found one, where another store states it, at 16
+characters, where the piece left is under 7 characters or has no digit, or at a
+store that answers a barcode. That a search nobody answered asks no fallback is
+resolution-spelled-out-only-after-an-empty-answer's to prove. 🔴 Mutations: dropping
+any one of those conditions reddens its own case.
+
+---
+
+### Check: resolution-leading-asterisks-are-not-asked
+
+**Requirement:** The asterisks before a client's product name are never asked
+**Surface:** `resolveItem`
+**Automated:** `test/known-at-another-store.spec.ts` — "the client's name is asked without its leading asterisks"
+
+**Do**
+
+```bash
+npx vitest run test/known-at-another-store.spec.ts -t "without its leading asterisks"
+```
+
+**Expect**
+
+Passes. `** 27" IPS 27G10 *MON*` is searched as `27" IPS 27G10 *MON*`; `5* HOTEL
+LAMP` is searched as written; a name of asterisks only is no name.
 
 ---
 

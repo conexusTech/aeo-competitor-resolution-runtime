@@ -263,6 +263,8 @@ describe("the job carries the client's part number and brand", () => {
           productName: null,
           partNumber: "K72337US",
           brand: "Kensington",
+          knownPartNumbers: [],
+          knownName: null,
           capture: false,
         },
         {
@@ -271,6 +273,8 @@ describe("the job carries the client's part number and brand", () => {
           productName: null,
           partNumber: null,
           brand: null,
+          knownPartNumbers: [],
+          knownName: null,
           capture: false,
         },
       ],

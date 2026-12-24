@@ -74,8 +74,8 @@ export const MAX_QUERY_LENGTH = 500;
  *
  * 🔑 **One ceiling for both lists, because they describe the same attempts**,
  * one as bare strings and one with each attempt's count. A plan asks at most
- * eight (six, the barcode beside them and the spelled-out fallback), so this
- * is never reached by a working plan; it is held so a defect that grew the
+ * ten (six, the barcode and two known part numbers beside them, and one
+ * fallback), so this is never reached by a working plan; it is held so a defect that grew the
  * list cannot cost the batch its finding rides in.
  */
 export const MAX_QUERY_ATTEMPTS_REPORTED = 50;

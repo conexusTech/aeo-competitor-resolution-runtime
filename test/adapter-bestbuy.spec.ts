@@ -198,6 +198,41 @@ describe("parseSearchResults", () => {
     expect(parseSearchResults(LOOKALIKES)).toEqual([]);
   });
 
+  it("🔴 a page that counts results and offers none was not read: null, never []", () => {
+    const page = (search: Record<string, unknown>): string =>
+      `<script>(window[Symbol.for("ApolloSSRDataTransport")] ??= []).push(${JSON.stringify(
+        { events: [{ type: "next", value: { data: { search } } }] },
+      )})</script>`;
+    const recall = (recallStrategy: string) => ({
+      track: { analyticsData: { recallStrategy } },
+    });
+    expect(
+      parseSearchResults(page({ numFound: 3, ...recall("textMatchOnly") })),
+    ).toBeNull();
+    // Both of the page's honest empty answers stay empty answers.
+    expect(
+      parseSearchResults(page({ numFound: 0, ...recall("textMatchOnly") })),
+    ).toEqual([]);
+    expect(
+      parseSearchResults(page({ numFound: 3, ...recall("dvsOnly") })),
+    ).toEqual([]);
+    // Nor is one whose every document is a look-alike: it carried them.
+    const marked = {
+      documentsGridView: { sponsoredDocuments: [{ isTermMatch: false }] },
+    };
+    expect(
+      parseSearchResults(
+        page({
+          numFound: 1,
+          withBestMedia: { placements: [marked] },
+          ...recall("dvsTextMatchHybrid"),
+        }),
+      ),
+    ).toEqual([]);
+    // A page past the last one counts nothing.
+    expect(parseSearchResults(page({ numFound: null }))).toEqual([]);
+  });
+
   it("CONTROL: the same look-alike page read as a hybrid page would offer the filters", () => {
     // Proves the rule above is what empties it, not a parse that reads nothing.
     const hybrid = LOOKALIKES.replace(

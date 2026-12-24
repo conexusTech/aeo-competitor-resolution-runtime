@@ -653,6 +653,14 @@ terms forbid this use.
 
 **Checked by:** resolution-bestbuy-lookalike-page-is-not-a-match
 
+#### Scenario: A Best Buy page that counts results and shows none was not read
+- GIVEN a Best Buy search page that says how many results it found, and carries none of them
+- WHEN a run reads it
+- THEN the search went unanswered, so the item fails and is asked again, and is never filed as not carried
+- AND a page counting 0 results, stating no count, or offering only look-alikes still answers with nothing
+
+**Checked by:** resolution-bestbuy-counted-but-empty-is-not-read
+
 ## B&H
 
 B&H answers a barcode search and states every barcode on its product page. Its
@@ -725,6 +733,14 @@ the largest, about 3 MB.
 
 **Checked by:** resolution-costco-finds-popular-product-lines
 
+#### Scenario: A Costco product is also looked up by the name another store uses
+- GIVEN an item whose client name Costco's list does not know ("MBA E26 13/M5/16/1TB SV"), and the name another store's proven listing uses
+- WHEN the item is looked up in Costco's list
+- THEN the products matching either name are one list, the client's first, and at most 3 of their pages are read
+- AND the pairing is proven only by a barcode Costco's page publishes
+
+**Checked by:** resolution-costco-looked-up-by-the-known-name
+
 #### Scenario: A Costco pairing carries the price of the item that matched
 - GIVEN a Costco page listing several items, priced only for the one it shows first
 - WHEN a client row's barcode agrees with that item
@@ -764,6 +780,42 @@ the largest, about 3 MB.
 - AND a row with a part number keeps its part-number queries
 
 **Checked by:** resolution-shorthand-name-spelled-out, resolution-spelled-out-only-after-an-empty-answer
+
+#### Scenario: What another store proved decides what is asked, never what is proven
+- GIVEN an item whose barcode another store's page proved, and the part numbers that store states for it, at most two
+- WHEN the item is resolved at the next store
+- THEN each of them is searched as it is written, right after the barcode and before the client's own part number, and every search planned before keeps its place
+- AND none is asked twice, whether as the client's own part number, as the other one, or as the barcode in another width
+- AND a listing found by one is proven only by the barcode this store's own page publishes, and the item is still reported under the client's part number and brand
+- AND a listing whose model IS one of them, under the item's brand, ends the search; one naming it whose page publishes no barcode, or another, goes to a person
+- AND a value that is not shaped like a part number ("Doorbell PoE", "1") is searched, ends no search and is evidence for nothing
+- AND a job whose values are not a list of at most two part numbers, or whose name is not text of at most 512 characters, is refused naming the item
+
+**Checked by:** resolution-known-part-number-asked-bare, resolution-known-part-number-proves-nothing, resolution-junk-known-value-is-no-evidence, resolution-known-fields-refused-when-malformed
+
+#### Scenario: A proven listing is filed with the model its own page states
+- GIVEN a listing whose search result states no model, as every Amazon one, and whose page does
+- WHEN its page's barcode proves the pairing, read for this item or for an earlier one of the run
+- THEN the finding carries the page's model, so the next store can be asked by it
+- AND a search result's own model stands, and a listing sent to a person carries what it was chosen on
+
+**Checked by:** resolution-verified-model-comes-from-its-page
+
+#### Scenario: A part number cut at 15 characters is also asked without its cut end
+- GIVEN a client whose file cuts every part number at 15 characters, and an item whose part number is exactly that long ("WDBWLG0120HBK-N")
+- WHEN a store that does not answer a barcode is asked it and answers with nothing
+- THEN it is asked last without the piece the cut went through ("WDBWLG0120HBK")
+- AND never where the part number found a listing or went unanswered, where another store states the part number, or where fewer than 7 characters or no digit would be left
+
+**Checked by:** resolution-cut-part-number-asked-trimmed
+
+#### Scenario: The asterisks before a client's product name are never asked
+- GIVEN a client's product name written with leading asterisks ("**TUF GAMING B650M-PLUS W")
+- WHEN the item is resolved
+- THEN every search and lookup uses the name without them
+- AND an asterisk anywhere else in a name stays, and every other name is asked exactly as written
+
+**Checked by:** resolution-leading-asterisks-are-not-asked
 
 #### Scenario: Every search a resolution made reports how many listings it returned
 - GIVEN an item whose resolution asked a retailer several searches

@@ -15,7 +15,9 @@
 import { readFile } from "node:fs/promises";
 
 import {
+  knownPartNumbersOf,
   MAX_BRAND_LENGTH,
+  MAX_KNOWN_NAME_LENGTH,
   MAX_PART_NUMBER_LENGTH,
   optionalItemText,
 } from "./gateway/client.js";
@@ -63,16 +65,18 @@ export async function readJobEnvelope(
         `${Object.keys(envelope).join(", ") || "nothing"}`,
     );
   }
-  // 🔑 The client's part number and brand are held to the job's own rule —
-  // absent is fine, a wrong type or length is refused — and an item without
-  // them is passed on exactly as written, so an older file resolves as it
-  // always did.
+  // 🔑 The client's part number and brand, and what other stores state, are
+  // held to the job's own rule — absent is fine, a wrong type or length is
+  // refused — and an item without them is passed on exactly as written, so an
+  // older file resolves as it always did.
   for (const [index, item] of envelope.items.entries()) {
     if (item === null || typeof item !== "object") continue;
     const where = `${path}: item ${index}`;
     const raw = item as unknown as Readonly<Record<string, unknown>>;
     optionalItemText(raw, "partNumber", MAX_PART_NUMBER_LENGTH, where);
     optionalItemText(raw, "brand", MAX_BRAND_LENGTH, where);
+    knownPartNumbersOf(raw, where);
+    optionalItemText(raw, "knownName", MAX_KNOWN_NAME_LENGTH, where);
   }
   return {
     retailerSlug: envelope.retailerSlug,
