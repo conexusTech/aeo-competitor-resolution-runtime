@@ -908,6 +908,25 @@ the largest, about 3 MB.
 
 **Checked by:** resolution-cut-part-number-asked-trimmed
 
+#### Scenario: A miss is asked by the name another store uses
+- GIVEN an item another store has proven under its own name, at a store that does not answer a barcode and has no product list (Newegg)
+- WHEN nothing the item was asked by proved it, whether it would end as not carried or go to a person
+- THEN it is asked last by that name: its first seven words, without what is in brackets ("Insta360 - Luna Ultra Creator Bundle -")
+- AND at most three listings are opened, those holding most of the name's words first, never one holding under half of them, and second-hand ones last
+- AND it is proven only where the listing's own page publishes its barcode, and with no price where that listing is second-hand
+- AND where that search or one of those pages went unanswered, a miss is a failure and is asked again, never filed as not carried
+- AND a listing opened this way goes to a person only where it looks like the product
+- AND nothing more is asked where no other store's name is known, or where that name was asked already
+
+**Checked by:** resolution-miss-asked-by-the-known-name
+
+#### Scenario: A store that answers barcodes, or lists its products, is asked nothing more
+- GIVEN the same item at Best Buy, B&H or Amazon, which answer a barcode, or at Costco, whose product list is looked up by that name already
+- WHEN the item is resolved
+- THEN its searches, its pages and its number of requests are what they were
+
+**Checked by:** resolution-known-name-asked-only-without-barcode-search
+
 #### Scenario: The asterisks before a client's product name are never asked
 - GIVEN a client's product name written with leading asterisks ("**TUF GAMING B650M-PLUS W")
 - WHEN the item is resolved

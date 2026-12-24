@@ -615,6 +615,34 @@ function tellingWords(
   return { telling, found: telling.filter(holds) };
 }
 
+/** The share of a name's telling words a title holds to be opened by it. */
+const NAMED_SHARE = 0.5;
+
+/**
+ * The listings whose title holds half of a name's telling words or more: the
+ * most first, then those not of another colour, then in the order given.
+ */
+export function listingsNamed(
+  name: string,
+  brand: string | null,
+  listings: readonly ParsedCandidate[],
+): ParsedCandidate[] {
+  const cut = (text: string) => text.slice(0, EVIDENCE_LIMITS.title);
+  return listings
+    .map((candidate) => {
+      const title = cut(candidate.title);
+      const { telling, found } = tellingWords(cut(name), title, brand);
+      return {
+        candidate,
+        share: found.length / Math.max(1, telling.length),
+        offColour: Number(anotherColour(name, title)),
+      };
+    })
+    .filter(({ share }) => share >= NAMED_SHARE)
+    .sort((a, b) => b.share - a.share || a.offColour - b.offColour)
+    .map(({ candidate }) => candidate);
+}
+
 /** The share of a name's telling words a look-alike's title holds. */
 const LOOK_ALIKE_SHARE = 0.75;
 

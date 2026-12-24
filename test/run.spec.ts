@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { amazonAdapter } from "../src/adapters/amazon.js";
+import { neweggAdapter } from "../src/adapters/newegg.js";
 import type {
   ParsedCandidate,
   RetailerAdapter,
@@ -15,6 +16,7 @@ import {
   APART_PAGES,
   BARCODE_STAGE_PROBES,
   DEFAULT_OPTIONS,
+  NAME_PAGES,
   resolveItem,
 } from "../src/resolve.js";
 import {
@@ -520,6 +522,90 @@ describe("estimateRun", () => {
       productPages: APART_PAGES + DEFAULT_OPTIONS.maxProbes + 1 + 1,
     });
     expect(asked).toHaveLength(27);
+  });
+
+  it("the true ceiling is the 28 pages main.ts states, where no barcode is answered", async () => {
+    const cards = (prefix: string, length: number, title: string) =>
+      Array.from({ length }, (_, i) => ({
+        ...candidate,
+        itemId: `${prefix}${i}`,
+        url: `https://www.newegg.com/p/${prefix}${i}`,
+        model: null,
+        title,
+        brand: null,
+      }));
+    const asked: string[] = [];
+    const fetcher: Fetcher = {
+      liveRequestCount: 0,
+      pagesDelivered: 0,
+      fetch: (url) => {
+        asked.push(url);
+        const body = url.startsWith("https://client.test/")
+          ? '<script type="application/ld+json">{"@type":"Product",' +
+            '"sku":"SKU-1","mpn":"CM8076806419"}</script>'
+          : url;
+        return Promise.resolve({ url, body, cached: false, attempts: 1 });
+      },
+    };
+    const r = await resolveItem(
+      {
+        barcode: "735858550444",
+        clientSku: "SKU-1",
+        brand: "Intel",
+        partNumber: "BX80768265KF-X1", // 15 characters, the last piece cut
+        productName: "ULTRA 7 WF CPU",
+        knownPartNumbers: ["Core Ultra 7", "Arrow Lake"],
+        knownName: "Intel Unlocked Desktop Processor",
+      },
+      {
+        ...neweggAdapter,
+        buildSearchUrl: (q) => `search:${q}`,
+        parseSearchResults: (query) =>
+          query === "search:BX80768265KF-X1"
+            ? []
+            : query === "search:BX80768265KF"
+              ? cards("T", 5, "Another CPU")
+              : query === "search:Intel Unlocked Desktop Processor"
+                ? cards("N", 5, "Intel Unlocked Desktop Processor")
+                : [
+                    ...cards("P", 12, "Intel Ultra 7 WF CPU"),
+                    ...cards("R", 2, "CPU (Renewed)"),
+                  ],
+        parseProductPage: () => ({
+          barcode: "036000291452",
+          additionalBarcodes: [],
+          priceCents: null,
+          inStock: null,
+          title: null,
+          sellerName: null,
+          isFirstParty: null,
+          unverifiableReason: null,
+          category: null,
+        }),
+      },
+      fetcher,
+      {
+        ...DEFAULT_OPTIONS,
+        clientCatalogueUrlTemplate: "https://client.test/p/{sku}",
+      },
+    );
+    const count = (part: string) =>
+      asked.filter((u) => u.includes(part)).length;
+    expect({
+      identity: count("client.test") + count("google.com"),
+      searches: count("search:"),
+      productPages: count("/p/P") + count("/p/R"),
+      cutPartNumberPages: count("/p/T"),
+      namePages: count("/p/N"),
+    }).toEqual({
+      identity: 1,
+      searches: MAX_KNOWN_PART_NUMBERS + MAX_QUERY_ATTEMPTS + 1 + 1,
+      productPages: APART_PAGES + DEFAULT_OPTIONS.maxProbes + 1 + 1,
+      cutPartNumberPages: APART_PAGES,
+      namePages: NAME_PAGES,
+    });
+    expect(asked).toHaveLength(28);
+    expect(r).toMatchObject({ outcome: "not-found", failure: null });
   });
 
   it("estimates zero for an empty list rather than dividing by zero", () => {

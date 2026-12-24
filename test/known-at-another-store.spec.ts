@@ -32,6 +32,7 @@ import { RUN_DEFAULTS, runList } from "../src/run.js";
 import {
   createProbeMemory,
   DEFAULT_OPTIONS,
+  LOOK_ALIKE_REASON,
   resolveItem,
   type ProbeMemory,
   type Resolution,
@@ -1514,6 +1515,317 @@ describe("a part number cut at 15 characters is asked trimmed, after a miss", ()
   it("is not asked where the retailer answers a barcode", async () => {
     const r = await retailer(BARCODE_FIRST, {}).resolve(WD);
     expect(r.queriesTried).not.toContain(TRIMMED);
+  });
+});
+
+describe("a miss is asked by the name another store uses, where a store answers no barcode", () => {
+  const LUNA = {
+    brand: "Insta360",
+    partNumber: "CINSABTA-LUNA03",
+    knownName: "Insta360 - Luna Ultra Creator Bundle - Cosmic Black",
+  } as const;
+  const QUERY = "Insta360 - Luna Ultra Creator Bundle -";
+  const named = (id: string, over: Partial<ParsedCandidate> = {}) =>
+    card(id, {
+      title:
+        "Insta360 Luna Ultra 8K Dual-Lens Gimbal Camera Creator Bundle - Cosmic Black",
+      brand: "Insta360",
+      ...over,
+    });
+  const noName = { ...LUNA, knownName: null };
+
+  // Newegg's own answers of 2026-12-24, in its order, for five products it was
+  // filed as not carrying and sells.
+  it.each([
+    {
+      row: LUNA,
+      barcode: "842126121760",
+      query: QUERY,
+      titles: [
+        "Insta360 Luna Ultra 8K Dual-Lens Gimbal Camera Creator Bundle - Cosmic Black - 307381",
+        "Insta360 Luna Ultra 8K Dual-Lens Gimbal Camera Creator Bundle - White - 307382",
+      ],
+      opened: [0],
+    },
+    {
+      row: {
+        brand: "Razer",
+        partNumber: "RZ02-05490900-3",
+        knownName: "Razer Atlas Pro Tempered Glass Gaming Mouse Mat (Black)",
+      },
+      barcode: "840272925171",
+      query: "Razer Atlas Pro Tempered Glass Gaming Mouse",
+      titles: [
+        "Razer Atlas Pro, Tempered Glass Gaming Mouse Mat, Ultra-Thin 1.9mm, Dirt and Scratch Resistant, Ultra-Smooth Low-Friction Surface, Optimized for Optical Sensors, Anti-Slip Base, White",
+        "Razer Atlas Pro, Tempered Glass Gaming Mouse Mat, 500 × 400 mm, Ultra-Thin 1.9mm, Dirt and Scratch Resistant, Ultra-Smooth Low-Friction Surface, Optimized for Optical Sensors, Anti-Slip Base, Black",
+        "Razer Viper V3 HyperSpeed Wireless Esports Gaming Mouse: 82g Lightweight Design - 30K DPI Optical Sensor - Up to 280 Hr Battery Life - Mechanical Switches Gen-2",
+      ],
+      opened: [1], // the white one's title holds as many words, but not the colour
+    },
+    {
+      row: {
+        brand: "ASUS",
+        partNumber: "P520IMPACT3WL/W",
+        knownName:
+          "ASUS - ROG Strix Impact III Wireless - 57g, 36K DPI, Bluetooth/2.4GHz, 618hr Battery, Replaceable Switches - Wireless - White",
+      },
+      barcode: "197105635678",
+      query: "ASUS - ROG Strix Impact III Wireless",
+      titles: [
+        "Asus ROG Strix Impact III Wireless Gaming Mouse, 57 G Lightweight, 36K DPI Sensor, Bluetooth & 2,4GHz RF, ROG SpeedNova, Up to 618hrs Battery Life, Replaceable Switches, ROG Omni Receiver, Black",
+        "Asus ROG Strix Impact III Wireless Gaming Mouse - 57g Lightweight, 36K DPI, Bluetooth & 2.4GHz, Up to 618hrs Battery Life, Replaceable Switches - White",
+      ],
+      opened: [1],
+    },
+    {
+      row: {
+        brand: "TRYX",
+        partNumber: "CF500FFM1EG0W",
+        knownName:
+          "TRYX - FLOVA Mid-Tower ATX Case with Fabric, Tempered Glass, 360mm Radiator Support, USB Type-C 3.2 Gen 2x2 - White",
+      },
+      barcode: "850066255667",
+      query: "TRYX - FLOVA Mid-Tower ATX Case with",
+      titles: [
+        "TRYX FLOVA Black Mid-Tower ATX PC Case Breathable Fabric-Crafted Tempered Glass Cross-Flow Fan Three Speed Modes 360mm Radiator Support USB Type-C 3.2 Gen 2x2 I/O Panel",
+        "TRYX FLOVA White Mid-Tower ATX PC Case Breathable Fabric-Crafted Tempered Glass Quiet Cross-Flow Fan Three Speed Modes 360mm Radiator Support USB Type-C 3.2 Gen 2x2 I/O Panel",
+      ],
+      opened: [1],
+    },
+    {
+      row: {
+        brand: "G.Skill",
+        partNumber: "6400J322X32Z5RK",
+        knownName:
+          "G.SKILL - Trident Z5 RGB 64GB DDR5 6400MHz RAM (2x32GB) - F5-6400J3239G32GX2-TZ5RK - Black",
+      },
+      barcode: "848354040262",
+      query: "G.SKILL - Trident Z5 RGB 64GB DDR5",
+      titles: [
+        "G.SKILL Trident Z5 RGB Series 64GB (2 x 32GB) DDR5 6000 (PC5 48000) CL36 288-Pin PC RAM Desktop Memory Intel XMP 3.0 AMD EXPO Black Model F5-6000J3636F32GX2-TZ5RK",
+        "G.SKILL Trident Z5 Neo RGB Series 64GB (2 x 32GB) 288-Pin PC RAM DDR5 6000 (PC5 48000) CL30 Desktop Memory AMD EXPO Intel XMP 3.0 Black Model F5-6000J3040G32GX2-TZ5NR",
+        "G.SKILL Trident Z5 RGB Series 64GB (2 x 32GB) DDR5 6400 (PC5 51200) CL32 288-Pin PC RAM Desktop Memory Intel XMP 3.0 Black Model F5-6400J3239G32GX2-TZ5RK",
+      ],
+      opened: [2],
+    },
+  ])(
+    "🔴 finds $row.brand's, proven by its page: $query",
+    async ({ row, barcode, query, titles, opened }) => {
+      const right = `C${opened.at(-1) ?? ""}`;
+      const shop = retailer(
+        NO_BARCODE,
+        { [query]: titles.map((title, i) => card(`C${i}`, { title })) },
+        { [right]: page(barcode) },
+      );
+      const before = await shop.resolve({ ...row, barcode, knownName: null });
+      expect(before).toMatchObject({ outcome: "not-found", failure: null });
+      const own = [...shop.asked];
+
+      const r = await shop.resolve({ ...row, barcode });
+      expect(r.outcome).toBe("verified");
+      expect(r.match).toMatchObject({
+        itemId: right,
+        retailerBarcode: barcode,
+      });
+      expect(shop.asked).toEqual([
+        ...own,
+        `search:${query}`,
+        ...opened.map((i) => `https://r.test/p/C${i}`),
+      ]);
+      expect(r.queriesTried).toEqual([...before.queriesTried, query]);
+      expect(r.requests).toBe(shop.asked.length);
+    },
+  );
+
+  it("drops what is in brackets, and all punctuation but . - + / and inches", async () => {
+    const shop = retailer(NO_BARCODE, {});
+    const r = await shop.resolve({
+      ...LUNA,
+      knownName: 'Bärbel® (Black, new) "Pop": 3.5" USB-C/A+, 2,4GHz & more',
+    });
+    expect(r.queriesTried.at(-1)).toBe(
+      'Bärbel "Pop" 3.5" USB-C/A+ 2 4GHz more',
+    );
+  });
+
+  it.each([
+    ["no other store's name is known", null],
+    ["it is blank", " "],
+    ["nothing of it is left to ask", "- (Black) &"],
+    ["the store refuses it", "1234567890"],
+    ["the client's own name is it", "insta360  LUNA (Black)"],
+    ["the client's part number is it", LUNA.partNumber],
+  ])("adds no request where %s", async (_, knownName) => {
+    const shop = retailer(NO_BARCODE, {});
+    const row = { ...LUNA, productName: "Insta360 Luna" };
+    await shop.resolve({ ...row, knownName: null });
+    const own = [...shop.asked];
+    await shop.resolve({ ...row, knownName });
+    expect(shop.asked).toEqual(own);
+  });
+
+  it.each([
+    ["Best Buy", BARCODE_FIRST],
+    ["B&H", NEEDS_BRAND],
+    ["Amazon", MAY_BE_UNRELATED],
+  ])(
+    "🔴 %s, which answers barcodes, is asked exactly what it was",
+    async (_, support) => {
+      const shop = retailer(support, { [QUERY]: [named("RIGHT")] });
+      // Also where the client's row holds no barcode to ask by.
+      for (const barcode of [UPC, "123"]) {
+        const before = await shop.resolve({ ...noName, barcode });
+        const own = [...shop.asked];
+        const r = await shop.resolve({ ...LUNA, barcode });
+        expect(shop.asked).toEqual(own);
+        expect(r).toEqual(before);
+      }
+    },
+  );
+
+  it("🔴 costs one search and three pages at most, the new listings first", async () => {
+    const shop = retailer(NO_BARCODE, {
+      [QUERY]: [
+        named("USED", {
+          title: "Insta360 Luna Ultra Creator Bundle Cosmic (Renewed)",
+        }),
+        ...[0, 1, 2, 3, 4].map((i) => named(`N${i}`)),
+      ],
+    });
+    await shop.resolve(noName);
+    const own = shop.asked.length;
+    const r = await shop.resolve(LUNA);
+    expect(shop.asked.slice(own)).toEqual([
+      `search:${QUERY}`,
+      "https://r.test/p/N0",
+      "https://r.test/p/N1",
+      "https://r.test/p/N2",
+    ]);
+    // 🔴 Each published another product's barcode, and none is this one.
+    expect(r).toMatchObject({ outcome: "not-found", failure: null });
+  });
+
+  it("opens no listing holding under half of the name's words, nor one already opened", async () => {
+    const shop = retailer(NO_BARCODE, {
+      // Opened for the client's own part number.
+      [LUNA.partNumber]: [named("SEEN")],
+      [QUERY]: [
+        named("SEEN"),
+        named("TWO", { title: "Insta360 Luna Ultra" }), // of five
+        named("THREE", { title: "Insta360 Luna Ultra Bundle" }),
+        named("FOR", { title: "Case for Luna Ultra Creator Bundle Cosmic" }),
+      ],
+    });
+    await shop.resolve(LUNA);
+    expect(shop.opened()).toEqual(["SEEN", "THREE"]);
+  });
+
+  it("🔴 a search nobody answered, or a page nobody read, is a failure and never not carried", async () => {
+    const unanswered = retailer(NO_BARCODE, { [QUERY]: null });
+    const r = await unanswered.resolve(LUNA);
+    expect(r.outcome).toBe("not-found");
+    expect(r.failure).toMatch(/1 of \d searches went unanswered/);
+    expect(r.searchesNotResultsPage).toBe(1);
+
+    const unread = retailer(
+      NO_BARCODE,
+      { [QUERY]: [named("RIGHT")] },
+      { RIGHT: null },
+    );
+    const u = await unread.resolve(LUNA);
+    expect(u.outcome).toBe("not-found");
+    expect(u.failure).toMatch(/1 of 1 product pages could not be read/);
+
+    // One the store no longer sells is an answer.
+    const gone = await retailer(
+      NO_BARCODE,
+      { [QUERY]: [named("RIGHT")] },
+      { RIGHT: "gone" },
+    ).resolve(LUNA);
+    expect(gone).toMatchObject({ outcome: "not-found", failure: null });
+  });
+
+  it.each([
+    ["card", { title: `${named("X").title} (Renewed)` }, {}],
+    ["page", {}, { title: `${named("X").title} (Renewed)` }],
+  ] as const)(
+    "🔴 a listing its %s calls second-hand is the item with no price, and only after the new ones",
+    async (_, onCard, onPage) => {
+      const used = named("USED", onCard);
+      const agreeing = page(UPC, { priceCents: 999, inStock: true, ...onPage });
+      const r = await retailer(
+        NO_BARCODE,
+        { [QUERY]: [used] },
+        { USED: agreeing },
+      ).resolve(LUNA);
+      expect(r).toMatchObject({
+        outcome: "verified",
+        match: { itemId: "USED", priceCents: null, inStock: null },
+      });
+
+      const beside = { [QUERY]: [used, named("NEW")] };
+      const isNew = await retailer(NO_BARCODE, beside, {
+        USED: agreeing,
+        NEW: page(UPC),
+      }).resolve(LUNA);
+      expect(isNew.match).toMatchObject({ itemId: "NEW", priceCents: 1299 });
+      // Nor while the new one's page is unread.
+      const unread = await retailer(NO_BARCODE, beside, {
+        USED: agreeing,
+        NEW: null,
+      }).resolve(LUNA);
+      expect(unread.outcome).toBe("not-found");
+      expect(unread.failure).not.toBeNull();
+    },
+  );
+
+  it("is asked last, also where a listing would go to a person, and may prove the item instead", async () => {
+    const shown = card("SHOWN", {
+      model: LUNA.partNumber,
+      brand: "Insta360",
+      title: "Insta360 Luna Ultra",
+    });
+    const results = {
+      [LUNA.partNumber]: [shown],
+      [QUERY]: [named("RIGHT")],
+    };
+    const pages = { SHOWN: page(null) };
+    const before = await retailer(NO_BARCODE, results, pages).resolve(noName);
+    expect(before.match?.itemId).toBe("SHOWN");
+
+    const shop = retailer(NO_BARCODE, results, { ...pages, RIGHT: page(UPC) });
+    const r = await shop.resolve(LUNA);
+    expect(r).toMatchObject({
+      outcome: "verified",
+      match: { itemId: "RIGHT" },
+    });
+    expect(r.queriesTried.at(-1)).toBe(QUERY);
+
+    // Proving nothing, it takes nothing from what the person was shown.
+    const stays = await retailer(NO_BARCODE, results, pages).resolve(LUNA);
+    expect(stays.outcome).toBe("unverifiable");
+    expect(stays.match).toEqual(before.match);
+
+    // An item proven without it is never asked it.
+    const proven = retailer(NO_BARCODE, results, { SHOWN: page(UPC) });
+    await proven.resolve(LUNA);
+    expect(proven.asked).not.toContain(`search:${QUERY}`);
+  });
+
+  it("shows a person what it opened only where it looks like the item", async () => {
+    const pages = { RIGHT: page(null) };
+    const shop = (over: Partial<ParsedCandidate>) =>
+      retailer(NO_BARCODE, { [QUERY]: [named("RIGHT", over)] }, pages);
+    const r = await shop({}).resolve(LUNA);
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
+      match: { itemId: "RIGHT", unverifiableReason: LOOK_ALIKE_REASON },
+    });
+    const other = { brand: "Generic", title: "Luna Ultra Creator Bundle" };
+    expect(await shop(other).resolve(LUNA)).toMatchObject({
+      outcome: "not-found",
+      failure: null,
+    });
   });
 });
 

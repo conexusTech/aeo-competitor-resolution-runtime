@@ -44,6 +44,7 @@ import {
   barcodeQuery,
   planSearch,
   sameQuery,
+  shortName,
   spelledOutName,
   trimmedPartNumber,
 } from "./query-plan.js";
@@ -55,6 +56,7 @@ import {
   hasPartNumberEvidence,
   isNotNew,
   isUniquePartNumber,
+  listingsNamed,
   lookAlikeWords,
   looksLikePartNumber,
   namesThePartNumber,
@@ -331,6 +333,8 @@ export const BARCODE_STAGE_PROBES = 2;
 
 /** Product pages one look-up apart from the client's own path may open. */
 export const APART_PAGES = 2;
+/** The same, where another store's name for the item is what is asked. */
+export const NAME_PAGES = 3;
 
 /** What a person reads beside a look-alike, after its own page's reason. */
 export const LOOK_ALIKE_REASON =
@@ -687,6 +691,26 @@ function trimmedQuery(
   }
   const query = trimmedPartNumber(partNumber);
   return query !== null && canQuery(support, query) ? query : null;
+}
+
+/**
+ * The name another store's proven listing uses, where it is worth asking: at a
+ * retailer that answers no barcode and has no product index, which is looked
+ * up by that name already, and never where it was asked before.
+ */
+function nameQuery(
+  request: ResolveRequest,
+  adapter: RetailerAdapter,
+  answeredWith: ReadonlyMap<string, number | null>,
+): string | null {
+  const { productIndex, querySupport } = adapter;
+  if (productIndex !== null || querySupport.barcodeIsSearchable) return null;
+  const query = shortName(request.knownName ?? "");
+  return lettersAndDigits(query).length >= MIN_PAGE_MODEL_CHARS &&
+    canQuery(querySupport, query) &&
+    ![...answeredWith.keys()].some((asked) => sameQuery(asked, query))
+    ? query
+    : null;
 }
 
 /**
@@ -1236,12 +1260,15 @@ async function resolveCounted(
    * what was asked for, before the next question; then the others that do;
    * then the rest; and the second-hand ones last. Of those that do, the
    * retailer's own offers come first, a marketplace one carrying its seller's
-   * barcode; else the retailer's order.
+   * barcode; else the retailer's order. Asked by a name, `NAME_PAGES` at most:
+   * the listings whose title holds half of it, best first (`listingsNamed`).
    */
   const askApart = async (
     queries: readonly string[],
     /** Whether a model the retailer states is what was asked for. */
     isAskedFor: (model: string) => boolean,
+    /** The name the query is made of, where it is one. */
+    name: string | null = null,
   ): Promise<ResolutionEvidence | null> => {
     const brand = supplied(request.brand);
     const isExact = (candidate: ParsedCandidate): boolean =>
@@ -1254,7 +1281,7 @@ async function resolveCounted(
           (a, b) =>
             Number(b.isFirstParty === true) - Number(a.isFirstParty === true),
         );
-    let pagesLeft = APART_PAGES;
+    let pagesLeft = name === null ? APART_PAGES : NAME_PAGES;
     const provenAmong = async (
       listings: readonly ParsedCandidate[],
     ): Promise<ResolutionEvidence | null> => {
@@ -1336,7 +1363,10 @@ async function resolveCounted(
       if (proven !== null) return proven;
       found.push(...openable);
     }
-    const ordered = [...exactOf(found), ...found.filter((c) => !isExact(c))];
+    const ordered =
+      name === null
+        ? [...exactOf(found), ...found.filter((c) => !isExact(c))]
+        : listingsNamed(name, brand, found);
     return provenAmong([
       ...ordered.filter((c) => !isSecondHand(c)),
       ...ordered.filter(isSecondHand),
@@ -2009,22 +2039,32 @@ async function resolveCounted(
   // 🔑 Then a part number the client's file cut short, without its cut end:
   // the product's own begins with what the client was left with. Last, and
   // only for an item nothing proved, so it takes nothing from one.
+  let match: ResolutionEvidence | null = null;
   const trimmed = trimmedQuery(request, adapter.querySupport, answeredWith);
   if (trimmed !== null) {
     const partNumber = normalisePageModel(request.partNumber ?? "");
-    const match = await askApart([trimmed], (m) => m.startsWith(partNumber));
-    if (match !== null) {
-      return {
-        ...base,
-        outcome: "verified",
-        identity,
-        queriesTried: tried,
-        candidatesSeen,
-        probes,
-        requests: fetcher.liveRequestCount,
-        match,
-      };
-    }
+    match = await askApart([trimmed], (m) => m.startsWith(partNumber));
+  }
+  // And last the name another store uses: the client's own is shorthand, and
+  // four products Newegg sells were found by nothing else (2026-12-24).
+  const byName = nameQuery(request, adapter, answeredWith);
+  if (match === null && byName !== null) {
+    match = await askApart([byName], () => false, request.knownName);
+    // 🔴 Its pages are all it buys: `orLookAlike` opens no other listing of it.
+    const opened = answers.get(byName)?.filter((c) => openedApart.has(c.url));
+    answers.set(byName, opened ?? null);
+  }
+  if (match !== null) {
+    return {
+      ...base,
+      outcome: "verified",
+      identity,
+      queriesTried: tried,
+      candidatesSeen,
+      probes,
+      requests: fetcher.liveRequestCount,
+      match,
+    };
   }
 
   // Every page read, best-ranked first: the order proposals are chosen in,

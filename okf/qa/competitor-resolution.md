@@ -3380,7 +3380,7 @@ All pass. With an item's two pages spent on other products, one more is opened, 
 the item fails; no longer sold, it is a clean miss; behind an unconfirmed listing, either
 leaves that listing as it was. One stating the client's part number is filed as that. A
 listing the run already read another barcode on is never the one. An item's ceiling is 27
-pages. 🔴 Mutations: opening every look-alike reddens "is one, never two"; not asking what
+pages, 28 at a store that answers no barcode. 🔴 Mutations: opening every look-alike reddens "is one, never two"; not asking what
 the run already read reddens "is never a listing this run read another barcode on".
 
 ---
@@ -3445,7 +3445,7 @@ every search and page the item had without them; `100-100001973WOF` finds the li
 the client's cut `100-100001973WO` does not, in two requests. One the client's row
 says already, the barcode as 14 digits, or `1` is not asked, `MGZ-NDSG-N07M-R2` is
 asked beside `MGZNDSGN07MR2`, and one query is never paid for twice. An item can cost
-27 pages, four of them these. 🔴 Mutations: dropping any one of those rules
+27 pages at a store that answers a barcode, four of them these. 🔴 Mutations: dropping any one of those rules
 reddens a named test.
 
 ---
@@ -3693,6 +3693,51 @@ found one, where another store states a part number, at 16 characters, where the
 left is under 7 characters, has no digit or is words (`128GB USB-C`), or at a store that
 answers a barcode; a name another store states as a model ("My Book") does not stop
 it. 🔴 Mutations: dropping any one of those conditions reddens its own case.
+
+---
+
+### Check: resolution-miss-asked-by-the-known-name
+
+**Requirement:** A miss is asked by the name another store uses
+**Surface:** `shortName`, `listingsNamed`, and `nameQuery` and `askApart` in `resolveItem`
+**Automated:** `test/known-at-another-store.spec.ts` — "a miss is asked by the name another store uses, where a store answers no barcode"; `test/run.spec.ts` — "the true ceiling is the 28 pages main.ts states, where no barcode is answered"
+
+**Do**
+
+```bash
+npx vitest run test/known-at-another-store.spec.ts -t "asked by the name another store uses" && npx vitest run test/run.spec.ts -t "true ceiling"
+```
+
+**Expect**
+
+All pass. The five products Newegg was filed as not carrying on 2026-12-24 are proven,
+each with one more search and one more page. The name is asked last, once, and never
+where it is unknown or was asked already. Three pages at most, and no look-alike page
+beside them; another product's barcode proves nothing; a second-hand listing gives no
+price; a search or a page nobody answered is a failure. An item can cost 28 pages, four
+of them these. 🔴 Mutations: removing the page limit, or the failure on a search nobody
+answered, each redden a named test.
+
+---
+
+### Check: resolution-known-name-asked-only-without-barcode-search
+
+**Requirement:** A store that answers barcodes, or lists its products, is asked nothing more
+**Surface:** `nameQuery` in `resolveItem`
+**Automated:** `test/known-at-another-store.spec.ts` — "which answers barcodes, is asked exactly what it was", "the known name's two pages take none of the client's three", "is looked up once where both names are one"
+
+**Do**
+
+```bash
+npx vitest run test/known-at-another-store.spec.ts -t "asked exactly what it was|take none of the client|looked up once"
+```
+
+**Expect**
+
+All pass. Best Buy, B&H and Amazon are sent the same requests with another store's name
+as without it, also for an item whose barcode is not one. Costco is looked up by it once,
+first, and never again. 🔴 Mutation: removing either half of the condition on the store
+reddens these.
 
 ---
 

@@ -127,6 +127,24 @@ export function spelledOutName(name: string, brand: string | null): string {
 export const sameQuery = (a: string, b: string): boolean =>
   wordsOf(a).join(" ").toUpperCase() === wordsOf(b).join(" ").toUpperCase();
 
+/** How many words of another store's name are asked. */
+const NAME_QUERY_WORDS = 7;
+
+/**
+ * Another store's name for a product as a search asks it: its first seven
+ * words, without what stands in brackets and any punctuation but `. - + / "`.
+ *
+ * ⚠️ A lone dash is one of the seven and is asked with them, because that is
+ * the query measured: at Newegg on 2026-12-24 it found five products filed as
+ * not carried.
+ */
+export const shortName = (name: string): string =>
+  wordsOf(
+    name.replace(/\(.*?\)/g, " ").replace(/[^\p{L}\p{M}\p{N}\s.\-+/"]/gu, " "),
+  )
+    .slice(0, NAME_QUERY_WORDS)
+    .join(" ");
+
 /** The ordered attempts, and which of them depend on an earlier one. */
 export interface QueryPlan {
   /**
