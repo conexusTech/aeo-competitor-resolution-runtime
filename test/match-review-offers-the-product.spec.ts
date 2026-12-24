@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { amazonAdapter } from "../src/adapters/amazon.js";
-import type { ParsedCandidate, ParsedProduct } from "../src/adapters/types.js";
+import { bestbuyAdapter } from "../src/adapters/bestbuy.js";
+import { neweggAdapter } from "../src/adapters/newegg.js";
+import type {
+  ParsedCandidate,
+  ParsedProduct,
+  RetailerAdapter,
+} from "../src/adapters/types.js";
 import {
   FetchFailed,
   type Fetcher,
@@ -673,8 +679,15 @@ async function resolve(
   ],
   listings: readonly (readonly [ParsedCandidate, ParsedProduct | "unread"])[],
   options: Partial<typeof DEFAULT_OPTIONS> = {},
-  memory = createProbeMemory(),
-  answersBarcode = true,
+  {
+    memory = createProbeMemory(),
+    adapter = amazonAdapter,
+    answersBarcode = true,
+  }: {
+    memory?: ReturnType<typeof createProbeMemory>;
+    adapter?: RetailerAdapter;
+    answersBarcode?: boolean;
+  } = {},
 ) {
   const pages = new Map(listings.map(([c, says]) => [c.url, says]));
   const opened: string[] = [];
@@ -700,7 +713,8 @@ async function resolve(
   const r = await resolveItem(
     request,
     {
-      ...amazonAdapter,
+      ...adapter,
+      hosts: amazonAdapter.hosts,
       buildSearchUrl: (query) => `https://www.amazon.com/s/${query}`,
       parseSearchResults: (url) =>
         answersBarcode || !url.endsWith("735858550444")
@@ -888,7 +902,7 @@ describe("a listing stating another model of the item's family", () => {
           [C4, ANOTHER],
         ],
         { maxProbes: 0 },
-        memory,
+        { memory },
       );
       expect(r).toMatchObject({ outcome: "not-found", failure: null });
     });
@@ -970,7 +984,7 @@ describe("what is another model of the item's family", () => {
   });
 });
 
-describe("another model of the item's family is opened last", () => {
+describe("another model of the item's family is opened after the rest of it", () => {
   const CLIENTS = page("735858550444");
   const [lg, ownNumber, tv, c4, c4Model] = LG_C4;
   const LG = [lg, ownNumber, tv] as const;
@@ -981,14 +995,29 @@ describe("another model of the item's family is opened last", () => {
     });
   const [B6E, G6, C6] = [sibling("B6"), sibling("G6"), sibling("C6")];
   const C4 = card("B0LGC40000", c4, { model: c4Model });
-  /** As Best Buy: the barcode finds nothing, and an item has three pages. */
-  const asBestBuy = (
+  /** Where the store's barcode search finds nothing: 3 pages at Best Buy, 8 at Newegg. */
+  const at = (
+    adapter: RetailerAdapter,
     item: Parameters<typeof resolve>[0],
     listings: Parameters<typeof resolve>[1],
-  ) => resolve(item, listings, { maxProbes: 3 }, createProbeMemory(), false);
+  ) => resolve(item, listings, {}, { adapter, answersBarcode: false });
+  /** More listings than the store has pages for, none of the item's family. */
+  const unrelated = (
+    adapter: RetailerAdapter,
+    brand: string | null,
+    title: string,
+  ) =>
+    Array.from(
+      { length: (adapter.maxProbes ?? DEFAULT_OPTIONS.maxProbes) + 1 },
+      (_, n) =>
+        [
+          card(`B0OTHER${n}00`, `${title} ${n}`, { brand, isFirstParty: true }),
+          ANOTHER,
+        ] as const,
+    );
 
   it("🔑 LG's C4 is opened first, and the client's barcode proves it", async () => {
-    const { r, opened } = await asBestBuy(LG, [
+    const { r, opened } = await at(bestbuyAdapter, LG, [
       [B6E, ANOTHER],
       [G6, ANOTHER],
       [C6, ANOTHER],
@@ -1002,7 +1031,7 @@ describe("another model of the item's family is opened last", () => {
   });
 
   it("🔴 and is not carried under another barcode, for no page more", async () => {
-    const { r, opened } = await asBestBuy(LG, [
+    const { r, opened } = await at(bestbuyAdapter, LG, [
       [B6E, ANOTHER],
       [G6, ANOTHER],
       [C6, ANOTHER],
@@ -1013,22 +1042,30 @@ describe("another model of the item's family is opened last", () => {
   });
 
   it("🔑 is still opened where nothing else is left, and can be proven", async () => {
-    const stand = card("B0STAND000", "Wall mount", { isFirstParty: true });
-    const { r, opened } = await asBestBuy(LG, [
+    const { r, opened } = await at(bestbuyAdapter, LG, [
       [G6, CLIENTS],
-      [stand, ANOTHER],
+      [C4, ANOTHER],
     ]);
-    expect(opened).toEqual(["B0STAND000", "B0LGG60000"]);
+    expect(opened).toEqual(["B0LGC40000", "B0LGG60000"]);
     expect(r).toMatchObject({
       outcome: "verified",
       match: { itemId: "B0LGG60000" },
     });
   });
 
-  // Proven in production under a part number that only starts as the client's.
-  it.each<[string, Case]>([
-    [
-      "Razer's Atlas Pro, whose name states no number",
+  describe.each([
+    ["Newegg", neweggAdapter],
+    ["Best Buy", bestbuyAdapter],
+  ])("🔴 but never behind unrelated ones, at %s", (_, store) => {
+    it.each<Case>([
+      [
+        "Corsair",
+        "CMH32GX5M2B56WK",
+        "**32GB 2X16 5600 36 R W T",
+        "CORSAIR Vengeance RGB 32GB (2 x 16GB) DDR5 5600 C36 Desktop Memory White",
+        "CMH32GX5M2B5600C36WK",
+      ],
+      // These two were proven in production, under another part number.
       [
         "Razer",
         "RZ02-05490900-3",
@@ -1036,9 +1073,6 @@ describe("another model of the item's family is opened last", () => {
         "Razer Atlas Pro Tempered Glass Gaming Mouse Mat (Black)",
         "RZ02-05760100-R3U1",
       ],
-    ],
-    [
-      "SanDisk's 32GB card, whose title holds the number",
       [
         "Sandisk",
         "SDSQXWG32GANCMA",
@@ -1046,27 +1080,37 @@ describe("another model of the item's family is opened last", () => {
         "SANDISK - Extreme PLUS 32GB microSDHC UHS-I Memory Card",
         "SDSQXWG-032G-ANCMA",
       ],
-    ],
-  ])(
-    "🔴 but never the product behind unrelated ones: %s",
-    async (_, [brand, partNumber, name, title, model]) => {
-      const { r, opened } = await asBestBuy(
-        [brand, partNumber, name ?? ""],
+    ])("%s %s", async (brand, partNumber, name, title, model) => {
+      const { r, opened } = await at(
+        store,
+        [brand, partNumber, name],
         [
-          ...[1, 2, 3, 4].map(
-            (n) =>
-              [
-                card(`B0OTHER00${n}`, "Something else", { isFirstParty: true }),
-                ANOTHER,
-              ] as const,
-          ),
-          [card("B0THEITEM0", title, { model }), CLIENTS] as const,
+          ...unrelated(store, brand, "Something else"),
+          [card("B0THEITEM0", title, { model }), CLIENTS],
         ],
       );
       expect(opened).toEqual(["B0THEITEM0"]);
       expect(r.outcome).toBe("verified");
-    },
-  );
+    });
+
+    // Of the item's brand, they hold more of its words than the C4's title does.
+    it.each([
+      ["new", "TV"],
+      ["renewed", "TV (Renewed)"],
+    ])(
+      "nor where one of its family, %s, ranks below them",
+      async (_, title) => {
+        const low = { model: c4Model, inStock: false };
+        const { r, opened } = await at(store, LG, [
+          [G6, CLIENTS],
+          ...unrelated(store, "LG", 'LG 55" OLED C4 AUA wall mount'),
+          [card("B0LGC40000", `55" C4 ${title}`, low), ANOTHER],
+        ]);
+        expect(opened).toEqual(["B0LGG60000"]);
+        expect(r.outcome).toBe("verified");
+      },
+    );
+  });
 });
 
 describe("what goes to a person instead", () => {

@@ -2101,11 +2101,19 @@ async function resolveCounted(
   /** Probes after identity: the item's `maxProbes`, the barcode stage's apart. */
   let itemProbes = 0;
   let openedSecondHand = false;
-  const siblings = ranked.filter((e) => isAnotherModel(compared(e.candidate)));
-  for (const entry of newFirst([
-    ...ranked.filter((e) => !siblings.includes(e)),
-    ...siblings,
-  ])) {
+  // Another model of the family after the rest of it, and 🔴 only among those
+  // ranked together: a listing with no evidence keeps its rank and never passes
+  // one, or the item's own under a part number we cannot match goes unopened.
+  let run = 0;
+  const inTurn = ranked
+    .map((entry) => {
+      const { candidate } = entry;
+      if (!hasPartNumberEvidence({ ...rankInput, candidate })) run++;
+      return { entry, run, last: Number(isAnotherModel(compared(candidate))) };
+    })
+    .sort((a, b) => a.run - b.run || a.last - b.last)
+    .map(({ entry }) => entry);
+  for (const entry of newFirst(inTurn)) {
     const secondHand = isSecondHand(entry.candidate);
     if (fallback !== null && secondHand) continue;
     // 🔑 A listing already opened, by the barcode or for another store's words,

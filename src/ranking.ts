@@ -846,13 +846,13 @@ export function couldBeTheProduct(input: ItemAndOffer): boolean {
 }
 
 /**
- * Is it another model of the item's family, whose page is asked last?
+ * Is it another model of the item's family, whose page is asked after the rest
+ * of the family's?
  *
  * LG's G6 and C6 took a C4's three pages at Best Buy, and its own was never
  * opened (2026-12-24). It states another part number that starts as the item's
  * does, and 🔴 its title lacks a number of each name the item has: two listings
- * proven for a 32GB card and a mouse mat state another part number too, and
- * behind unrelated ones they would not have been opened.
+ * proven for a 32GB card and a mouse mat state another part number too.
  */
 export function isAnotherModel(input: ItemAndOffer): boolean {
   const cut = (text: string) => text.slice(0, EVIDENCE_LIMITS.title);
