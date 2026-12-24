@@ -351,10 +351,7 @@ const MOUSE = card(
   "Razer DeathAdder V3 Wired Gaming Mouse, 8Khz, 59g, Black",
 );
 
-const couldBe = (
-  [brand, partNumber, name, title, model]: Case,
-  codesMayBeTheSellers = false,
-): boolean =>
+const couldBe = ([brand, partNumber, name, title, model]: Case): boolean =>
   couldBeTheProduct({
     candidate: card("B0LISTING0", title, { model }),
     model,
@@ -364,7 +361,6 @@ const couldBe = (
     partNumbers: [partNumber],
     barcode: "735858550444",
     answeredTheBarcode: false,
-    codesMayBeTheSellers,
   });
 
 describe("what Match Review may be offered", () => {
@@ -476,14 +472,6 @@ describe("what Match Review may be offered", () => {
     ],
   ])("🔴 never for %s", (_, pair) => {
     expect(couldBe(pair)).toBe(false);
-  });
-
-  it.each([
-    ["🔑 a model its title does not state", MOUSE.title, true],
-    ["🔴 never one its title states", `${MOUSE.title} GM-2210B`, false],
-  ])("where a model may be its seller's, %s", (_, title, could) => {
-    const pair = [...DEATHADDER, title, "GM-2210B"] as const;
-    expect(couldBe(pair, true)).toBe(could);
   });
 });
 

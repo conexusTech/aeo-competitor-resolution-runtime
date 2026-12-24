@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { amazonAdapter } from "../src/adapters/amazon.js";
@@ -26,6 +30,7 @@ import {
   resolveItem,
   type ResolveRequest,
 } from "../src/resolve.js";
+import { RUN_DEFAULTS, runList } from "../src/run.js";
 
 /**
  * 🔴 **Amazon filed "not carried" for products it plainly sells.**
@@ -460,8 +465,41 @@ interface Store {
   readonly pages?: Readonly<Record<string, ParsedProduct>>;
   /** Queries and listings nobody could read. */
   readonly unread?: readonly string[];
+  /** Listings nobody could read the first time they were asked for. */
+  readonly unreadOnce?: readonly string[];
   /** Listings whose page says they are no longer sold. */
   readonly gone?: readonly string[];
+}
+
+/** `adapter` and a fetcher answering as `store`, with every url asked for. */
+function answeringAs(store: Store, adapter: RetailerAdapter) {
+  const asked: string[] = [];
+  const idOf = (url: string): string => url.split("/").at(-1) ?? "";
+  const fetcher: Fetcher & { liveRequestCount: number } = {
+    liveRequestCount: 0,
+    pagesDelivered: 0,
+    fetch(url: string): Promise<FetchResult> {
+      const id = idOf(url);
+      const first = !asked.includes(id);
+      asked.push(id);
+      this.liveRequestCount++;
+      return store.unread?.includes(id) ||
+        (first && store.unreadOnce?.includes(id))
+        ? Promise.reject(new FetchFailed(url, undefined, null, 1))
+        : Promise.resolve({ url, body: url, cached: false, attempts: 1 });
+    },
+  };
+  const answering: RetailerAdapter = {
+    ...adapter,
+    buildSearchUrl: (query) => `https://www.amazon.com/s/${query}`,
+    parseSearchResults: (url) => [...(store.searches[idOf(url)] ?? [])],
+    parseProductPage: (url) =>
+      store.gone?.includes(idOf(url))
+        ? null
+        : (store.pages?.[idOf(url)] ?? page(ANOTHER)),
+    isNoLongerSoldPage: (url) => store.gone?.includes(idOf(url)) === true,
+  };
+  return { asked, fetcher, adapter: answering };
 }
 
 /** One item resolved at `store`, with every url asked for. */
@@ -480,31 +518,10 @@ async function resolve(
     memory?: ProbeMemory;
   } = {},
 ) {
-  const asked: string[] = [];
-  const idOf = (url: string): string => url.split("/").at(-1) ?? "";
-  const fetcher: Fetcher & { liveRequestCount: number } = {
-    liveRequestCount: 0,
-    pagesDelivered: 0,
-    fetch(url: string): Promise<FetchResult> {
-      asked.push(idOf(url));
-      this.liveRequestCount++;
-      return (store.unread ?? []).includes(idOf(url))
-        ? Promise.reject(new FetchFailed(url, undefined, null, 1))
-        : Promise.resolve({ url, body: url, cached: false, attempts: 1 });
-    },
-  };
+  const { asked, fetcher, adapter: answering } = answeringAs(store, adapter);
   const r = await resolveItem(
     { barcode: BARCODE, clientSku: "1", ...item },
-    {
-      ...adapter,
-      buildSearchUrl: (query) => `https://www.amazon.com/s/${query}`,
-      parseSearchResults: (url) => [...(store.searches[idOf(url)] ?? [])],
-      parseProductPage: (url) =>
-        store.gone?.includes(idOf(url))
-          ? null
-          : (store.pages?.[idOf(url)] ?? page(ANOTHER)),
-      isNoLongerSoldPage: (url) => store.gone?.includes(idOf(url)) === true,
-    },
+    answering,
     fetcher,
     { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: null, ...options },
     memory,
@@ -1086,6 +1103,7 @@ describe("a marketplace listing's own model and barcode, at Newegg", () => {
   };
   /** Codes a shop makes up for itself, as Newegg's sellers published them. */
   const IN_STORE = "482819823528";
+  const NO_CODE = "Does not apply";
   const soldBy = (
     itemId: string,
     { title, model = null }: { title: string; model?: string | null },
@@ -1164,8 +1182,21 @@ describe("a marketplace listing's own model and barcode, at Newegg", () => {
     });
   });
 
+  it("🔑 publishing words for a barcode, publishes none", async () => {
+    for (const title of [SATECHI.title, `${SATECHI.title} ST-MEXC`]) {
+      const { r } = await at(SATECHI, [soldBy("B0LOOKSIT0", { title })], {
+        pages: { B0LOOKSIT0: page(NO_CODE) },
+      });
+      expect(r).toMatchObject({
+        outcome: "unverifiable",
+        match: { retailerBarcode: null, unverifiableReason: LOOK_ALIKE_REASON },
+      });
+    }
+  });
+
   it.each<[string, ParsedProduct, boolean | null]>([
     ["another product's barcode", page(ANOTHER), false],
+    ["it twice in one field", page(`${ANOTHER} 0${ANOTHER}`), false],
     ["one of each", page(IN_STORE, { additionalBarcodes: [ANOTHER] }), false],
     ["a shop's own number on the store's own listing", page(IN_STORE), true],
   ])("🔴 publishing %s, is not carried", async (_, says, isFirstParty) => {
@@ -1181,13 +1212,15 @@ describe("a marketplace listing's own model and barcode, at Newegg", () => {
     "🔴 at $slug neither changes anything",
     async (other) => {
       const adapter = { ...other, hosts: amazonAdapter.hosts };
-      for (const [pair, says] of [
-        [WYZE, NO_BARCODE],
-        [SATECHI, page(IN_STORE)],
+      const noModel = { title: SATECHI.title };
+      for (const [pair, listing, says] of [
+        [WYZE, WYZE, NO_BARCODE],
+        [SATECHI, noModel, page(IN_STORE)],
+        [SATECHI, noModel, page(NO_CODE)],
       ] as const) {
         const { r } = await at(
           pair,
-          [soldBy("B0LOOKSIT0", pair)],
+          [soldBy("B0LOOKSIT0", listing)],
           { pages: { B0LOOKSIT0: says } },
           { adapter },
         );
@@ -1269,29 +1302,6 @@ describe("a marketplace listing's own model and barcode, at Newegg", () => {
     });
   });
 
-  it("🔑 of the brand and its model name, is offered over a case for it", async () => {
-    const { r } = await at(
-      {
-        brand: "Razer",
-        name: "DEATHADDER V3 GMG MSE BLK",
-        title: "",
-        partNumber: "RZ01-04640100-R",
-      },
-      [
-        card("B0CASE0000", "Razer Case for DeathAdder V3 RZ01-04640100-R"),
-        soldBy("B0MOUSE000", {
-          title: "Razer DeathAdder V3 Wired Gaming Mouse",
-          model: "GM-2210B",
-        }),
-      ],
-      { pages: { B0MOUSE000: NO_BARCODE } },
-    );
-    expect(r).toMatchObject({
-      outcome: "unverifiable",
-      match: { itemId: "B0MOUSE000", unverifiableReason: null },
-    });
-  });
-
   it("🔑 is opened again where an earlier item read the seller's code", async () => {
     const memory = createProbeMemory();
     memory.remember("B0LOOKSIT0", [IN_STORE]);
@@ -1325,19 +1335,101 @@ describe("a marketplace listing's own model and barcode, at Newegg", () => {
     });
   });
 
-  it("🔴 an unconfirmed listing keeps its place, and shows its barcode", async () => {
-    const { r } = await at(
-      SATECHI,
-      [
-        soldBy("B0PARTNO00", {
-          title: `${SATECHI.title} ${SATECHI.partNumber}`,
-        }),
-      ],
-      { pages: { B0PARTNO00: page(IN_STORE) } },
-    );
-    expect(r).toMatchObject({
-      outcome: "unconfirmed",
-      match: { itemId: "B0PARTNO00", retailerBarcode: IN_STORE },
+  describe("beside a listing with the client's own part number", () => {
+    const SELLERS = soldBy("B0SELLERS0", SATECHI);
+    const NAMED_BY_PART = soldBy("B0PARTNO00", {
+      title: SATECHI.title,
+      model: SATECHI.partNumber,
     });
+
+    it("🔴 leaves one nobody could read to the run's retry, which proves it", async () => {
+      const { asked, fetcher, adapter } = answeringAs(
+        {
+          searches: { [SATECHI.name]: [NAMED_BY_PART, SELLERS] },
+          pages: { B0PARTNO00: page(BARCODE), B0SELLERS0: NO_BARCODE },
+          unreadOnce: ["B0PARTNO00"],
+        },
+        NEWEGG,
+      );
+      const runDir = mkdtempSync(path.join(tmpdir(), "sellers-own-codes-"));
+      const [r] = await runList(
+        [{ barcode: BARCODE, clientSku: "1", ...itemOf(SATECHI) }],
+        adapter,
+        fetcher,
+        { ...RUN_DEFAULTS, clientCatalogueUrlTemplate: null, runDir },
+      );
+      rmSync(runDir, { recursive: true, force: true });
+      expect(r).toMatchObject({
+        outcome: "verified",
+        match: { itemId: "B0PARTNO00", retailerBarcode: BARCODE },
+      });
+      expect(asked.filter((id) => id === "B0PARTNO00")).toHaveLength(2);
+    });
+
+    it("🔴 never takes the place of one publishing another barcode", async () => {
+      const { r } = await at(SATECHI, [NAMED_BY_PART, SELLERS], {
+        pages: { B0SELLERS0: NO_BARCODE },
+      });
+      expect(r).toMatchObject({
+        outcome: "unconfirmed",
+        match: { itemId: "B0PARTNO00", retailerBarcode: ANOTHER },
+      });
+    });
+
+    it.each<[string, readonly ParsedCandidate[], ParsedProduct]>([
+      ["alone", [], NO_BARCODE],
+      ["beside a seller's own model", [SELLERS], NO_BARCODE],
+      [
+        "beside another seller's own barcode",
+        [{ ...SELLERS, model: null }],
+        page(IN_STORE),
+      ],
+    ])(
+      "🔴 nor of one with only its own seller's barcode, %s",
+      async (_, others, says) => {
+        const { r } = await at(
+          SATECHI,
+          [
+            // Fewer of the name's words than the other holds.
+            soldBy("B0PARTNO00", { title: "Satechi Slim EX Mouse ST-MEXC" }),
+            ...others,
+          ],
+          { pages: { B0PARTNO00: page(IN_STORE), B0SELLERS0: says } },
+        );
+        expect(r).toMatchObject({
+          outcome: "unconfirmed",
+          match: { itemId: "B0PARTNO00", retailerBarcode: IN_STORE },
+        });
+      },
+    );
+
+    it.each([
+      ["read beside it", {}],
+      ["opened after it", { maxProbes: 1 }],
+    ])(
+      "🔑 which gives way to one nothing is said against, %s",
+      async (_, options) => {
+        const { r } = await at(
+          SATECHI,
+          [
+            soldBy("B0PARTNO00", { title: "Satechi Slim EX Mouse ST-MEXC" }),
+            SELLERS,
+            soldBy("B0CLEAN000", { title: SATECHI.title }),
+          ],
+          {
+            pages: {
+              B0PARTNO00: page(IN_STORE),
+              B0SELLERS0: NO_BARCODE,
+              B0CLEAN000: NO_BARCODE,
+            },
+          },
+          { options },
+        );
+        expect(r).toMatchObject({
+          outcome: "unverifiable",
+          match: { itemId: "B0CLEAN000" },
+        });
+      },
+    );
   });
 });

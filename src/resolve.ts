@@ -22,7 +22,7 @@ import {
   type Fetcher,
   type FetchProfile,
 } from "./fetcher/types.js";
-import { gtinMatches, isManufacturersGtin } from "./gtin.js";
+import { gtinMatches, holdsABarcode, isManufacturersGtin } from "./gtin.js";
 import { identityFromBarcode } from "./identity/from-barcode.js";
 import { identityFromSearchResults } from "./identity/from-search-results.js";
 import { identityFromStructuredData } from "./identity/from-structured-data.js";
@@ -1765,7 +1765,9 @@ async function resolveCounted(
 
   /**
    * May a person be offered this listing (`couldBeTheProduct`)? 🔴 Not asked of
-   * a product index's: its lead word is their floor (`leadWordFloor`).
+   * a product index's: its lead word is their floor (`leadWordFloor`). 🔴 Nor
+   * told that a model may be its seller's: offered here, such a listing would
+   * settle the item while a better one's page is unread.
    */
   const mayBeOffered = ({
     candidate,
@@ -1780,7 +1782,6 @@ async function resolveCounted(
       names: [request.productName ?? "", request.knownName ?? ""],
       partNumber: supplied(request.partNumber),
       partNumbers,
-      codesMayBeTheSellers: codesMayBeTheSellers(candidate),
       barcode: request.barcode,
       answeredTheBarcode:
         adapter.querySupport.barcodeAnswersMayBeUnrelated !== true &&
@@ -1952,8 +1953,8 @@ async function resolveCounted(
    *
    * 🔑 A marketplace listing with only its seller's own model or barcode against
    * it (`codesMayBeTheSellers`) is one too, but after every other, opened or
-   * not: that page may still prove the item. It never takes an unconfirmed
-   * listing's own place, whose barcode a person is shown.
+   * not: that page may still prove the item. It never takes the place of an
+   * unconfirmed listing with no more than that against it, itself or another.
    */
   const orLookAlike = async (answer: () => Counted): Promise<Counted> => {
     const held = answer();
@@ -2007,10 +2008,11 @@ async function resolveCounted(
                   codesMayBeTheSellers: sellers,
                 });
           const mayBeSellers = codesMayBeTheSellers(candidate);
-          const published =
+          const published = (
             page !== undefined
               ? barcodesOn(page)
-              : (memory?.get(candidate.itemId)?.barcodes ?? []);
+              : (memory?.get(candidate.itemId)?.barcodes ?? [])
+          ).filter((value) => !mayBeSellers || holdsABarcode(value));
           const another =
             published.length > 0 &&
             (page !== undefined || agreeingIn(published) === null);
@@ -2048,7 +2050,12 @@ async function resolveCounted(
       if (found === undefined || unreadNew.has(url)) return answer();
     }
     const { candidate, page } = found;
-    if (candidate.url === held.match?.url) return answer();
+    // One no better, for an unconfirmed listing with only such a code too: that
+    // one has the client's part number.
+    const theirs = held.match?.retailerBarcode ?? null;
+    if (found.last === 1 && theirs !== null && !isManufacturersGtin(theirs)) {
+      return answer();
+    }
     if (page !== undefined) pages.set(candidate.url, page);
     // One whose page states the part number after all is filed as that.
     const stated = found.subBrand ? null : statedOnPage(found, []);

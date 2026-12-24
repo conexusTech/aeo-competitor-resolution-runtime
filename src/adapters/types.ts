@@ -341,7 +341,7 @@ export interface QuerySupport {
    * 🔴 **Measured at Newegg** (2026-12-25): sellers list one Wyze camera as
    * `439558643784` and as `GENRB0C9VYBBST`, and a Satechi mouse under the
    * barcode `482819823528`, a number reserved for a shop's own use. Where true,
-   * such a code rules out no listing a person may be offered, and proves none.
+   * such a code rules no look-alike out (`orLookAlike`), and proves none.
    */
   readonly marketplaceCodesMayBeTheSellers?: boolean;
   /**
