@@ -441,6 +441,26 @@ describe("what Match Review may be offered", () => {
       [null, "RZ01-04640100-R", "DEATHADDER V3 GMG MSE BLK", MOUSE.title, null],
     ],
     [
+      "a kit's size, which every sibling shares",
+      [
+        "Corsair",
+        "CMH32GX5M2B6Z38",
+        "32GB 2X16 6000 38 D5 R G",
+        "CORSAIR Vengeance RGB RS 32GB (2x16GB) DDR4 3600",
+        null,
+      ],
+    ],
+    [
+      "one word of the brand, away from the start",
+      [
+        "Night Owl",
+        "3986",
+        "4K DETERRENCE CAM WT",
+        "Hanwha Night Vision Dome 3986",
+        "3986",
+      ],
+    ],
+    [
       "a measure, which every sibling shares",
       [
         "BTI",

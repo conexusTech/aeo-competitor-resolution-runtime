@@ -713,7 +713,7 @@ export function lookAlikeWords(input: ItemAndListing): number {
  *   bracket too. An unknown brand agrees with nothing here.
  * - And it has evidence of its own: of the part number, by its look, because the
  *   retailer answered the client's barcode with it, or its brand and the model
- *   its name states (`V3`, never a measure: `32GB`), where nothing contradicts it.
+ *   its name states (`V3`, never a measure or a kit: `32GB`, `2X16`), where nothing contradicts it.
  */
 export function couldBeTheProduct(
   input: ItemAndListing & {
@@ -729,8 +729,12 @@ export function couldBeTheProduct(
   const title = cut(candidate.title);
   const brand = brandWord(input.brand ?? "");
   const agrees = brand !== "" && brandAgrees(input.brand, candidate);
+  // Away from the start, every word of it: a "Night Vision" camera is no Night Owl.
+  const words = wordsOf(whatItIs(title), /\s+/);
   const ofBrand =
-    agrees || (brand !== "" && wordsOf(whatItIs(title), /\s+/).includes(brand));
+    agrees ||
+    (brand !== "" &&
+      wordsOf(input.brand ?? "", /\s+/).every((word) => words.includes(word)));
   const found = names
     .flatMap((name) => tellingWords(cut(name), title, input.brand).found)
     // `14P0` is 14.0: no letter in it.
@@ -747,7 +751,9 @@ export function couldBeTheProduct(
     ((ofBrand || (brand === "" && names.every((n) => n.trim() === ""))) &&
       named);
   const isItsModel = (word: string): boolean =>
-    /\d/.test(word) && !/^\d+(?:P\d+)?[A-Z]+$/.test(word);
+    /\d/.test(word) &&
+    !/^\d+(?:P\d+)?[A-Z]+$/.test(word) &&
+    !/^\d+X\d+$/.test(word);
   return (
     isOne &&
     (named ||
