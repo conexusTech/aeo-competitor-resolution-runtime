@@ -3336,12 +3336,12 @@ reddens both unread cases; dropping the model test reddens "keeps its place over
 
 **Requirement:** A seller's own model or barcode does not rule a Newegg listing out
 **Surface:** `QuerySupport.marketplaceCodesMayBeTheSellers`, `contradicts` (`src/ranking.ts`), `isManufacturersGtin` (`src/gtin.ts`), `orLookAlike` in `resolveItem`
-**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "a marketplace listing's own model and barcode, at Newegg"; `test/gtin.spec.ts` — "isManufacturersGtin"; `test/match-review-offers-the-product.spec.ts` — "where a model may be its seller's"
+**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "a marketplace listing's own model and barcode, at Newegg"; `test/gtin.spec.ts` — "isManufacturersGtin", "holdsABarcode"
 
 **Do**
 
 ```bash
-npx vitest run test/look-alike-goes-to-a-person.spec.ts test/gtin.spec.ts test/match-review-offers-the-product.spec.ts -t "at Newegg|isManufacturersGtin|may be its seller's"
+npx vitest run test/look-alike-goes-to-a-person.spec.ts test/gtin.spec.ts -t "at Newegg|isManufacturersGtin|holdsABarcode"
 ```
 
 **Expect**
@@ -3349,14 +3349,19 @@ npx vitest run test/look-alike-goes-to-a-person.spec.ts test/gtin.spec.ts test/m
 All pass. The Wyze floodlight and the ASUS XC5, under models of their sellers' own, and the
 Satechi mouse, under `482819823528`, go to a person, the last with the reason that the page
 shows only the seller's own code and no barcode in the evidence. A model the title states,
-another product's barcode, one of each, Newegg's own listing and one with no seller known
-stay not carried, and so do both listings at Amazon, Best Buy and B&H. The one page more is
-still opened for a listing nothing is said against: it proves the item, fails it where
-unread, and ruled out leaves the seller's. An unconfirmed listing keeps its place and its
-barcode. 🔴 Mutations: dropping the title test,
-the seller test, the store's own fact, the 2-or-4 range, the check digit, the order after
-other listings, the unread test, the unconfirmed listing's place or the seller's reason each
-redden a named test; so does asking that every barcode, not any, be a manufacturer's.
+another product's barcode, one of each, two in one field, Newegg's own listing and one with
+no seller known stay not carried, and so do the listings at Amazon, Best Buy and B&H. A field
+of words goes to a person as a page that publishes no barcode. The one page more is still
+opened for a listing nothing is said against: it proves the item, fails it where unread, and
+ruled out leaves the seller's. Beside a seller's listing, one with the client's part number
+whose page went unread is asked again by the run and proves the item; one whose model is that
+part number keeps its place under another product's barcode, and one whose title holds it
+keeps its place under its seller's own. 🔴 Mutations:
+dropping the title test, the seller test, the store's own fact, the 2-or-4 range, the check
+digit, the one-number test, the words test, the order after other listings, the unread test,
+the unconfirmed listing's place or the seller's reason each redden a named test; so do telling
+`couldBeTheProduct` that a model may be its seller's, and asking that every barcode, not any,
+be a manufacturer's.
 
 ---
 

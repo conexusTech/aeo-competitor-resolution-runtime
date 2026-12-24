@@ -823,9 +823,11 @@ the largest, about 3 MB.
 - WHEN all that is against it is a model its own title does not state ("439558643784"), or a barcode no manufacturer issued: a 12-digit one starting 2 or 4, the range kept for a shop's own use, or one whose check digit is wrong
 - THEN it goes to a person instead of being filed as not carried
 - AND where its page shows such a barcode the reason is "matched by brand and name only: the page shows only the seller's own code", and that code is not sent as a barcode that was compared
-- AND a model its title states, another product's real barcode, alone or beside a seller's own, or a listing Newegg itself sells still rules it out
+- AND a model its title states, another product's real barcode, alone or beside another in the same field, or a listing Newegg itself sells still rules it out
+- AND a barcode field holding only words ("Does not apply") publishes no barcode
 - AND it comes after every listing nothing is said against, so the one page more is still opened for such a listing first, and what that page proves, or leaves unread, stands as before
-- AND it is never a match, and a listing already going to a person under a disagreeing barcode is still shown with that barcode
+- AND it is never a match, and where the page of a listing with the client's part number went unread the item is still asked again before such a listing is offered
+- AND it never takes the place of a listing with the client's part number that goes to a person under a seller's own barcode, which is shown with that barcode
 - AND at Best Buy, B&H, Amazon and Costco nothing changes
 
 **Checked by:** resolution-sellers-own-codes-rule-nothing-out
