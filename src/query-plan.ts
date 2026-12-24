@@ -15,6 +15,7 @@ import { canQuery, type QuerySupport } from "./adapters/types.js";
 import { gtinCore } from "./gtin.js";
 import { manufacturerItemRef } from "./identity/from-barcode.js";
 import { partNumberStem } from "./identity/from-search-results.js";
+import { lettersAndDigits } from "./ranking.js";
 
 export interface QueryPlanInput {
   readonly barcode: string;
@@ -183,6 +184,22 @@ export function trimmedPartNumber(partNumber: string): string | null {
     kept.length >= MIN_TRIMMED_LENGTH &&
     /\d/.test(kept)
     ? kept
+    : null;
+}
+
+/** The fewest letters and digits a part number is asked by alone. */
+const MIN_PLAIN_LENGTH = 6;
+
+/**
+ * A part number without its punctuation, as some sellers list it:
+ * `SDCZ73-512G-A46` -> `SDCZ73512GA46`. `null` where it has none, is too short
+ * to name a product, or is words with a space between them (`XC5 (W-1-PK)`).
+ */
+export function plainPartNumber(partNumber: string): string | null {
+  const plain = lettersAndDigits(partNumber);
+  return /^\S*[^a-z0-9\s]\S*$/i.test(partNumber) &&
+    plain.length >= MIN_PLAIN_LENGTH
+    ? plain
     : null;
 }
 

@@ -907,6 +907,7 @@ const QUERY_SUPPORT: QuerySupport = {
   maxNumericQueryDigits: null,
   barcodeIsSearchable: false,
   partNumberNeedsBrand: false,
+  partNumberPunctuationMatters: false,
 };
 
 export const costcoAdapter: RetailerAdapter & ListingReader & CategoryReading =

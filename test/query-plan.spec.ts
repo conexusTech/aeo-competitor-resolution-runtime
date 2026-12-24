@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   MAX_QUERY_ATTEMPTS,
+  plainPartNumber,
   planQueries,
   planSearch,
   type QueryPlanInput,
@@ -12,6 +13,7 @@ const LAUNCH: QuerySupport = {
   maxNumericQueryDigits: 9,
   barcodeIsSearchable: false,
   partNumberNeedsBrand: false,
+  partNumberPunctuationMatters: false,
 };
 
 describe("planQueries", () => {
@@ -705,4 +707,24 @@ describe("planSearch spells out the client's name, as a fallback", () => {
       }
     },
   );
+});
+
+describe("a part number without its punctuation", () => {
+  it.each([
+    ["SDCZ73-512G-A46", "SDCZ73512GA46"],
+    ["hw03xl-bti", "HW03XLBTI"],
+    ["CMK32GX5M2B/C36", "CMK32GX5M2BC36"],
+    ["MX2D3AM/A#1", "MX2D3AMA1"],
+    ["A1-B2C3", "A1B2C3"],
+    // Nothing to leave out.
+    ["SDCZ73512GA46", null],
+    // Under six letters and digits.
+    ["AB-123", null],
+    ["", null],
+    // Words, which no listing runs together.
+    ["XC5 (W-1-PK)", null],
+    ["Core Ultra 7", null],
+  ])("%s -> %s", (partNumber, plain) => {
+    expect(plainPartNumber(partNumber)).toBe(plain);
+  });
 });

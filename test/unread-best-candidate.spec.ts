@@ -185,6 +185,7 @@ const SEARCH: QuerySupport = {
   maxNumericQueryDigits: null,
   barcodeIsSearchable: false,
   partNumberNeedsBrand: false,
+  partNumberPunctuationMatters: false,
 };
 const BARCODE_FIRST: QuerySupport = { ...SEARCH, barcodeIsSearchable: true };
 

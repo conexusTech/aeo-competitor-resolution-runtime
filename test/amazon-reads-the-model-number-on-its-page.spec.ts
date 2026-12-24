@@ -439,6 +439,7 @@ describe("which listing a page's model proposes (SYNTHETIC retailer)", () => {
         maxNumericQueryDigits: null,
         barcodeIsSearchable: false,
         partNumberNeedsBrand: false,
+        partNumberPunctuationMatters: false,
       },
       pacing: { pagesAtOnce: 1 },
       fetchProfile: { country: null, timeoutMs: null },

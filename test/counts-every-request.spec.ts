@@ -466,6 +466,7 @@ describe("the meter charges failed attempts to the item that made them", () => {
       maxNumericQueryDigits: null,
       barcodeIsSearchable: false,
       partNumberNeedsBrand: false,
+      partNumberPunctuationMatters: false,
     },
     pacing: { pagesAtOnce: 3 },
     fetchProfile: { country: null, timeoutMs: null },

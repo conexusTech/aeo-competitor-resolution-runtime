@@ -198,6 +198,7 @@ const QUERY_SUPPORT: QuerySupport = {
   barcodeIsSearchable: true,
   barcodeAnswersMayBeUnrelated: true,
   partNumberNeedsBrand: false,
+  partNumberPunctuationMatters: false,
 };
 
 /** The handful of entities Amazon emits inside attribute values. */

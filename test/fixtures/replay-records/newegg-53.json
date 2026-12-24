@@ -970,7 +970,7 @@
      "retailerBarcode": null,
      "barcodeState": "absent",
      "score": 28,
-     "reasonRankedLower": "it matched the same signals as the chosen listing and lost a tie on discovery order — it publishes no barcode, so a swap cannot be verified either"
+     "reasonRankedLower": "it matched the same signals as the chosen listing and lost a tie on discovery order — it shows no barcode we can compare, so a swap cannot be verified either"
     }
    ],
    "failure": null,
@@ -2367,7 +2367,7 @@
      "retailerBarcode": null,
      "barcodeState": "absent",
      "score": 10,
-     "reasonRankedLower": "it matched the same signals as the chosen listing and lost a tie on discovery order — it publishes no barcode, so a swap cannot be verified either"
+     "reasonRankedLower": "it matched the same signals as the chosen listing and lost a tie on discovery order — it shows no barcode we can compare, so a swap cannot be verified either"
     },
     {
      "itemId": "3C6-00WU-00185",
@@ -2382,7 +2382,7 @@
      "retailerBarcode": null,
      "barcodeState": "absent",
      "score": 10,
-     "reasonRankedLower": "it matched the same signals as the chosen listing and lost a tie on discovery order — it publishes no barcode, so a swap cannot be verified either"
+     "reasonRankedLower": "it matched the same signals as the chosen listing and lost a tie on discovery order — it shows no barcode we can compare, so a swap cannot be verified either"
     }
    ],
    "failure": null,

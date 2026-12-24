@@ -3790,11 +3790,39 @@ it. 🔴 Mutations: dropping any one of those conditions reddens its own case.
 
 ---
 
+### Check: resolution-part-number-asked-without-punctuation
+
+**Requirement:** A part number is also asked without its punctuation
+**Surface:** `plainPartNumber`, and `plainQueries` and `askApart` in `resolveItem`
+**Automated:** `test/known-at-another-store.spec.ts` — "a part number is asked without its punctuation, after a miss"; `test/query-plan.spec.ts` — "a part number without its punctuation"
+
+**Do**
+
+```bash
+npx vitest run test/known-at-another-store.spec.ts test/query-plan.spec.ts -t "without its punctuation"
+```
+
+**Expect**
+
+All pass. `SDCZ73512GA46` is the last search and its listing the only one of three opened,
+proven by its page's barcode; stated in a title alone it is opened too. Nine listings that
+state nothing cost no page, and nine that state it cost two. Another store's part number
+is asked plain as well, each form once. An item proven without it is never asked it, and
+only Newegg is. A search or page nobody answered fails a miss, and on the second try
+leaves a look-alike to a person. 🔴 Mutations: asking it for a proven item, at every
+store, or opening every listing, each redden a named test.
+
+⚠️ **Known limit:** the ranking still compares part numbers with their punctuation, so a
+plain one the item's own searches return has no evidence of its own there. This search is
+what opens it.
+
+---
+
 ### Check: resolution-miss-asked-by-the-known-name
 
 **Requirement:** A miss is asked by the name another store uses
 **Surface:** `shortName`, `listingsNamed`, and `nameQuery` and `askApart` in `resolveItem`
-**Automated:** `test/known-at-another-store.spec.ts` — "a miss is asked by the name another store uses, where a store answers no barcode"; `test/run.spec.ts` — "the true ceiling is the 98 pages main.ts states, at Newegg"
+**Automated:** `test/known-at-another-store.spec.ts` — "a miss is asked by the name another store uses, where a store answers no barcode"; `test/run.spec.ts` — "the true ceiling is the 124 pages main.ts states, at Newegg"
 
 **Do**
 
@@ -3899,7 +3927,7 @@ All pass. The spelled-out form is asked only after the name as written answered 
 
 **Requirement:** A search Newegg answers with nothing from its strict search is asked another way
 **Surface:** `isStrictEmpty` and `strictSearch` in the Newegg adapter, and `ask` in `resolveItem`
-**Automated:** `test/a-strict-empty-is-asked-another-way.spec.ts` — "which of Newegg's searches answered", "a strict empty is asked at another address"; `test/run.spec.ts` — "the true ceiling is the 98 pages main.ts states, at Newegg"
+**Automated:** `test/a-strict-empty-is-asked-another-way.spec.ts` — "which of Newegg's searches answered", "a strict empty is asked at another address"; `test/run.spec.ts` — "the true ceiling is the 124 pages main.ts states, at Newegg"
 
 **Do**
 

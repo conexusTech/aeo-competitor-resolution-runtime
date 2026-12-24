@@ -33,6 +33,7 @@ export const ADAPTER: RetailerAdapter = {
     maxNumericQueryDigits: 9,
     barcodeIsSearchable: false,
     partNumberNeedsBrand: false,
+    partNumberPunctuationMatters: false,
   },
   pacing: { pagesAtOnce: 1 },
   fetchProfile: { country: null, timeoutMs: null },

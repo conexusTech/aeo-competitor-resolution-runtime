@@ -57,6 +57,7 @@ const adapter: RetailerAdapter = {
     maxNumericQueryDigits: 9,
     barcodeIsSearchable: false,
     partNumberNeedsBrand: false,
+    partNumberPunctuationMatters: false,
   },
   pacing: { pagesAtOnce: 3 },
   fetchProfile: { country: null, timeoutMs: null },
@@ -525,7 +526,7 @@ describe("estimateRun", () => {
     expect(asked).toHaveLength(27);
   });
 
-  it("the true ceiling is the 98 pages main.ts states, at Newegg", async () => {
+  it("the true ceiling is the 124 pages main.ts states, at Newegg", async () => {
     const cards = (prefix: string, length: number, title: string) =>
       Array.from({ length }, (_, i) => ({
         ...candidate,
@@ -559,7 +560,7 @@ describe("estimateRun", () => {
         brand: "Intel",
         partNumber: "BX80768265KF-X1", // 15 characters, the last piece cut
         productName: "ULTRA 7 WF CPU",
-        knownPartNumbers: ["Core Ultra 7", "Arrow Lake"],
+        knownPartNumbers: ["Core-Ultra", "Arrow-Lake"],
         knownName: "Intel Unlocked Desktop Processor",
       },
       {
@@ -578,10 +579,12 @@ describe("estimateRun", () => {
               ? cards("T", 5, "Another CPU")
               : query === "Intel Unlocked Desktop Processor"
                 ? cards("N", 5, "Intel Unlocked Desktop Processor")
-                : [
-                    ...cards("P", 12, "Intel Ultra 7 WF CPU"),
-                    ...cards("R", 2, "CPU (Renewed)"),
-                  ];
+                : query === "ARROWLAKE"
+                  ? cards("W", 5, "Another Arrow Lake CPU")
+                  : [
+                      ...cards("P", 12, "Intel Ultra 7 WF CPU"),
+                      ...cards("R", 2, "CPU (Renewed)"),
+                    ];
         },
         parseProductPage: () => ({
           barcode: "036000291452",
@@ -608,17 +611,23 @@ describe("estimateRun", () => {
       searches: count("search:"),
       productPages: count("/p/P") + count("/p/R"),
       cutPartNumberPages: count("/p/T"),
+      plainPartNumberPages: count("/p/W"),
       namePages: count("/p/N"),
     }).toEqual({
       identity: 1,
       searches:
-        (MAX_KNOWN_PART_NUMBERS + MAX_QUERY_ATTEMPTS + 1 + 1) *
+        (MAX_KNOWN_PART_NUMBERS +
+          MAX_QUERY_ATTEMPTS +
+          1 + // the part number without its cut end
+          (1 + MAX_KNOWN_PART_NUMBERS) + // each without its punctuation
+          1) * // by the name another store uses
         (1 + others.length),
       productPages: APART_PAGES + DEFAULT_OPTIONS.maxProbes + 1 + 1,
       cutPartNumberPages: APART_PAGES,
+      plainPartNumberPages: APART_PAGES,
       namePages: NAME_PAGES,
     });
-    expect(asked).toHaveLength(98);
+    expect(asked).toHaveLength(124);
     expect(r).toMatchObject({ outcome: "not-found", failure: null });
   });
 

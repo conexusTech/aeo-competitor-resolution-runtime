@@ -160,12 +160,14 @@ const BARCODE_FIRST: QuerySupport = {
   maxNumericQueryDigits: null,
   barcodeIsSearchable: true,
   partNumberNeedsBrand: false,
+  partNumberPunctuationMatters: false,
 };
 /** B&H's shape: the barcode first, and a part number names a product only with its brand. */
 const NEEDS_BRAND: QuerySupport = {
   maxNumericQueryDigits: null,
   barcodeIsSearchable: true,
   partNumberNeedsBrand: true,
+  partNumberPunctuationMatters: false,
 };
 
 const OPTIONS = { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: null };

@@ -366,8 +366,16 @@ describe("a run at Newegg, over its real answer for the RX 9070 XT", () => {
       );
     const NINE = Array.from({ length: 9 }, (_, i) => `OTHER${i}`);
     const others = Object.fromEntries(NINE.map((id) => [id, OTHER_PAGE]));
+    // The part number without its punctuation opens pages of its own after these.
     const answering = (cards: readonly ParsedCandidate[]) => ({
-      adapter: { ...neweggAdapter, parseSearchResults: () => [...cards] },
+      adapter: {
+        ...neweggAdapter,
+        querySupport: {
+          ...neweggAdapter.querySupport,
+          partNumberPunctuationMatters: false,
+        },
+        parseSearchResults: () => [...cards],
+      },
     });
 
     it("🔴 the used one is opened after them, and proven with no price", async () => {

@@ -61,6 +61,7 @@ const retailer = (answers: Record<string, Answer>) => {
       maxNumericQueryDigits: 9,
       barcodeIsSearchable: false,
       partNumberNeedsBrand: false,
+      partNumberPunctuationMatters: false,
     },
     pacing: { pagesAtOnce: 3 },
     fetchProfile: { country: null, timeoutMs: null },

@@ -368,6 +368,15 @@ export interface QuerySupport {
    * Where false, every plan and every ranking is what it always was.
    */
   readonly partNumberNeedsBrand: boolean;
+  /**
+   * Whether a part number written without its punctuation is another question to
+   * the retailer's search, worth asking for an item nothing proved.
+   *
+   * 🔴 **Measured at Newegg** (2026-12-25): `SDCZ73-512G-A46`, answered in full,
+   * does not list SanDisk's own `SDCZ73512GA46`, which is first for the plain
+   * form. 2 of 89 misses. Not seen at any other store.
+   */
+  readonly partNumberPunctuationMatters: boolean;
 }
 
 /**

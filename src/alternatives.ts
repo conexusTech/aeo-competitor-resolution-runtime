@@ -267,7 +267,7 @@ export function reasonRankedLower(
     barcodeState === "disagreed"
       ? " — and the barcode it publishes disagrees with the client's"
       : barcodeState === "absent"
-        ? " — it publishes no barcode, so a swap cannot be verified either"
+        ? " — it shows no barcode we can compare, so a swap cannot be verified either"
         : " — its page was never opened, so nothing about its barcode is known";
 
   return `${head}${tail}`;

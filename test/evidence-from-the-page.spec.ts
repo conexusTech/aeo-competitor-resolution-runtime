@@ -73,6 +73,7 @@ function retailer(
       maxNumericQueryDigits: null,
       barcodeIsSearchable: true,
       partNumberNeedsBrand: false,
+      partNumberPunctuationMatters: false,
     },
     pacing: { pagesAtOnce: 3 },
     fetchProfile: { country: null, timeoutMs: null },

@@ -8,7 +8,10 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { amazonAdapter } from "../src/adapters/amazon.js";
+import { bestbuyAdapter } from "../src/adapters/bestbuy.js";
+import { bhAdapter } from "../src/adapters/bh.js";
 import { COSTCO_PRODUCT_INDEX, costcoAdapter } from "../src/adapters/costco.js";
+import { neweggAdapter } from "../src/adapters/newegg.js";
 import { CAPTURE_DISABLED } from "../src/capture/types.js";
 import type {
   ParsedCandidate,
@@ -98,17 +101,20 @@ const NO_BARCODE: QuerySupport = {
   maxNumericQueryDigits: 9,
   barcodeIsSearchable: false,
   partNumberNeedsBrand: false,
+  partNumberPunctuationMatters: false,
 };
 /** Best Buy's shape. */
 const BARCODE_FIRST: QuerySupport = {
   maxNumericQueryDigits: null,
   barcodeIsSearchable: true,
   partNumberNeedsBrand: false,
+  partNumberPunctuationMatters: false,
 };
 /** B&H's shape. */
 const NEEDS_BRAND: QuerySupport = {
   ...BARCODE_FIRST,
   partNumberNeedsBrand: true,
+  partNumberPunctuationMatters: false,
 };
 
 /** Amazon's shape: 48 unrelated listings for a barcode it does not know. */
@@ -1516,6 +1522,138 @@ describe("a part number cut at 15 characters is asked trimmed, after a miss", ()
     const r = await retailer(BARCODE_FIRST, {}).resolve(WD);
     expect(r.queriesTried).not.toContain(TRIMMED);
   });
+});
+
+describe("a part number is asked without its punctuation, after a miss", () => {
+  // Newegg answered the first in full and did not list SanDisk's own listing,
+  // which it gives first for the second (2026-12-25).
+  const DRIVE = { partNumber: "SDCZ73-512G-A46", brand: "SanDisk" } as const;
+  const PLAIN = "SDCZ73512GA46";
+  const listed = card("SD", { model: PLAIN, brand: "SanDisk" });
+  /** Newegg's own: a part number written another way is another question. */
+  const NEWEGG: QuerySupport = {
+    ...NO_BARCODE,
+    partNumberPunctuationMatters: true,
+  };
+
+  it("🔴 finds the listing that states it plain, and opens no other", async () => {
+    const shop = retailer(
+      NEWEGG,
+      {
+        [DRIVE.partNumber]: [card("X")],
+        [PLAIN]: [card("Y"), card("Z"), listed],
+      },
+      { SD: page(UPC) },
+    );
+    const r = await shop.resolve(DRIVE);
+    expect(r).toMatchObject({ outcome: "verified", match: { itemId: "SD" } });
+    expect(r.queriesTried.at(-1)).toBe(PLAIN);
+    expect(shop.opened()).toEqual(["X", "SD"]);
+    expect(r.requests).toBe(shop.asked.length);
+
+    // One whose card states no model, but whose title does.
+    const titled = card("SD", { title: `Ultra Flair ${PLAIN}` });
+    const byTitle = retailer(
+      NEWEGG,
+      { [PLAIN]: [card("Y"), titled] },
+      { SD: page(UPC) },
+    );
+    expect((await byTitle.resolve(DRIVE)).outcome).toBe("verified");
+    expect(byTitle.opened()).toEqual(["SD"]);
+
+    // Nor one that only looks like the product: its own words find those.
+    const productName = "SanDisk Ultra Flair Drive";
+    const alike = cards(9, "O", { title: productName, brand: "SanDisk" });
+    const none = await retailer(NEWEGG, { [PLAIN]: alike }).resolve({
+      ...DRIVE,
+      productName,
+    });
+    expect(none).toMatchObject({ outcome: "not-found", failure: null });
+    expect(none.probes).toBe(0);
+
+    // Two pages at most, however many state it.
+    const many = cards(9, "M", { model: PLAIN });
+    expect(
+      (await retailer(NEWEGG, { [PLAIN]: many }).resolve(DRIVE)).probes,
+    ).toBe(2);
+  });
+
+  it("so does another store's part number, each form asked once", async () => {
+    const known = "HW03XL-BTI";
+    const lower = PLAIN.toLowerCase();
+    const row = { ...DRIVE, knownPartNumbers: [known, lower] };
+    const shop = retailer(
+      NEWEGG,
+      { HW03XLBTI: [card("HW", { model: "HW03XLBTI", brand: "HP" })] },
+      { HW: page(UPC) },
+    );
+    const r = await shop.resolve(row);
+    expect(r).toMatchObject({ outcome: "verified", match: { itemId: "HW" } });
+    expect(r.queriesTried.slice(0, 2)).toEqual([known, lower]);
+    expect(r.queriesTried).not.toContain(PLAIN);
+    expect(r.queriesTried.at(-1)).toBe("HW03XLBTI");
+  });
+
+  it("goes to a person where that listing publishes no barcode", async () => {
+    const shop = retailer(NEWEGG, { [PLAIN]: [listed] }, { SD: page(null) });
+    expect(await shop.resolve(DRIVE)).toMatchObject({
+      outcome: "unverifiable",
+      match: { itemId: "SD", model: PLAIN },
+    });
+  });
+
+  it("🔴 is never asked for an item proven without it", async () => {
+    const shop = retailer(
+      NEWEGG,
+      { [DRIVE.partNumber]: [card("OWN", { model: DRIVE.partNumber })] },
+      { OWN: page(UPC) },
+    );
+    expect((await shop.resolve(DRIVE)).match?.itemId).toBe("OWN");
+    expect(shop.asked).not.toContain(`search:${PLAIN}`);
+  });
+
+  it("is not asked at a store that has not been seen to need it", async () => {
+    for (const support of [NO_BARCODE, BARCODE_FIRST, NEEDS_BRAND]) {
+      const r = await retailer(support, {}).resolve(DRIVE);
+      expect(r.queriesTried).not.toContain(PLAIN);
+    }
+    for (const adapter of [
+      amazonAdapter,
+      bestbuyAdapter,
+      bhAdapter,
+      costcoAdapter,
+    ])
+      expect(adapter.querySupport.partNumberPunctuationMatters).toBe(false);
+    expect(neweggAdapter.querySupport.partNumberPunctuationMatters).toBe(true);
+  });
+
+  it.each([
+    ["search", { [PLAIN]: null }, {}],
+    ["page", { [PLAIN]: [listed] }, { SD: null }],
+  ] as const)(
+    "🔴 a %s nobody answered makes a miss a failure, and costs no listing in hand",
+    async (_, results, pages) => {
+      const [missed] = await retailer(NEWEGG, results, pages).run(DRIVE);
+      expect(missed).toMatchObject({ outcome: "not-found", match: null });
+      expect(missed?.failure).toMatch(/1 of \d+ (searches|product pages)/);
+
+      const name = "SanDisk Ultra Flair Drive";
+      const look = card("LOOK", { title: name, brand: "SanDisk" });
+      const shop = retailer(
+        NEWEGG,
+        { ...results, [name]: [look] },
+        { ...pages, LOOK: page(null) },
+      );
+      const row = { ...DRIVE, productName: name };
+      expect((await shop.resolve(row)).failure).not.toBeNull();
+      const [filed] = await shop.run(row);
+      expect(filed).toMatchObject({
+        outcome: "unverifiable",
+        match: { itemId: "LOOK" },
+        failure: null,
+      });
+    },
+  );
 });
 
 describe("a miss is asked by the name another store uses, where a store answers no barcode", () => {

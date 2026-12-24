@@ -97,6 +97,7 @@ const indexed: RetailerAdapter = {
     maxNumericQueryDigits: null,
     barcodeIsSearchable: false,
     partNumberNeedsBrand: false,
+    partNumberPunctuationMatters: false,
   },
   pacing: { pagesAtOnce: 4 },
   fetchProfile: { country: "us", timeoutMs: 1000 },

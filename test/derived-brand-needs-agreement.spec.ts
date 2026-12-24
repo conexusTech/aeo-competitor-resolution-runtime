@@ -330,11 +330,13 @@ const NO_BARCODE_SEARCH: QuerySupport = {
   maxNumericQueryDigits: null,
   barcodeIsSearchable: false,
   partNumberNeedsBrand: false,
+  partNumberPunctuationMatters: false,
 };
 const NEEDS_BRAND: QuerySupport = {
   maxNumericQueryDigits: null,
   barcodeIsSearchable: true,
   partNumberNeedsBrand: true,
+  partNumberPunctuationMatters: false,
 };
 const OPTIONS = { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: null };
 

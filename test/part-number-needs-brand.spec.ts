@@ -37,6 +37,7 @@ const support = (partNumberNeedsBrand: boolean): QuerySupport => ({
   maxNumericQueryDigits: null,
   barcodeIsSearchable: false,
   partNumberNeedsBrand,
+  partNumberPunctuationMatters: false,
 });
 
 const card = (over: Partial<ParsedCandidate> = {}): ParsedCandidate => ({

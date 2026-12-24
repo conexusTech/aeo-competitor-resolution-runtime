@@ -276,7 +276,7 @@ describe("what is known about an alternative's barcode", () => {
     const alt = withProbe({ retailerBarcode: null });
     expect(alt.barcodeState).toBe("absent");
     expect(alt.retailerBarcode).toBeNull();
-    expect(alt.reasonRankedLower).toContain("publishes no barcode");
+    expect(alt.reasonRankedLower).toContain("shows no barcode we can compare");
   });
 
   /**

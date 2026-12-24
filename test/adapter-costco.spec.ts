@@ -73,6 +73,7 @@ describe("Costco's configuration", () => {
       maxNumericQueryDigits: null,
       barcodeIsSearchable: false,
       partNumberNeedsBrand: false,
+      partNumberPunctuationMatters: false,
     });
     expect(costcoAdapter.productIndex).toBe(COSTCO_PRODUCT_INDEX);
     expect(COSTCO_PRODUCT_INDEX.urls).toEqual([

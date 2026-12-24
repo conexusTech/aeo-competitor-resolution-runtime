@@ -42,6 +42,7 @@ import {
 } from "./identity/types.js";
 import {
   barcodeQuery,
+  plainPartNumber,
   planSearch,
   sameQuery,
   shortName,
@@ -712,6 +713,27 @@ function trimmedQuery(
 }
 
 /**
+ * The item's part numbers without their punctuation, the client's first and then
+ * another store's, where the retailer's search needs them so. None asked before.
+ */
+function plainQueries(
+  request: ResolveRequest,
+  support: QuerySupport,
+  answeredWith: ReadonlyMap<string, number | null>,
+): string[] {
+  if (!support.partNumberPunctuationMatters) return [];
+  const plain = [request.partNumber ?? "", ...(request.knownPartNumbers ?? [])]
+    .map((partNumber) => plainPartNumber(partNumber.trim()))
+    .filter((query) => query !== null);
+  return [...new Set(plain)].filter(
+    (query) =>
+      canQuery(support, query) &&
+      !gtinMatches(request.barcode, query) &&
+      ![...answeredWith.keys()].some((asked) => sameQuery(asked, query)),
+  );
+}
+
+/**
  * The name another store's proven listing uses, where it is worth asking: at a
  * retailer that answers no barcode and has no product index, which is looked
  * up by that name already, and never where it was asked before.
@@ -1268,8 +1290,11 @@ async function resolveCounted(
   /** A listing for a person, where the item is otherwise a miss. */
   let forAPerson: { candidate: ParsedCandidate; page: ParsedProduct } | null =
     null;
-  /** What asking by another store's name left unanswered, of `tally`. */
-  let byNameUnheard: Omit<Tally, "strictOnly"> = {
+  /**
+   * What the part numbers without their punctuation, and another store's name,
+   * left unanswered, of `tally`.
+   */
+  let askedLastUnheard: Omit<Tally, "strictOnly"> = {
     unanswered: 0,
     unfetched: 0,
     notAResultsPage: 0,
@@ -1324,6 +1349,8 @@ async function resolveCounted(
     isAskedFor: (model: string) => boolean,
     /** The name the query is made of, where it is one. */
     name: string | null = null,
+    /** Which of the listings that do not state it are worth a page. */
+    isWorthAPage: (candidate: ParsedCandidate) => boolean = () => true,
   ): Promise<ResolutionEvidence | null> => {
     const brand = supplied(request.brand);
     const isExact = (candidate: ParsedCandidate): boolean =>
@@ -1421,7 +1448,7 @@ async function resolveCounted(
       if (proven !== null) return proven;
       found.push(...openable);
     }
-    const rest = found.filter((c) => !isExact(c));
+    const rest = found.filter((c) => !isExact(c) && isWorthAPage(c));
     const ordered = [
       ...exactOf(found),
       ...(name === null ? rest : listingsNamed(name, brand, rest)),
@@ -1722,19 +1749,20 @@ async function resolveCounted(
   /**
    * Why no listing may go to a person for now, or `null` where one may.
    *
-   * 🔴 **What another store's name left unanswered never costs the item a
-   * listing already in hand.** It fails a first attempt, so the retry can
-   * still prove the item; it does not count where no retry follows. Nor does one
-   * only the strict search answered: the retailer did answer it, with nothing.
+   * 🔴 **What is asked last (`askedLastUnheard`) never costs the item a listing
+   * already in hand by going unanswered.** It fails a first attempt, so the
+   * retry can still prove the item; it does not count where no retry follows.
+   * Nor does one only the strict search answered: the retailer did answer it,
+   * with nothing.
    */
   const reviewFailure = (noRetryFollows: boolean): string | null =>
     missFailure(
       noRetryFollows
         ? {
-            unanswered: tally.unanswered - byNameUnheard.unanswered,
-            unfetched: tally.unfetched - byNameUnheard.unfetched,
+            unanswered: tally.unanswered - askedLastUnheard.unanswered,
+            unfetched: tally.unfetched - askedLastUnheard.unfetched,
             notAResultsPage:
-              tally.notAResultsPage - byNameUnheard.notAResultsPage,
+              tally.notAResultsPage - askedLastUnheard.notAResultsPage,
             strictOnly: new Set(),
           }
         : tally,
@@ -2199,11 +2227,25 @@ async function resolveCounted(
     const partNumber = normalisePageModel(request.partNumber ?? "");
     match = await askApart([trimmed], (m) => m.startsWith(partNumber));
   }
+  const before = { ...tally };
+  // Then the part numbers as a seller lists them who writes no punctuation. Only
+  // a listing that states one is opened: 24 of 26 measured answers held none.
+  const plain = plainQueries(request, adapter.querySupport, answeredWith);
+  if (match === null && plain.length > 0) {
+    match = await askApart(
+      plain,
+      (model) => plain.includes(lettersAndDigits(model)),
+      null,
+      ({ title, model }) =>
+        [title, model ?? ""]
+          .map(lettersAndDigits)
+          .some((stated) => plain.some((query) => stated.includes(query))),
+    );
+  }
   // And last the name another store uses: the client's own is shorthand, and
   // four products Newegg sells were found by nothing else (2026-12-24).
   const byName = nameQuery(request, adapter, answeredWith);
   if (match === null && byName !== null) {
-    const before = { ...tally };
     tried.push(byName);
     const partNumbersKnown = [
       request.partNumber ?? "",
@@ -2214,15 +2256,17 @@ async function resolveCounted(
       (model) => pageModelNames(model, partNumbersKnown) === "exact",
       request.knownName,
     );
-    byNameUnheard = {
-      unanswered: tally.unanswered - before.unanswered,
-      unfetched: tally.unfetched - before.unfetched,
-      notAResultsPage: tally.notAResultsPage - before.notAResultsPage,
-    };
-    // 🔴 Its pages are all it buys: `orLookAlike` opens no other listing of it.
-    const opened = answers.get(byName)?.filter((c) => openedApart.has(c.url));
-    answers.set(byName, opened ?? null);
   }
+  // 🔴 Their pages are all they buy: `orLookAlike` opens no other listing of them.
+  for (const query of byName === null ? plain : [...plain, byName]) {
+    const opened = answers.get(query)?.filter((c) => openedApart.has(c.url));
+    answers.set(query, opened ?? null);
+  }
+  askedLastUnheard = {
+    unanswered: tally.unanswered - before.unanswered,
+    unfetched: tally.unfetched - before.unfetched,
+    notAResultsPage: tally.notAResultsPage - before.notAResultsPage,
+  };
   if (match !== null) {
     return {
       ...base,

@@ -15,12 +15,14 @@ const LAUNCH_RETAILER: QuerySupport = {
   maxNumericQueryDigits: 9,
   barcodeIsSearchable: false,
   partNumberNeedsBrand: false,
+  partNumberPunctuationMatters: false,
 };
 
 const NO_LIMIT_KNOWN: QuerySupport = {
   maxNumericQueryDigits: null,
   barcodeIsSearchable: false,
   partNumberNeedsBrand: false,
+  partNumberPunctuationMatters: false,
 };
 
 describe("canQuery", () => {

@@ -924,6 +924,7 @@ const QUERY_SUPPORT: QuerySupport = {
   maxNumericQueryDigits: null,
   barcodeIsSearchable: true,
   partNumberNeedsBrand: true,
+  partNumberPunctuationMatters: false,
 };
 
 export const bhAdapter: RetailerAdapter & ListingReader & CategoryReading = {

@@ -57,6 +57,7 @@ const QUERY_SUPPORT: QuerySupport = {
   barcodeIsSearchable: false,
   marketplaceCodesMayBeTheSellers: true,
   partNumberNeedsBrand: false,
+  partNumberPunctuationMatters: true,
 };
 
 interface InitialState {

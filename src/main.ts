@@ -131,7 +131,7 @@ const runDir = (): string =>
  * list with a worse hit rate than the spike's costs MORE per row than this
  * predicts, whatever the constant happens to be.
  *
- * ⚠️ **The true ceiling is 98 pages for one try at an item**, far above the mean.
+ * ⚠️ **The true ceiling is 124 pages for one try at an item**, far above the mean.
  * A store that answers a barcode can cost 27:
  *
  * - 4 where the retailer answers a barcode: its search, then
@@ -150,11 +150,12 @@ const runDir = (): string =>
  * and `NAME_PAGES` (3) pages. An item with a part number to cut needs neither
  * the search-engine lookup nor its name spelled out, two fewer.
  *
- * 🔴 Newegg can cost 98: each of the 10 searches among those 28 can be asked at
- * seven more addresses (`RetailerAdapter.strictSearch`).
+ * 🔴 Newegg can cost 124: five more, three searches for part numbers without
+ * their punctuation and `APART_PAGES` pages; and each of its 13 searches can be
+ * asked at seven more addresses (`RetailerAdapter.strictSearch`).
  *
- * An item that fails is tried once more after the run, so 196; and each page
- * is up to `LIVE_DEFAULTS.attempts` (3) requests, so 588. Pricing against that
+ * An item that fails is tried once more after the run, so 248; and each page
+ * is up to `LIVE_DEFAULTS.attempts` (3) requests, so 744. Pricing against that
  * would overstate every ordinary run, so the label is corrected rather than
  * the arithmetic.
  */

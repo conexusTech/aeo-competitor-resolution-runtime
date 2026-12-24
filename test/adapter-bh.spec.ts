@@ -186,6 +186,7 @@ describe("the configuration", () => {
       maxNumericQueryDigits: null,
       barcodeIsSearchable: true,
       partNumberNeedsBrand: true,
+      partNumberPunctuationMatters: false,
     });
     const query = barcodeQuery(M310_UPC, bhAdapter.querySupport);
     expect(query).toBe(M310_UPC);

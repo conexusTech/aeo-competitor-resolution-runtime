@@ -122,6 +122,7 @@ const RETAILER: RetailerAdapter = {
     maxNumericQueryDigits: null,
     barcodeIsSearchable: true,
     partNumberNeedsBrand: false,
+    partNumberPunctuationMatters: false,
   },
   buildSearchUrl: (q) => {
     lookedUp.push(q);

@@ -79,6 +79,7 @@ function retailer(limit: number): RetailerAdapter {
       maxNumericQueryDigits: null,
       barcodeIsSearchable: false,
       partNumberNeedsBrand: false,
+      partNumberPunctuationMatters: false,
     },
     pacing: { pagesAtOnce: limit },
     fetchProfile: { country: null, timeoutMs: null },

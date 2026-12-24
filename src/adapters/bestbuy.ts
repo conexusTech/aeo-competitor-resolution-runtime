@@ -574,6 +574,7 @@ const QUERY_SUPPORT: QuerySupport = {
   maxNumericQueryDigits: null,
   barcodeIsSearchable: true,
   partNumberNeedsBrand: false,
+  partNumberPunctuationMatters: false,
 };
 
 export const bestbuyAdapter: RetailerAdapter & ListingReader & CategoryReading =

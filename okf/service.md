@@ -204,7 +204,8 @@ only: a marketplace listing's model and barcode may be its seller's own) and
 `strictSearch` (Newegg's only, below), each
 absent where it is not so. The next adapter must
 state an answer rather than inherit one: `querySupport` (including
-`barcodeIsSearchable` and `partNumberNeedsBrand`), `pacing`, `hosts`,
+`barcodeIsSearchable`, `partNumberNeedsBrand` and
+`partNumberPunctuationMatters`), `pacing`, `hosts`,
 `fetchProfile`, `maxProbes`, `productIndex` and `categoryReader`, and on the
 product page `sellerName`, `isFirstParty`, `unverifiableReason` and
 `category`.
@@ -333,7 +334,14 @@ tells such a page and gives the same search's seven other addresses, asked one a
 time until one lists products or comes from the full search. Where none does, the
 search went unanswered: a miss is a failure, the run's retry asks Newegg again (such a
 page is never stored), and what is already in hand for the item is not lost to it.
-Each ask is a request, so an item can cost 98 pages there, against 27 elsewhere.
+Each ask is a request, so an item can cost 124 pages there, against 27 elsewhere.
+
+**And its part numbers are asked without their punctuation.** A Newegg seller can list
+`SDCZ73-512G-A46` as `SDCZ73512GA46`, which the first does not find. So where nothing
+proved an item, the client's part number and those other stores proved are asked by
+their letters and digits alone, one word of six or more, after the plan and before
+another store's name. Only a listing whose title or model states one is opened, two at
+most.
 
 **Every attempt is a request.** The meter counts each attempt sent to the
 vendor, retries, short bodies, timeouts and failures included, and reports

@@ -236,6 +236,7 @@ describe("resolve sends the competitor's profile on competitor pages only", () =
       maxNumericQueryDigits: null,
       barcodeIsSearchable: false,
       partNumberNeedsBrand: false,
+      partNumberPunctuationMatters: false,
     },
     pacing: { pagesAtOnce: 3 },
     fetchProfile: PROFILE,

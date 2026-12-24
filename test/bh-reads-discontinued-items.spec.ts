@@ -349,6 +349,7 @@ describe("a probe answered by a page saying the listing is no longer sold", () =
         maxNumericQueryDigits: null,
         barcodeIsSearchable,
         partNumberNeedsBrand: false,
+        partNumberPunctuationMatters: false,
       },
       pacing: { pagesAtOnce: 3 },
       fetchProfile: { country: null, timeoutMs: null },

@@ -32,11 +32,13 @@ const SEARCHABLE: QuerySupport = {
   maxNumericQueryDigits: null,
   barcodeIsSearchable: true,
   partNumberNeedsBrand: false,
+  partNumberPunctuationMatters: false,
 };
 const NOT_SEARCHABLE: QuerySupport = {
   maxNumericQueryDigits: null,
   barcodeIsSearchable: false,
   partNumberNeedsBrand: false,
+  partNumberPunctuationMatters: false,
 };
 
 describe("barcodeQuery", () => {

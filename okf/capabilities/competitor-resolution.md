@@ -943,6 +943,18 @@ the largest, about 3 MB.
 
 **Checked by:** resolution-cut-part-number-asked-trimmed
 
+#### Scenario: A part number is also asked without its punctuation
+- GIVEN a part number written with dashes, slashes or other marks, the client's ("SDCZ73-512G-A46") or one another store proved, at a store where that is another question (Newegg)
+- WHEN nothing else proved the item, whether it would end as not carried or go to a person
+- THEN it is asked by its letters and digits alone ("SDCZ73512GA46"), after everything but another store's name
+- AND only a listing whose title or model states it is opened, two pages at most, and only that page's barcode proves the item
+- AND a listing of the item's brand that states it and publishes no barcode goes to a person
+- AND where that search or one of those pages went unanswered, a miss is a failure and is asked again; on the second try a listing already found for a person is filed for one
+- AND never where it has no mark in it, holds under six letters and digits, is words with a space between them, or was asked that way already
+- AND no other store is asked it
+
+**Checked by:** resolution-part-number-asked-without-punctuation
+
 #### Scenario: A miss is asked by the name another store uses
 - GIVEN an item another store has proven under its own name, at a store that does not answer a barcode and has no product list (Newegg)
 - WHEN nothing the item was asked by proved it, whether it would end as not carried or go to a person
