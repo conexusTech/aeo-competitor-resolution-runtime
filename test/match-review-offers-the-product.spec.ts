@@ -13,7 +13,13 @@ import {
   type Fetcher,
   type FetchResult,
 } from "../src/fetcher/types.js";
-import { couldBeTheProduct, isAnotherModel } from "../src/ranking.js";
+import {
+  couldBeTheProduct,
+  hasPartNumberEvidence,
+  isAnotherModel,
+  namesThePartNumber,
+  scoreBreakdown,
+} from "../src/ranking.js";
 import {
   createProbeMemory,
   DEFAULT_OPTIONS,
@@ -576,6 +582,23 @@ describe("what Match Review may be offered", () => {
     expect(couldBe(pair)).toBe(false);
   });
 
+  it("🔴 never for the start of its part number, under another barcode, where its title lacks a number of the name", () => {
+    const names = ["FLOODLIGHT V2 WHITE", "WYZE Floodlight Camera v2, 2K HD"];
+    const wyze = (title: string, seen: boolean, called = names): boolean =>
+      couldBeTheProduct({
+        ...offer(["Wyze", "WYZECFL2", "", title, "WYZECGS"], {
+          anotherBarcodeSeen: seen,
+        }),
+        names: called,
+      });
+    const OG = "Wyze Cam OG White / 1-Pack - Cameras";
+    expect(wyze(OG, true)).toBe(false);
+    // As before: its page unread or silent, the number there, or none to lack.
+    expect(wyze(OG, false)).toBe(true);
+    expect(wyze("Wyze Cam v2 White Cameras", true)).toBe(true);
+    expect(wyze(OG, true, ["FLOODLIGHT CAMERA"])).toBe(true);
+  });
+
   it.each<[string, Case]>([
     ["a 61-key Launchkey for the 49", LAUNCHKEY_61],
     [
@@ -648,6 +671,52 @@ describe("what Match Review may be offered", () => {
     ],
   ])("🔴 never for %s", (_, pair) => {
     expect(couldBe(pair)).toBe(false);
+  });
+});
+
+describe("a model of under four letters and digits that a part number holds", () => {
+  const DOCK = ["10GBN9901", "**USB DOCK F/STREAM DECK+"] as const;
+  const LIONWEI = "Docking Station Dual Monitor 4K HDMI 13-in-1 USB C Hub";
+  /** Whether each rule counts it, where the listing states its own brand. */
+  const counted = (
+    brand: string | null,
+    partNumber: string,
+    model: string,
+    listed = "LIONWEI",
+  ) => {
+    const input = {
+      candidate: card("B0LISTING0", LIONWEI, { brand: listed, model }),
+      brand,
+      partNumbers: [partNumber],
+      barcode: "840006686644",
+      queryTokens: [],
+    };
+    return [
+      hasPartNumberEvidence(input),
+      namesThePartNumber(input),
+      scoreBreakdown(input).signals.some((s) =>
+        /^partNumber(Exact|Contains)$/.test(s),
+      ),
+    ];
+  };
+  const YES = [true, true, true];
+  const NO = [false, false, false];
+
+  it.each<[string, Parameters<typeof counted>, boolean[]]>([
+    ["🔴 is nothing under another brand", ["Elgato", DOCK[0], "1"], NO],
+    ["🔴 nor under one nobody knows", [null, DOCK[0], "1"], NO],
+    ["🔴 nor with its marks counted", ["Elgato", "10-BN9901", "10-B"], NO],
+    ["🔑 is one of the item's brand", ["Elgato", DOCK[0], "1", "Elgato"], YES],
+    ["🔑 four are one, as before", ["Elgato", DOCK[0], "9901"], YES],
+    ["🔑 the whole of a short one too", ["Elgato", "T7", "T7"], YES],
+    ["🔑 and a model holding it", ["Elgato", "T7", "T7B"], YES],
+  ])("%s", (_, asked, expected) => {
+    expect(counted(...asked)).toEqual(expected);
+  });
+
+  it("🔴 so a LIONWEI dock is never offered for Elgato's", () => {
+    expect(couldBe(["Elgato", ...DOCK, LIONWEI, "1"])).toBe(false);
+    expect(couldBe(["Elgato", ...DOCK, "Elgato Dock", "10G"])).toBe(true);
   });
 });
 
@@ -905,6 +974,24 @@ describe("a listing stating another model of the item's family", () => {
         { memory },
       );
       expect(r).toMatchObject({ outcome: "not-found", failure: null });
+    });
+  });
+
+  it("🔑 leaves its place under another barcode too, stating a number the title lacks", async () => {
+    const { r } = await resolve(
+      ["Wyze", "WYZECFL2", "FLOODLIGHT CAMERA V2 WHITE"],
+      [
+        [
+          card("B0WYZEOG00", "Wyze Cam OG - Cameras", { model: "WYZECGS" }),
+          ANOTHER,
+        ],
+        [card("B0WYZEFL20", "Wyze Floodlight Camera v2"), NO_BARCODE],
+      ],
+    );
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
+      match: { itemId: "B0WYZEFL20" },
+      alternatives: [],
     });
   });
 

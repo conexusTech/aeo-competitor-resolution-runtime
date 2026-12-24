@@ -3413,8 +3413,12 @@ still proves a listing whatever its title; and no page is opened that was not be
 the four replays only one row differs: a Kingwin hub no longer offers two StarTech ones.
 A page stating the exact part number keeps "Flush Mount Dome Camera by Ubiquiti"; the
 brand alone does not keep another JOBY bracket; an unknown brand does not keep the
-washers; and Razer's DeathAdder V3 is offered over a case that spells its part number.
-🔴 Mutations: dropping the evidence test, the brand-or-word test, the "for" cut, the brand
+washers; and Razer's DeathAdder V3 is offered over a case that spells its part number. A
+model of under four letters and digits that the part number merely holds (`1` in `10GBN9901`)
+is no evidence under another brand or an unknown one, in all three places it is compared; one
+of the item's own brand is, and so are four characters, an equal model and one holding the part
+number. 🔴 Mutations: counting that model again in any of the three, counting its marks, never
+counting it, taking an unknown brand as agreeing, dropping the evidence test, the brand-or-word test, the "for" cut, the brand
 read anywhere, the part number the brand needs, the unknown-brand rule or the model name
 as evidence each redden a named test.
 
@@ -3445,7 +3449,12 @@ product's barcode; while nobody opened that page the item is a failure, never no
 Otherwise the item is not carried,
 or goes to a listing that looks like it, read beside the other or opened after it; it is a
 failure where a page or a search went unanswered; and the client's barcode still proves the
-listing. 🔴 Mutations: letting the start of a part number be enough again, not telling the
+listing. The Wyze Cam OG (`WYZECGS`) is not offered for the Floodlight v2 (`WYZECFL2`) once its
+page shows another barcode, because its title lacks the `v2` of both names; it is while that page
+is unread or publishes none, where the title has the number, or where the names have none, and a
+listing that looks like the product takes its place. 🔴 Mutations: offering it whatever its page
+shows or whatever its title lacks, refusing it before its page is read or though its title lacks
+nothing, refusing with it one another store proved, letting the start of a part number be enough again, not telling the
 check the part numbers other stores proved, asking it of a listing that names the part number
 too, reading no region or taking any two letters for one, dropping the name's model, asking for
 the model without its other numbers or for the numbers without a model, and not telling it of

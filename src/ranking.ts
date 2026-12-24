@@ -89,6 +89,27 @@ export function scoreCandidateDetailed(input: ScoreInput): CandidateScore {
   return { score, hasPartNumberEvidence: hasPartNumberEvidence(input) };
 }
 
+/**
+ * Does the listing's model hold this part number, or the part number it?
+ *
+ * 🔴 One of fewer than `MIN_PAGE_MODEL_CHARS` letters and digits that the part
+ * number merely holds says nothing, but of the item's own known brand: a LIONWEI
+ * dock's `1` was in Elgato's `10GBN9901`, and a person was offered it.
+ */
+function holdsOrIsHeld(
+  { candidate, brand }: ScoreInput,
+  model: string,
+  partNumber: string,
+): boolean {
+  if (model === "") return false;
+  if (model.includes(partNumber)) return true;
+  return (
+    partNumber.includes(model) &&
+    (alphanumericLength(model) >= MIN_PAGE_MODEL_CHARS ||
+      (brandWord(brand ?? "") !== "" && brandAgrees(brand, candidate)))
+  );
+}
+
 /** Did anything about the part number match, at any strength? */
 export function hasPartNumberEvidence(input: ScoreInput): boolean {
   const { candidate, partNumbers, barcode } = input;
@@ -105,8 +126,7 @@ export function hasPartNumberEvidence(input: ScoreInput): boolean {
 
   return partNumbers.some((partNumber) => {
     const p = partNumber.toUpperCase();
-    if (model !== "" && model === p) return true;
-    if (model !== "" && (model.includes(p) || p.includes(model))) return true;
+    if (holdsOrIsHeld(input, model, p)) return true;
     if (model !== "" && sharedPrefixLength(model, p) >= 5) return true;
     return haystack.includes(p.toLowerCase());
   });
@@ -140,7 +160,7 @@ export function namesThePartNumber(input: ScoreInput): boolean {
 
   return partNumbers.some((partNumber) => {
     const p = partNumber.toUpperCase();
-    if (model !== "" && (model.includes(p) || p.includes(model))) return true;
+    if (holdsOrIsHeld(input, model, p)) return true;
     const stem = partNumberStem(p);
     if (model !== "" && stem !== null && model.startsWith(stem)) return true;
     return haystack.includes(p.toLowerCase());
@@ -367,8 +387,7 @@ export function scoreBreakdown(input: ScoreInput): ScoreBreakdown {
   for (const partNumber of partNumbers) {
     const p = partNumber.toUpperCase();
     if (model !== "" && model === p) credit("partNumberExact");
-    else if (model !== "" && (model.includes(p) || p.includes(model)))
-      credit("partNumberContains");
+    else if (holdsOrIsHeld(input, model, p)) credit("partNumberContains");
     else if (model !== "" && sharedPrefixLength(model, p) >= 5)
       credit("partNumberSharedPrefix");
     else if (haystack.includes(p.toLowerCase())) credit("partNumberInText");
@@ -664,12 +683,27 @@ interface ItemAndListing {
   readonly codesMayBeTheSellers?: boolean;
 }
 
+/** Does its model hold, or is it held by, a part number or name of the item's? */
+function statesItsOwn({ model, names, partNumbers }: ItemAndListing): boolean {
+  const stated = lettersAndDigits(normalisePageModel(model ?? ""));
+  return [
+    ...partNumbers,
+    ...names.map((text) => text.slice(0, EVIDENCE_LIMITS.title)),
+  ]
+    .map(lettersAndDigits)
+    .some(
+      (own) =>
+        own.length >= MIN_PAGE_MODEL_CHARS &&
+        (own.includes(stated) || stated.includes(own)),
+    );
+}
+
 /**
  * Does the listing state another capacity, or another part number? A model that
  * may be its seller's own is one only where the title states it too.
  */
 function contradicts(input: ItemAndListing): boolean {
-  const { candidate, model, names, partNumbers } = input;
+  const { candidate, model, names } = input;
   const cut = (text: string) => text.slice(0, EVIDENCE_LIMITS.title);
   if (names.some((n) => anotherCapacity(cut(n), cut(candidate.title))))
     return true;
@@ -679,16 +713,7 @@ function contradicts(input: ItemAndListing): boolean {
     !lettersAndDigits(cut(candidate.title)).includes(stated)
   )
     return false;
-  return (
-    looksLikePartNumber(model ?? "") &&
-    ![...partNumbers, ...names.map(cut)]
-      .map(lettersAndDigits)
-      .some(
-        (own) =>
-          own.length >= MIN_PAGE_MODEL_CHARS &&
-          (own.includes(stated) || stated.includes(own)),
-      )
-  );
+  return looksLikePartNumber(model ?? "") && !statesItsOwn(input);
 }
 
 /**
@@ -768,15 +793,28 @@ const isNamed = (input: ItemAndOffer): boolean =>
   namesThePartNumber({ ...input, queryTokens: [] }) ||
   pageModelNames(input.model ?? "", input.partNumbers) !== null;
 
-/** `contradicts`, of the item's part numbers and known ones, for any region. */
-const contradictsAnyRegion = (input: ItemAndOffer): boolean =>
-  contradicts({
-    ...input,
-    // Cut before its region, one is held by the same of any region.
-    partNumbers: [...input.partNumbers, ...input.knownPartNumbers].flatMap(
-      (own) => [own, own.replace(REGION_CODE, "")],
-    ),
-  });
+/** The item with its part numbers and known ones, for any region. */
+const inAnyRegion = (input: ItemAndOffer): ItemAndOffer => ({
+  ...input,
+  // Cut before its region, one is held by the same of any region.
+  partNumbers: [...input.partNumbers, ...input.knownPartNumbers].flatMap(
+    (own) => [own, own.replace(REGION_CODE, "")],
+  ),
+});
+
+/** Does the title lack a number of each name the item has? */
+function lacksANumber(input: ItemAndOffer): boolean {
+  const cut = (text: string) => text.slice(0, EVIDENCE_LIMITS.title);
+  const read = input.names
+    .map((n) => tellingWords(cut(n), cut(input.candidate.title), input.brand))
+    .filter(({ telling }) => telling.length > 0);
+  return (
+    read.length > 0 &&
+    read.every(({ telling, found }) =>
+      telling.some((word) => /\d/.test(word) && !found.includes(word)),
+    )
+  );
+}
 
 /**
  * Could this listing be the product at all, so that a person may be offered it?
@@ -799,6 +837,9 @@ const contradictsAnyRegion = (input: ItemAndOffer): boolean =>
  * - That start is enough under another part number where the title holds the
  *   model its name states and every other number of it, until the page shows
  *   another barcode: LG's C4 is `OLED55C4PUA` and `OLED55C4AUA`.
+ * - And 🔴 that start alone is not enough, in a model of no digit either, once
+ *   its page shows another barcode and its title lacks a number of each name:
+ *   `WYZECGS`, the Cam OG, for `WYZECFL2`, the Floodlight v2.
  */
 export function couldBeTheProduct(input: ItemAndOffer): boolean {
   const { candidate, model, names, partNumber } = input;
@@ -819,6 +860,7 @@ export function couldBeTheProduct(input: ItemAndOffer): boolean {
     .filter((word) => /[A-Z]/.test(word.replace(/(\d)P(?=\d)/g, "$1")));
   const scored = { ...input, queryTokens: [] };
   const named = isNamed(input);
+  const anyRegion = inAnyRegion(input);
   const isOne =
     found.length > 0 ||
     isUniquePartNumber(model ?? "", partNumber ?? "") ||
@@ -840,7 +882,9 @@ export function couldBeTheProduct(input: ItemAndOffer): boolean {
     (named ||
       (hasPartNumberEvidence(scored) &&
         ((holdsItsModel && !input.anotherBarcodeSeen) ||
-          !contradictsAnyRegion(input))) ||
+          (!contradicts(anyRegion) &&
+            (statesItsOwn(anyRegion) ||
+              !(input.anotherBarcodeSeen && lacksANumber(input)))))) ||
       lookAlikeWords(input) > 0 ||
       (agrees && found.some(isItsModel) && !contradicts(input)))
   );
@@ -856,18 +900,11 @@ export function couldBeTheProduct(input: ItemAndOffer): boolean {
  * proven for a 32GB card and a mouse mat state another part number too.
  */
 export function isAnotherModel(input: ItemAndOffer): boolean {
-  const cut = (text: string) => text.slice(0, EVIDENCE_LIMITS.title);
-  const read = input.names
-    .map((n) => tellingWords(cut(n), cut(input.candidate.title), input.brand))
-    .filter(({ telling }) => telling.length > 0);
   return (
     hasPartNumberEvidence({ ...input, queryTokens: [] }) &&
     !isNamed(input) &&
-    contradictsAnyRegion(input) &&
-    read.length > 0 &&
-    read.every(({ telling, found }) =>
-      telling.some((word) => /\d/.test(word) && !found.includes(word)),
-    )
+    contradicts(inAnyRegion(input)) &&
+    lacksANumber(input)
   );
 }
 

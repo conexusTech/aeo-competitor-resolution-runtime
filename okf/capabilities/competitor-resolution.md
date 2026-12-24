@@ -848,6 +848,7 @@ the largest, about 3 MB.
 - WHEN, before any "for", "fits" or "compatible", its title holds no word of the item's name, nor the item's brand on a listing that names the part number; and it does not state the client's own part number, 7 characters or more with letters and digits
 - THEN it is never offered, as the match or beside one that is not proven: not a mug for a mouse bungee both numbered 60090, nor "Laptop Screen Replacement for Lenovo 83UR0084US" for the laptop, nor another JOBY product numbered JB01714 for JB01752
 - AND an unknown brand agrees with no listing, unless the item's name is unknown too
+- AND a model of fewer than four letters and digits that the item's part number merely holds counts for nothing, unless the listing is of the item's own known brand: not a LIONWEI dock of model `1` for Elgato's `10GBN9901`
 - AND any other is offered only on evidence of its own: of the part number; by its look; because a store that never answers a barcode with other products answered the client's with it; or by its brand and the model its name states ("DeathAdder V3"), where it states no other capacity or part number
 - AND an accessory that puts the brand first ("Lenovo 83UR0084US Laptop Screen Replacement") reads as the product's own listing, and is still offered
 - AND the best-ranked listing left is offered instead; with none, the item is not carried, or a failure where a search or a page went unanswered
@@ -861,6 +862,7 @@ the largest, about 3 MB.
 - THEN it is never offered, as the match or beside one that is not proven: not an RTX 5090 (`ZT-B50900J-10P`) for an RTX 5080 (`ZT-B50800J2-10P`), nor a 61-key Launchkey for the 49
 - AND a listing naming the item's part number in its title, stating it for another region (`CP-9020231-WW` for `CP-9020231-NA`), holding it where the client's file cut it short, or stating one another store proved for the item, is still offered
 - AND one whose title holds the model the item's name states, and every other number of that name, is still offered under another part number until its page shows another product's barcode: `OLED55C4PUA` for LG's C4, `OLED55C4AUA`
+- AND a listing whose model is no more than that shared start, even a model with no digit in it, is not offered once its page shows another product's barcode and its title lacks a number of each name the item has: not the Wyze Cam OG (`WYZECGS`) for the Floodlight v2 (`WYZECFL2`)
 - AND a listing that looks like the product is offered in its place; with none, the item is not carried only where every search was answered and every page read, and is a failure otherwise
 - AND such a listing publishing the client's barcode is still a match
 
