@@ -1534,8 +1534,8 @@ describe("a miss is asked by the name another store uses, where a store answers 
     });
   const noName = { ...LUNA, knownName: null };
 
-  // Newegg's own answers of 2026-12-24, in its order, for five products it was
-  // filed as not carrying and sells.
+  // Titles picked from Newegg's answers of 2026-12-24, in the order it gave
+  // them, for five products it was filed as not carrying and sells.
   it.each([
     {
       row: LUNA,
@@ -1637,7 +1637,7 @@ describe("a miss is asked by the name another store uses, where a store answers 
     },
   );
 
-  it("drops what is in brackets, and all punctuation but . - + / and inches", async () => {
+  it("drops what is in round brackets, and all punctuation but . - + / and inches", async () => {
     const shop = retailer(NO_BARCODE, {});
     const r = await shop.resolve({
       ...LUNA,
@@ -1826,6 +1826,180 @@ describe("a miss is asked by the name another store uses, where a store answers 
       outcome: "not-found",
       failure: null,
     });
+  });
+
+  it.each([
+    ["the client's part number", LUNA.partNumber],
+    ["a part number another store proved", FULL],
+  ])("or states %s, and is opened first", async (_, model) => {
+    // Three of the five words of its name: no look-alike.
+    const title = "Insta360 Luna Ultra Bundle";
+    const results = {
+      [QUERY]: [named("A"), named("B"), named("C"), named("IT", { title })],
+    };
+    const states = { IT: page(null, { model }) };
+    const row = { ...LUNA, knownPartNumbers: [FULL] };
+    const unstated = await retailer(NO_BARCODE, results, states).resolve(row);
+    expect(unstated).toMatchObject({ outcome: "not-found", failure: null });
+
+    // Its card names it too, so it is the first of the three.
+    const shop = retailer(
+      NO_BARCODE,
+      {
+        [QUERY]: [...results[QUERY].slice(0, 3), named("IT", { title, model })],
+      },
+      states,
+    );
+    const r = await shop.resolve(row);
+    expect(shop.opened()[0]).toBe("IT");
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
+      match: { itemId: "IT", model },
+      failure: null,
+    });
+    // Another one says it is another product.
+    const another = retailer(
+      NO_BARCODE,
+      { [QUERY]: [named("IT", { title })] },
+      { IT: page(null, { model: `${model}-X9` }) },
+    );
+    expect((await another.resolve(row)).outcome).toBe("not-found");
+  });
+
+  // What the item's own questions, or another store's part number, had already
+  // found for a person.
+  const LOOK = named("LOOK");
+  const STATED = card("STATED", { model: FULL, brand: "Insta360" });
+  const WRONG = card("WRONG", {
+    title: `Insta360 Luna ${LUNA.partNumber}`,
+  });
+  describe.each([
+    ["search", { [QUERY]: null }, {}],
+    ["page", { [QUERY]: [named("NAMED")] }, { NAMED: null }],
+  ] as const)("a %s by name that nobody answers", (_, byName, unread) => {
+    it.each([
+      ["a look-alike", "LOOK", { [LUNA.partNumber]: [LOOK] }],
+      [
+        "a listing stating another store's part number",
+        "STATED",
+        { [FULL]: [STATED] },
+      ],
+    ])(
+      "🔴 is a failure first, and on the last try leaves %s to a person",
+      async (_, itemId, own) => {
+        const row = { ...LUNA, knownPartNumbers: [FULL] };
+        const pages = { [itemId]: page(null), ...unread };
+        const shop = retailer(NO_BARCODE, { ...own, ...byName }, pages);
+        const first = await shop.resolve(row);
+        expect(first).toMatchObject({ outcome: "not-found", match: null });
+        expect(first.failure).toMatch(/1 of \d+ (searches|product pages)/);
+
+        const [filed] = await shop.run(row);
+        expect(filed).toMatchObject({
+          outcome: "unverifiable",
+          match: { itemId },
+          failure: null,
+        });
+
+        // 🔴 Not where one of its own questions, or pages, went unanswered too.
+        for (const answer of [null, [card("DEAD")]]) {
+          const [unheard] = await retailer(
+            NO_BARCODE,
+            { ...own, ...byName, [`Insta360 ${LUNA.partNumber}`]: answer },
+            { ...pages, DEAD: null },
+          ).run(row);
+          expect(unheard).toMatchObject({ outcome: "not-found", match: null });
+          expect(unheard?.failure).not.toBeNull();
+        }
+      },
+    );
+
+    it("🔴 with nothing found for a person, is a failure on the last try too", async () => {
+      const [filed] = await retailer(NO_BARCODE, byName, unread).run(LUNA);
+      expect(filed).toMatchObject({ outcome: "not-found", match: null });
+      expect(filed?.failure).not.toBeNull();
+    });
+
+    it("🔴 leaves a look-alike in place of a listing with another barcode, which no retry asks again", async () => {
+      const own = { [LUNA.partNumber]: [WRONG], [FULL]: [LOOK] };
+      const pages = { LOOK: page(null), ...unread };
+      const row = { ...LUNA, knownPartNumbers: [FULL] };
+      const wrongOnly = { ...own, ...byName, [FULL]: [] };
+      expect(
+        await retailer(NO_BARCODE, wrongOnly, pages).resolve(row),
+      ).toMatchObject({ outcome: "unconfirmed", failure: null });
+
+      const shop = retailer(NO_BARCODE, { ...own, ...byName }, pages);
+      const r = await shop.resolve(row);
+      expect(r.queriesTried).toContain(QUERY);
+      expect(r).toMatchObject({
+        outcome: "unverifiable",
+        match: { itemId: "LOOK", unverifiableReason: LOOK_ALIKE_REASON },
+        failure: null,
+      });
+    });
+  });
+
+  it("🔴 a listing the run read another barcode on uses up none of the three pages", async () => {
+    const memory = createProbeMemory();
+    for (const id of ["A", "B", "C"]) memory.remember(id, [OTHER_UPC]);
+    const shop = retailer(
+      NO_BARCODE,
+      { [QUERY]: ["A", "B", "C", "RIGHT"].map((id) => named(id)) },
+      { RIGHT: page(UPC) },
+    );
+    const r = await shop.resolve(LUNA, memory);
+    expect(shop.opened()).toEqual(["RIGHT"]);
+    expect(r).toMatchObject({
+      outcome: "verified",
+      match: { itemId: "RIGHT" },
+    });
+  });
+
+  it("the store's own listing comes first of those as well named and of no other colour", async () => {
+    const seller = { isFirstParty: false };
+    const white = "Insta360 Luna Ultra Creator Bundle Cosmic White";
+    const shop = retailer(NO_BARCODE, {
+      [QUERY]: [
+        named("WHITE", { title: white }),
+        named("SELLER", seller),
+        named("UNSAID", { isFirstParty: null }),
+        named("OWN"),
+      ],
+    });
+    await shop.resolve(LUNA);
+    expect(shop.opened()).toEqual(["OWN", "SELLER", "UNSAID"]);
+  });
+
+  it("a failure to identify the item counts the search by name, and names it", async () => {
+    const shop = retailer(NO_BARCODE, {});
+    const row = { ...LUNA, partNumber: null, productName: "LUNA ULTRA CRTR" };
+    const { queriesTried, failure } = await shop.resolve(row);
+    expect(queriesTried.at(-1)).toBe(QUERY);
+    expect(failure).toContain("the client's product name");
+    expect(failure).toContain(
+      `the name another store uses (${queriesTried.length} search(es)) and never by part number`,
+    );
+    const without = await shop.resolve({ ...row, knownName: null });
+    expect(without.failure).not.toContain("another store");
+  });
+
+  it("is asked where the client's row gives nothing to ask by", async () => {
+    const row = { partNumber: null, brand: null, knownName: LUNA.knownName };
+    const shop = retailer(
+      NO_BARCODE,
+      { [QUERY]: [named("RIGHT")] },
+      { RIGHT: page(UPC) },
+    );
+    const r = await shop.resolve(row);
+    expect(r).toMatchObject({
+      outcome: "verified",
+      match: { itemId: "RIGHT" },
+    });
+    expect(r.queriesTried).toEqual([QUERY]);
+    // Not found by it, nobody knows what the item is.
+    const miss = await retailer(NO_BARCODE, {}).resolve(row);
+    expect(miss.failure).toMatch(/only by the name another store uses \(1 /);
   });
 });
 

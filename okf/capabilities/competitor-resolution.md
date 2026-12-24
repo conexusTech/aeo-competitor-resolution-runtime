@@ -68,7 +68,7 @@ Module map and the traps: [service.md](/service.md).
 
 #### Scenario: An item nobody searched for is not reported as assortment information
 
-- GIVEN an item for which no searchable identity can be derived, at a retailer that does not accept a barcode search
+- GIVEN an item for which no searchable identity can be derived and no other store's name is known, at a retailer that does not accept a barcode search
 - WHEN the item is resolved
 - THEN the resolution carries a `failure` saying no search was attempted
 - AND the gateway therefore records the item as `error` rather than `not_carried`
@@ -911,11 +911,14 @@ the largest, about 3 MB.
 #### Scenario: A miss is asked by the name another store uses
 - GIVEN an item another store has proven under its own name, at a store that does not answer a barcode and has no product list (Newegg)
 - WHEN nothing the item was asked by proved it, whether it would end as not carried or go to a person
-- THEN it is asked last by that name: its first seven words, without what is in brackets ("Insta360 - Luna Ultra Creator Bundle -")
-- AND at most three listings are opened, those holding most of the name's words first, never one holding under half of them, and second-hand ones last
+- THEN it is asked last by that name: its first seven words, without what is in round brackets ("Insta360 - Luna Ultra Creator Bundle -")
+- AND at most three listings are opened: one that states the client's part number or a known one first, then those holding most of the name's words, never one holding under half of them, the store's own before a seller's where they are alike, and second-hand ones last
+- AND a listing the run already read another product's barcode on uses up none of the three
 - AND it is proven only where the listing's own page publishes its barcode, and with no price where that listing is second-hand
 - AND where that search or one of those pages went unanswered, a miss is a failure and is asked again, never filed as not carried
-- AND a listing opened this way goes to a person only where it looks like the product
+- AND where the second try goes unanswered too, a listing already found for a person is filed for one, as long as everything asked before was answered
+- AND a listing opened this way goes to a person only where it looks like the product, or its page publishes no barcode and states exactly the client's part number or a known one
+- AND an item with nothing else to be asked by is asked by that name alone
 - AND nothing more is asked where no other store's name is known, or where that name was asked already
 
 **Checked by:** resolution-miss-asked-by-the-known-name

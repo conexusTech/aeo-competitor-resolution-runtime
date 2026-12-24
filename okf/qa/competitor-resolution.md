@@ -3714,9 +3714,14 @@ All pass. The five products Newegg was filed as not carrying on 2026-12-24 are p
 each with one more search and one more page. The name is asked last, once, and never
 where it is unknown or was asked already. Three pages at most, and no look-alike page
 beside them; another product's barcode proves nothing; a second-hand listing gives no
-price; a search or a page nobody answered is a failure. An item can cost 28 pages, four
-of them these. 🔴 Mutations: removing the page limit, or the failure on a search nobody
-answered, each redden a named test.
+price; a search or a page nobody answered is a failure. A listing already found for a
+person is not lost to that failure: it is filed on the second try, unless one of the
+item's own questions went unanswered too. A listing opened by name that states the
+client's part number or a known one, and no barcode, goes to a person; one the run read
+another barcode on uses up no page; the store's own comes before a seller's. An item can
+cost 28 pages, four of them these. 🔴 Mutations: removing the page limit, the failure on
+a search nobody answered, the second-try rule, the part-number test or the skip of a
+listing already read, each redden a named test.
 
 ---
 

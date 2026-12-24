@@ -620,7 +620,8 @@ const NAMED_SHARE = 0.5;
 
 /**
  * The listings whose title holds half of a name's telling words or more: the
- * most first, then those not of another colour, then in the order given.
+ * most first, then those not of another colour, then the retailer's own, then
+ * in the order given.
  */
 export function listingsNamed(
   name: string,
@@ -636,10 +637,14 @@ export function listingsNamed(
         candidate,
         share: found.length / Math.max(1, telling.length),
         offColour: Number(anotherColour(name, title)),
+        notOwn: Number(candidate.isFirstParty !== true),
       };
     })
     .filter(({ share }) => share >= NAMED_SHARE)
-    .sort((a, b) => b.share - a.share || a.offColour - b.offColour)
+    .sort(
+      (a, b) =>
+        b.share - a.share || a.offColour - b.offColour || a.notOwn - b.notOwn,
+    )
     .map(({ candidate }) => candidate);
 }
 

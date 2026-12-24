@@ -1220,6 +1220,12 @@ async function resolveCounted(
   /** A listing for a person, where the item is otherwise a miss. */
   let forAPerson: { candidate: ParsedCandidate; page: ParsedProduct } | null =
     null;
+  /** What asking by another store's name left unanswered, of `tally`. */
+  let byNameUnheard: Tally = {
+    unanswered: 0,
+    unfetched: 0,
+    notAResultsPage: 0,
+  };
   /** What a reviewer sees of a listing found by them. The item ends on it. */
   const evidenceApart = (
     candidate: ParsedCandidate,
@@ -1260,8 +1266,9 @@ async function resolveCounted(
    * what was asked for, before the next question; then the others that do;
    * then the rest; and the second-hand ones last. Of those that do, the
    * retailer's own offers come first, a marketplace one carrying its seller's
-   * barcode; else the retailer's order. Asked by a name, `NAME_PAGES` at most:
-   * the listings whose title holds half of it, best first (`listingsNamed`).
+   * barcode; else the retailer's order. Asked by a name, `NAME_PAGES` at most,
+   * and "the rest" are those whose title holds half of it, best first
+   * (`listingsNamed`), without any the run read another barcode on.
    */
   const askApart = async (
     queries: readonly string[],
@@ -1289,9 +1296,12 @@ async function resolveCounted(
         const { url } = candidate;
         // One is enough: another second-hand listing proves nothing more.
         if (secondHandApart !== null && isSecondHand(candidate)) continue;
-        const known = agreeingIn(memory?.get(candidate.itemId)?.barcodes ?? []);
+        const remembered = memory?.get(candidate.itemId)?.barcodes ?? [];
+        const known = agreeingIn(remembered);
         let page = pages.get(url);
         if (known === null && page === undefined) {
+          // One of a name's few pages is not spent on another product again.
+          if (name !== null && remembered.length > 0) continue;
           if (probed.has(url) || openedApart.has(url)) continue;
           if (pagesLeft === 0) continue;
           pagesLeft--;
@@ -1363,10 +1373,11 @@ async function resolveCounted(
       if (proven !== null) return proven;
       found.push(...openable);
     }
-    const ordered =
-      name === null
-        ? [...exactOf(found), ...found.filter((c) => !isExact(c))]
-        : listingsNamed(name, brand, found);
+    const rest = found.filter((c) => !isExact(c));
+    const ordered = [
+      ...exactOf(found),
+      ...(name === null ? rest : listingsNamed(name, brand, rest)),
+    ];
     return provenAmong([
       ...ordered.filter((c) => !isSecondHand(c)),
       ...ordered.filter(isSecondHand),
@@ -1524,7 +1535,11 @@ async function resolveCounted(
       adapter.querySupport,
     );
 
-    if (queries.length === 0) {
+    // Another store's name, where it is asked, is asked further down.
+    if (
+      queries.length === 0 &&
+      nameQuery(request, adapter, answeredWith) === null
+    ) {
       // 🔴 **This returned a clean `not-found` with no `failure`, and the
       // gateway maps that to item state `not_carried` — which its own constants
       // define as "the competitor GENUINELY does not stock the item, which is
@@ -1613,8 +1628,8 @@ async function resolveCounted(
    * pairing — so a miss over it is a failure, exactly as a miss over a search
    * nobody answered is.
    */
-  const missFailure = (): string | null => {
-    const { unfetched, notAResultsPage, unanswered: unread } = tally;
+  const missFailure = (counted: Tally = tally): string | null => {
+    const { unfetched, notAResultsPage, unanswered: unread } = counted;
     const unanswered = unfetched + notAResultsPage;
     const clauses: string[] = [];
     if (unanswered !== 0) {
@@ -1650,6 +1665,25 @@ async function resolveCounted(
   };
 
   /**
+   * Why no listing may go to a person for now, or `null` where one may.
+   *
+   * 🔴 **What another store's name left unanswered never costs the item a
+   * listing already in hand.** It fails a first attempt, so the retry can
+   * still prove the item; it does not count where no retry follows.
+   */
+  const reviewFailure = (noRetryFollows: boolean): string | null =>
+    missFailure(
+      noRetryFollows
+        ? {
+            unanswered: tally.unanswered - byNameUnheard.unanswered,
+            unfetched: tally.unfetched - byNameUnheard.unfetched,
+            notAResultsPage:
+              tally.notAResultsPage - byNameUnheard.notAResultsPage,
+          }
+        : tally,
+    );
+
+  /**
    * The kinds of search this item asked, never their text.
    *
    * 🔴 **The words of a query are not quoted into a failure.** One of them is
@@ -1672,26 +1706,28 @@ async function resolveCounted(
             ? "the client's product name"
             : query === phrase?.trim()
               ? "a phrase from search results"
-              : "a query derived from its barcode";
+              : query === shortName(request.knownName ?? "")
+                ? "the name another store uses"
+                : "a query derived from its barcode";
       if (!kinds.includes(kind)) kinds.push(kind);
     }
     return kinds.length === 0 ? "nothing" : kinds.join(" and ");
   };
   /**
-   * The item not found — unless every question was answered and a listing found
-   * by words that are not the client's own can go to a person instead.
+   * The item not found — unless nothing keeps a listing found by words that are
+   * not the client's own from going to a person instead (`reviewFailure`).
    */
   const settledMiss = (): Counted => {
     const ended = notFound(missFailure());
     if (
       ended.outcome === "verified" ||
-      ended.failure !== null ||
-      forAPerson === null
+      forAPerson === null ||
+      reviewFailure(lastAttempt) !== null
     ) {
       return ended;
     }
     const match = evidenceApart(forAPerson.candidate, forAPerson.page, null);
-    return { ...ended, outcome: "unverifiable", match };
+    return { ...ended, outcome: "unverifiable", match, failure: null };
   };
 
   const miss = (): Promise<Counted> => orLookAlike(settledMiss);
@@ -1888,8 +1924,9 @@ async function resolveCounted(
    * 🔴 **Only in place of a clean miss, or of a listing whose page publishes
    * another barcode.** Where a search went unanswered or a page unread, `answer`
    * stands, on the last try too: a failure stays one, because a new listing
-   * nobody saw may still prove the pairing. Anything verified, or already for a
-   * person, stands.
+   * nobody saw may still prove the pairing — but for the search by another
+   * store's name (`reviewFailure`). Anything verified, or already for a person,
+   * stands.
    *
    * Where a part number names a product only with its brand, a listing of
    * another brand stating the client's own one (`isUniquePartNumber`) is the
@@ -1905,7 +1942,8 @@ async function resolveCounted(
     if (
       (held.outcome !== "not-found" && held.outcome !== "unconfirmed") ||
       secondHandApart !== null ||
-      missFailure() !== null
+      // A listing with another barcode is no failure, so no retry follows it.
+      reviewFailure(lastAttempt || held.outcome === "unconfirmed") !== null
     ) {
       return held;
     }
@@ -1986,6 +2024,7 @@ async function resolveCounted(
     const reason = reasons.filter((r) => r !== null).join("; ");
     return {
       ...answer(),
+      failure: null,
       outcome: "unverifiable",
       match: {
         ...match,
@@ -2049,7 +2088,22 @@ async function resolveCounted(
   // four products Newegg sells were found by nothing else (2026-12-24).
   const byName = nameQuery(request, adapter, answeredWith);
   if (match === null && byName !== null) {
-    match = await askApart([byName], () => false, request.knownName);
+    const before = { ...tally };
+    tried.push(byName);
+    const partNumbersKnown = [
+      request.partNumber ?? "",
+      ...(request.knownPartNumbers ?? []),
+    ];
+    match = await askApart(
+      [byName],
+      (model) => pageModelNames(model, partNumbersKnown) === "exact",
+      request.knownName,
+    );
+    byNameUnheard = {
+      unanswered: tally.unanswered - before.unanswered,
+      unfetched: tally.unfetched - before.unfetched,
+      notAResultsPage: tally.notAResultsPage - before.notAResultsPage,
+    };
     // 🔴 Its pages are all it buys: `orLookAlike` opens no other listing of it.
     const opened = answers.get(byName)?.filter((c) => openedApart.has(c.url));
     answers.set(byName, opened ?? null);

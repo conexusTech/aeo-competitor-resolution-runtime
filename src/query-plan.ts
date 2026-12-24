@@ -132,7 +132,7 @@ const NAME_QUERY_WORDS = 7;
 
 /**
  * Another store's name for a product as a search asks it: its first seven
- * words, without what stands in brackets and any punctuation but `. - + / "`.
+ * words, without what stands in round brackets and any punctuation but `. - + / "`.
  *
  * ⚠️ A lone dash is one of the seven and is asked with them, because that is
  * the query measured: at Newegg on 2026-12-24 it found five products filed as
