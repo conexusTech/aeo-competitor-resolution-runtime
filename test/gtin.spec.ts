@@ -4,6 +4,7 @@ import {
   gtinCore,
   gtinMatches,
   gtinVariants,
+  isManufacturersGtin,
   isValidGtin,
 } from "../src/gtin.js";
 
@@ -128,5 +129,31 @@ describe("isValidGtin", () => {
     // happily normalise a hyphenated barcode, but a stored value carrying
     // punctuation is a data-entry problem the caller should hear about.
     expect(isValidGtin("0-12345-67890-5")).toBe(false);
+  });
+});
+
+describe("isManufacturersGtin", () => {
+  it.each([
+    "036000291452",
+    "0036000291452", // the same, as an EAN-13
+    "0-36000-29145-2",
+    "6933337311393", // EAN-13
+    "2000000000015", // an EAN-13 is never read as a shop's own
+  ])("could be a manufacturer's: %s", (value) => {
+    expect(isManufacturersGtin(value)).toBe(true);
+  });
+  it.each([
+    "482819823528", // Newegg's marketplace sellers, 2026-12-25
+    "403560412144",
+    "0482819823528",
+    "227887294333",
+    "572734132878", // its check digit is wrong
+    "192291667884",
+    "23000200331111",
+    "000000000000",
+    "Does not apply",
+    "",
+  ])("🔴 is nobody's but its seller's: %s", (value) => {
+    expect(isManufacturersGtin(value)).toBe(false);
   });
 });

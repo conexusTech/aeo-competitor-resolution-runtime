@@ -122,3 +122,17 @@ export function isValidGtin(value: string): boolean {
   const check = (10 - (sum % 10)) % 10;
   return check === Number(padded[13] ?? "");
 }
+
+/**
+ * Could a manufacturer have issued this barcode, or only the shop publishing
+ * it? A UPC-A starting 2 or 4 is reserved for a shop's own use, and a number
+ * whose check digit is wrong is nobody's.
+ *
+ * 🔴 **An EAN-13 is never read as a shop's own**: 1,081 of one client's items
+ * are EAN-13s, and their first digits name a country, not a use.
+ */
+export function isManufacturersGtin(value: string): boolean {
+  const core = gtinCore(value);
+  const upc = core.padStart(12, "0");
+  return core !== "" && isValidGtin(upc) && !/^[24]\d{11}$/.test(upc);
+}
