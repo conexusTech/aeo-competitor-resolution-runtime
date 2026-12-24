@@ -4028,10 +4028,12 @@ summary line. Answered on the second try, it is proven: the first try's page was
 stored. A proof, or a listing stating the part number, stands at the first try. A
 look-alike, a listing stating another store's part number and a second-hand copy, however
 found, are held for the second: filed where it is never reached, fails, is refused with our
-account or finds nothing, and replaced by a new listing it proves. Held back for any other
-reason, the same items are failures, as before. 🔴 Mutations: letting a failed or empty
-second try, a refusal, or a stop drop what was held, or a listing for a person replace a
-proof, each redden a named test. The part number
+account (whatever it had found by then) or finds nothing, and replaced by a new listing it
+proves. A look-alike also gives way to a listing stating the client's part number, under no
+barcode or another one; a proof does not, nor a listing stating another store's part number
+to a look-alike. Held back for any other reason, the same items are failures, as before.
+🔴 Mutations: each condition of `firstStands` taken away, a stop or a refusal dropping what
+was held, each redden a named test. The part number
 without its cut end and the name spelled out are still asked after such an answer.
 
 ---

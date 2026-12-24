@@ -422,16 +422,27 @@ export async function runList(
         };
       }
 
+      // 🔴 Unless the retry proves the item, what the first attempt found stands
+      // where it is a proof, where the retry failed, found nothing or was cut
+      // short by our refused account, and where it stated a part number (no
+      // reason given) and the retry has only a look-alike by name (a reason).
+      const first = carried.get(item.barcode);
+      const firstStands =
+        first?.failure === null &&
+        resolution.outcome !== "verified" &&
+        (first.outcome === "verified" ||
+          resolution.outcome === "not-found" ||
+          meter.accountRefused ||
+          (first.match?.unverifiableReason === null &&
+            resolution.match?.unverifiableReason !== null));
+
       // 🔴 The refused account cut THIS item's look-up short, so whatever it
       // came to is not what a whole one would have said: neither journalled
-      // nor filed, and still untried. Only a barcode proof stands on its own,
-      // and a finding the first attempt made whole.
-      const first = carried.get(item.barcode);
-      const firstFound = first !== undefined && first.failure === null;
+      // nor filed, and still untried. Only a barcode proof stands on its own.
       if (
         meter.accountRefused &&
         resolution.outcome !== "verified" &&
-        !firstFound
+        !firstStands
       )
         continue;
 
@@ -448,14 +459,7 @@ export async function runList(
       // A retried item is charged for both attempts, because both were paid —
       // and keeps both attempts' unanswered searches, because both happened
       // in this run and the run reports them.
-      //
-      // 🔴 What the first attempt found stands, unless the retry proved the
-      // item or found as much: a failure or a miss never takes its place.
       if (first !== undefined) {
-        const firstStands =
-          firstFound &&
-          resolution.outcome !== "verified" &&
-          resolution.outcome !== first.outcome;
         const strictOnly =
           (resolution.searchesStrictOnly ?? 0) +
           (first.searchesStrictOnly ?? 0);

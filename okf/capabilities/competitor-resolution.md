@@ -1026,7 +1026,8 @@ the largest, about 3 MB.
 - AND found then, it is proven as any other; not found, it is filed as a failed look-up
 - AND a pairing proven by another search, or a listing stating the client's part number, stands at once
 - AND a second-hand copy with the item's barcode, a listing stating another store's part number, or one that only looks like the product is held while the item is asked for once more
-- AND that second try's answer is filed where it proves the item, or finds another listing of the same standing; where it is never reached, fails or finds less, the listing held is filed
+- AND the listing held is filed where that second try is never reached, fails, finds nothing or is cut short because our account was refused
+- AND any other answer of that second try is filed instead, such as a listing stating the client's part number under another barcode; but a proof gives way only to a proof, and a listing stating another store's part number never to one that only looks like the product
 - AND an item with a search or page nobody answered on its first try is a failure until its second, as before
 
 **Checked by:** resolution-strict-empty-is-never-not-carried

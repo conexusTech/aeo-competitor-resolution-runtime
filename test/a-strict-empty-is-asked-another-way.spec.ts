@@ -176,7 +176,7 @@ async function run(
   expect(results.reduce((sum, one) => sum + one.requests, 0)).toBe(
     asked.length,
   );
-  return { r, results, searches };
+  return { r, results, searches, asked };
 }
 
 describe("which of Newegg's searches answered", () => {
@@ -419,6 +419,7 @@ describe("a search only the strict one answered costs nothing in hand", () => {
   /** What a first try can hold that waits for the second, and how it is found. */
   const KNOWN = { brand: "Acme", knownPartNumbers: ["KN-90"] };
   const USED = { Feature: { ProductType: 2 } };
+  const KNOWN_NAME = "Other Store Fan Name";
   const HELD = [
     {
       what: "a look-alike",
@@ -559,6 +560,70 @@ describe("a search only the strict one answered costs nothing in hand", () => {
     const two = await heldThen(used, stated, {}, { B2: "" });
     expect(two.r).toMatchObject({
       outcome: "verified",
+      match: { itemId: "A1" },
+    });
+  });
+
+  it("🔴 so does one stating the client's part number under another barcode", async () => {
+    const { r } = await heldThen(
+      HELD[0],
+      listing("B2"),
+      {},
+      { B2: "036000291452" },
+    );
+    expect(r).toMatchObject({
+      outcome: "unconfirmed",
+      match: { itemId: "B2", retailerBarcode: "036000291452" },
+    });
+  });
+
+  it.each([
+    { held: HELD[1], filed: "A1", which: "never replaces" },
+    { held: HELD[0], filed: "C3", which: "replaces" },
+  ])("🔴 a look-alike $which $held.what", async ({ held, filed }) => {
+    // The first try finds it at the second address: neither is stored.
+    let retrying = false;
+    const { r } = await run(
+      (query, address) =>
+        query !== "KN-90"
+          ? STRICT
+          : retrying
+            ? HELD[0].card.replaceAll('"A1"', '"C3"')
+            : address === ADDRESSES[1]
+              ? held.card
+              : STRICT,
+      { A1: "", C3: "" },
+      { ...NAMED, knownPartNumbers: ["KN-90"] },
+      neweggAdapter,
+      { onHeldBack: () => (retrying = true) },
+    );
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
+      match: { itemId: filed },
+    });
+  });
+
+  it("🔴 nothing replaces it that our refused account cut short", async () => {
+    let retrying = false;
+    const { r, asked } = await run(
+      (query) =>
+        query === KNOWN_NAME
+          ? retrying
+            ? 401
+            : STRICT
+          : query.endsWith(ITEM.partNumber)
+            ? retrying
+              ? listing("B2")
+              : STRICT
+            : HELD[0].card,
+      { A1: "", B2: "" },
+      { ...NAMED, knownName: KNOWN_NAME },
+      neweggAdapter,
+      { onHeldBack: () => (retrying = true) },
+    );
+    expect(asked.at(-1)).toContain(encodeURIComponent(KNOWN_NAME));
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
       match: { itemId: "A1" },
     });
   });
