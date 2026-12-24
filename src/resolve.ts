@@ -293,9 +293,14 @@ export function createProbeMemory(): ProbeMemory {
     // same page; letting a later read overwrite an earlier one would make the
     // outcome depend on item order, which is the defect this fixes.
     remember: (id, barcodes, secondHand = false, model = null) => {
-      if (!seen.has(id)) {
-        seen.set(id, { barcodes: [...barcodes], secondHand, model });
-      }
+      const held = seen.get(id);
+      // A second-hand mark with no barcodes is no reading: see `askApart`.
+      if (held === undefined || (held.secondHand && held.barcodes.length === 0))
+        seen.set(id, {
+          barcodes: [...barcodes],
+          secondHand: secondHand || held?.secondHand === true,
+          model,
+        });
     },
   };
 }
@@ -938,21 +943,6 @@ async function resolveCounted(
         null,
     );
   /**
-   * Why a second-hand listing's agreeing barcode proves nothing yet, or `null`
-   * where it stands.
-   *
-   * 🔴 **It is the fallback** (the lead, 2026-12-24): a refurbished copy
-   * carries the new product's barcode, so with a new listing unread the item
-   * is a failure, which the run's retry asks for again.
-   */
-  const secondHandFailure = (candidate: ParsedCandidate): string | null =>
-    isSecondHand(candidate) && unreadNew.size > 0
-      ? `only a second-hand listing's barcode agrees, and a new listing's ` +
-        `page could not be read: ${tally.unanswered} of ${probes} product ` +
-        `pages could not be fetched or were not product pages`
-      : null;
-
-  /**
    * Read every barcode one listing's page publishes, buying the page unless
    * it was read apart already.
    */
@@ -1220,16 +1210,17 @@ async function resolveCounted(
    * listing a barcode proves, or `null`.
    *
    * 🔴 **Nothing found here reaches the client's own path**: not its pool, its
-   * ranking, or what the run remembers. So an item that path proves is proven
-   * still, whatever these words find. Ranked among the client's own
+   * ranking, or what the run remembers, but that a page says it is second-hand.
+   * So an item that path proves is proven still, whatever these words find. Ranked among the client's own
    * (2026-12-24), a family name's siblings took the pages of the item itself.
    * A page read here is not bought again where that path finds the listing too.
    *
    * 🔴 **Proof is what it always is**: a barcode the retailer's own page
    * publishes, on a listing that is new and still sold. Short of that these
    * words change nothing but an item not found: a second-hand listing that
-   * agrees is the item, once no new listing's page is left unread (the lead,
-   * 2026-12-24); one of them that nobody answered makes a miss a failure; and
+   * agrees is the item, once no new listing's page is left unread and every
+   * search was answered (the lead, 2026-12-24);
+   * one of them that nobody answered makes a miss a failure; and
    * a listing of the item's brand that states exactly what was asked for, and
    * publishes no barcode, goes to a person.
    *
@@ -1272,6 +1263,9 @@ async function resolveCounted(
           probes++;
           const read = await readListing(fetcher, adapter, url);
           openedApart.set(url, read);
+          // 🔑 A later item is told it is second-hand, and nothing else.
+          if (read !== null && read !== "gone" && isNotNew(read))
+            memory?.remember(candidate.itemId, [], true);
           if (read === null) {
             tally.unanswered++;
             if (!isSecondHand(candidate)) unreadApart.add(url);
@@ -1359,7 +1353,8 @@ async function resolveCounted(
 
   /**
    * The item not found — or verified, with no price, on the second-hand listing
-   * `askApart` found to agree, once no new listing's page is left unread.
+   * `askApart` found to agree, once no new listing's page is left unread and
+   * every search was answered.
    */
   const notFound = (failure: string | null): Counted => {
     const found = {
@@ -1370,7 +1365,13 @@ async function resolveCounted(
       probes,
       requests: fetcher.liveRequestCount,
     };
-    if (secondHandApart === null || unreadNew.size + unreadApart.size > 0)
+    // 🔴 A search nobody answered may hold the new listing, as an unread page may.
+    const unseen =
+      unreadNew.size +
+      unreadApart.size +
+      tally.unfetched +
+      tally.notAResultsPage;
+    if (secondHandApart === null || unseen > 0)
       return { ...found, outcome: "not-found", failure };
     const { candidate, page, agreeing } = secondHandApart;
     const match = evidenceApart(candidate, page, agreeing);
@@ -1756,6 +1757,22 @@ async function resolveCounted(
       }),
     };
   }
+
+  /**
+   * Why a second-hand listing's agreeing barcode proves nothing yet, or `null`
+   * where it stands.
+   *
+   * 🔴 **It is the fallback** (the lead, 2026-12-24): a refurbished copy
+   * carries the new product's barcode, so with a new listing's page unread, or
+   * one of the client's searches unanswered, the item is a failure, which the
+   * run's retry asks for again. Another store's words hold back no proof here.
+   */
+  const secondHandFailure = (candidate: ParsedCandidate): string | null =>
+    isSecondHand(candidate) &&
+    (unreadNew.size > 0 || tried.some((query) => answers.get(query) === null))
+      ? `only a second-hand listing's barcode agrees, and a new listing may ` +
+        `be unseen: ${missFailure() ?? ""}`
+      : null;
 
   /** A pairing proven, or the failure a second-hand one is for now. */
   const verifiedOn = (

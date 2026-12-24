@@ -2696,12 +2696,13 @@ the refurbished one.
 
 **Requirement:** A refurbished listing is proven only where every new one was read and did not agree
 **Surface:** `newFirst`, `secondHandFailure` and `rememberedAgreement` in `src/resolve.ts`; `runList`
-**Automated:** `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts`
+**Automated:** `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts`; `test/known-at-another-store.spec.ts` — "a used listing settles nothing while a search went unanswered"
 
 **Do**
 
 ```bash
 npx vitest run test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts
+npx vitest run test/known-at-another-store.spec.ts -t "while a search went unanswered"
 ```
 
 **Expect**
@@ -2714,6 +2715,14 @@ instead. A refurbished page remembered from an earlier item still has the new li
 opened. Once the new one disagrees, the refurbished one is proven with no price.
 🔴 Mutations: proving on the remembered page, or ignoring an unread new listing,
 files the refurbished one; ending the item at the barcode search loses the new one.
+
+A search dropped on its first ask only, the client's part number or the barcode, ends
+on the new listing with its price, by the run's retry. With the account refused at
+the third request no used listing is filed. With every search answered, a used
+listing alone is still the item, with no price; an unanswered search for another
+store's words takes no proof from the client's. 🔴 Mutations: ignoring unanswered
+searches at either return, or counting another store's against the client's
+proof, each redden a named test.
 
 ---
 
@@ -2768,14 +2777,15 @@ where one was opened within the eight each redden a named test.
 ### Check: resolution-second-hand-page-is-remembered
 
 **Requirement:** A listing only its own page calls refurbished stays refurbished for the whole run
-**Surface:** `ProbeMemory` and `isSecondHand` in `src/resolve.ts`; `runList` with its real retry, over Best Buy's and Amazon's page parsers
-**Automated:** `test/a-run-remembers-a-second-hand-page.spec.ts`; `test/amazon-reads-the-model-number-on-its-page.spec.ts` — "a listing only its own page calls renewed"
+**Surface:** `ProbeMemory`, `askApart` and `isSecondHand` in `src/resolve.ts`; `runList` with its real retry, over Best Buy's and Amazon's page parsers
+**Automated:** `test/a-run-remembers-a-second-hand-page.spec.ts`; `test/amazon-reads-the-model-number-on-its-page.spec.ts` — "a listing only its own page calls renewed"; `test/known-at-another-store.spec.ts` — "stays used for a later item"
 
 **Do**
 
 ```bash
 npx vitest run test/a-run-remembers-a-second-hand-page.spec.ts
 npx vitest run test/amazon-reads-the-model-number-on-its-page.spec.ts -t "only its own page calls renewed"
+npx vitest run test/known-at-another-store.spec.ts -t "stays used for a later item"
 ```
 
 **Expect**
@@ -2786,6 +2796,12 @@ the new one again and files $339.99. Where that one disagrees, or an earlier ite
 of the run read the page, the unmarked one is proven with no price, its page read
 once. 🔴 Mutations: remembering only the barcodes, or judging by the search
 result alone at any one place, files $233.49, spends a page more, or proposes it.
+
+A page opened for another store's words and saying used leaves a later item's
+alternative with no price and no stock. It remembers no barcode, so it proves that
+item nothing, and a later read of the page is remembered as before. 🔴 Mutations:
+not remembering it, remembering its barcodes, or keeping the empty mark over a later
+read, each redden that test.
 
 ---
 
@@ -3397,7 +3413,8 @@ page, the listing is the item with no price and no stock, after the client's own
 were asked in full. New listings have the two pages first, and a used one only what
 they leave, and one that agrees is enough. With a new listing's page unread by either
 path the item fails; read when the client's words find it again, it no longer holds the
-used one back. A listing the client's words prove, or show to a person, stands. 🔴
+used one back. With any search unanswered the item fails and no used
+listing is filed. A listing the client's words prove, or show to a person, stands. 🔴
 Mutations: opening the used one first, opening a second, ignoring an unread page of
 either path, and ending the item before the client's words are asked each redden a
 named test.

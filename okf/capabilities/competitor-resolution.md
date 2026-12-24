@@ -643,6 +643,7 @@ terms forbid this use.
 - THEN the new listing is opened first, by a barcode search and by a part-number search alike
 - AND where its page cannot be read, the client's other words are still asked, and a new listing they find that agrees is proven
 - AND where they find none, the item is a failure that the run's retry asks for again, and stays one if it still cannot be read
+- AND likewise where one of the client's own searches went unanswered: the refurbished listing is not proven, and the retry asks again
 - AND where every new listing the item had pages for was read and none agrees, the refurbished listing is proven, with no price
 - AND where neither is proven, the listing sent to a person is chosen as before, whatever order the pages were opened in
 
@@ -671,6 +672,7 @@ terms forbid this use.
 - THEN it is still proven only after the new listings, and never with a price or a stock figure
 - AND where its page first fails and a later read says it is refurbished, it is proven by that read, never held back as a new listing nobody read
 - AND it is never sent to a person because its page states the part number
+- AND one whose page was opened for another store's part number is refurbished for a later item too, and that page proves it nothing
 
 **Checked by:** resolution-second-hand-page-is-remembered
 
@@ -833,7 +835,7 @@ the largest, about 3 MB.
 - GIVEN an item the client's own words do not find, and a second-hand listing found by another store's part number whose own page publishes the client's barcode
 - WHEN every new listing asked for was read and none agrees
 - THEN the item is proven on the second-hand listing, with no price and no stock figure
-- AND where a new listing's page is still unread, the item fails and is asked again
+- AND where a new listing's page is still unread, or any search went unanswered, the item fails and is asked again, and no used listing is filed
 - AND where the client's own words prove a listing, or show one to a person, that listing stands
 
 **Checked by:** resolution-known-part-number-finds-it-second-hand

@@ -28,7 +28,7 @@ import {
 } from "../src/gateway/client.js";
 import { readJobEnvelope } from "../src/job-file.js";
 import { runDispatchedJob } from "../src/queue-run.js";
-import { RUN_DEFAULTS } from "../src/run.js";
+import { RUN_DEFAULTS, runList } from "../src/run.js";
 import {
   createProbeMemory,
   DEFAULT_OPTIONS,
@@ -127,6 +127,8 @@ function retailer(
   results: Readonly<Record<string, readonly ParsedCandidate[] | null>>,
   pages: Readonly<Record<string, ParsedProduct | "gone" | null>> = {},
   maxProbes: number | null = null,
+  /** The vendor refuses our account from this request on. */
+  refusedFrom = Infinity,
 ) {
   const asked: string[] = [];
   const pageOf = (body: string) => {
@@ -157,26 +159,45 @@ function retailer(
       return asked.length;
     },
     pagesDelivered: 0,
+    get accountRefused() {
+      return asked.length >= refusedFrom;
+    },
     fetch: (url): Promise<FetchResult> => {
       asked.push(url);
+      if (asked.length >= refusedFrom)
+        return Promise.reject(new FetchFailed(url, undefined, 401, 1));
       return url.startsWith("https://www.google.com/")
         ? Promise.reject(new FetchFailed(url, undefined, null, 1))
         : Promise.resolve({ url, body: url, cached: false, attempts: 1 });
     },
   };
+  const requestOf = (over: Partial<ResolveRequest>): ResolveRequest => ({
+    barcode: UPC,
+    clientSku: "974659",
+    ...over,
+  });
+  const options = { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: null };
   return {
     asked,
+    /** What a run files for the item, its retry after it included. */
+    run: async (over: Partial<ResolveRequest>): Promise<Resolution[]> => {
+      asked.length = 0;
+      const runDir = await mkdtemp(path.join(tmpdir(), "resolution-used-"));
+      try {
+        return await runList([requestOf(over)], adapter, fetcher, {
+          ...RUN_DEFAULTS,
+          ...options,
+          runDir,
+        });
+      } finally {
+        await rm(runDir, { recursive: true, force: true });
+      }
+    },
     /** The listings opened, in order, on any host. */
     opened: () => asked.flatMap((url) => url.split("/p/")[1] ?? []),
     resolve: (over: Partial<ResolveRequest>, memory?: ProbeMemory) => {
       asked.length = 0;
-      return resolveItem(
-        { barcode: UPC, clientSku: "974659", ...over },
-        adapter,
-        fetcher,
-        { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: null },
-        memory,
-      );
+      return resolveItem(requestOf(over), adapter, fetcher, options, memory);
     },
   };
 }
@@ -390,9 +411,8 @@ describe("what another store proved is asked apart from the client's own words",
     );
     expect(r.queryTrail).toEqual(before.queryTrail);
     expect(r.candidatesSeen).toBe(before.candidatesSeen);
-    // And what it was answered with still reaches the client's own path, as if
-    // asked by it, and the client's path goes
-    // on, without buying again the two pages opened for it.
+    // What it was answered with reaches the client's own path too, as if that
+    // path had asked it, and the two pages already opened are not bought again.
     expect(shop.opened()).toEqual(["T0", "T1", "T2"]);
   });
 
@@ -665,6 +685,109 @@ describe("a second-hand listing that agrees, found by what another store states"
   });
 });
 
+/**
+ * 🔴 **A search nobody answered may hold the new listing**, as an unread page
+ * may: dropped once, it filed the item on a used listing with no price and no
+ * failure, so the run's retry never asked again.
+ */
+describe("a used listing settles nothing while a search went unanswered", () => {
+  const NEW_AT_ITS_PRICE = {
+    outcome: "verified",
+    failure: null,
+    match: { itemId: "NEW", priceCents: 1299 },
+  };
+  const used = (model: string, brand = "AMD") =>
+    card("USED", { model, brand, secondHand: true });
+  const fresh = (model: string, brand = "AMD") => card("NEW", { model, brand });
+  const PAGES = { USED: page(UPC), NEW: page(UPC) };
+
+  /** `found`, to every ask of its query but the first. */
+  const droppedOnce = (found: readonly ParsedCandidate[]) => {
+    let asks = 0;
+    return () => (asks++ === 0 ? null : found);
+  };
+
+  it("🔴 the client's own search, the used one found by another store's words", async () => {
+    const known = "RX-9070XT-16G";
+    const own = "RX9070XT16G";
+    const answer = droppedOnce([fresh(own, "Gigabyte")]);
+    const shop = retailer(
+      NO_BARCODE,
+      {
+        [known]: [used(known, "Gigabyte")],
+        get [`Gigabyte ${own}`]() {
+          return answer();
+        },
+      },
+      PAGES,
+    );
+    const [r] = await shop.run({
+      partNumber: own,
+      brand: "Gigabyte",
+      knownPartNumbers: [known],
+    });
+    expect(r).toMatchObject(NEW_AT_ITS_PRICE);
+  });
+
+  it.each([
+    ["another store's words", { ...CLIENT, knownPartNumbers: [FULL] }, FULL],
+    ["the client's own", CLIENT, `AMD ${CUT}`],
+  ])(
+    "🔴 the barcode search, the used one found by %s",
+    async (_, row, query) => {
+      const answer = droppedOnce([fresh(CUT)]);
+      const results = {
+        [query]: [used(query === FULL ? FULL : CUT)],
+        get [UPC]() {
+          return answer();
+        },
+      };
+      const [r] = await retailer(BARCODE_FIRST, results, PAGES).run(row);
+      expect(r).toMatchObject(NEW_AT_ITS_PRICE);
+    },
+  );
+
+  it("an unanswered search of another store's words takes no proof from the client's", async () => {
+    const results = { [FULL]: null, [`AMD ${CUT}`]: [used(CUT)] };
+    const shop = retailer(NO_BARCODE, results, PAGES);
+    const r = await shop.resolve({ ...CLIENT, knownPartNumbers: [FULL] });
+    expect(r).toMatchObject({ outcome: "verified", match: { itemId: "USED" } });
+  });
+
+  it("🔴 the failure says it was a search, not a page", async () => {
+    const results = { [UPC]: null, [`AMD ${CUT}`]: [used(CUT)] };
+    const shop = retailer(BARCODE_FIRST, results, PAGES);
+    const r = await shop.resolve(CLIENT);
+    expect(r).toMatchObject({ outcome: "not-found", match: null });
+    expect(r.failure).toMatch(
+      /second-hand listing's barcode agrees.*1 of \d searches went unanswered/,
+    );
+    expect(r.failure).not.toMatch(/product pages/);
+  });
+
+  it("🔴 the account refused at the third request files no used listing", async () => {
+    const results = { [FULL]: [used(FULL)] };
+    const shop = retailer(NO_BARCODE, results, PAGES, null, 3);
+    expect(await shop.run({ ...CLIENT, knownPartNumbers: [FULL] })).toEqual([]);
+  });
+
+  it.each([
+    ["another store's words", { ...CLIENT, knownPartNumbers: [FULL] }, FULL],
+    ["the client's own", CLIENT, `AMD ${CUT}`],
+  ])(
+    "CONTROL: every search answered, the used one found by %s is the item",
+    async (_, row, query) => {
+      const results = { [query]: [used(query === FULL ? FULL : CUT)] };
+      const [r] = await retailer(NO_BARCODE, results, PAGES).run(row);
+      expect(r).toMatchObject({
+        outcome: "verified",
+        failure: null,
+        match: { itemId: "USED", priceCents: null },
+      });
+    },
+  );
+});
+
 describe("a page opened for another store's words, and the client's own path", () => {
   const S = "CUT-900";
   const row = { partNumber: S, brand: "AMD", knownPartNumbers: ["FULL-900X"] };
@@ -683,6 +806,37 @@ describe("a page opened for another store's words, and the client's own path", (
     const r = await shop.resolve(row);
     expect(shop.opened()).toEqual(["X0", "X1", "X2", "X3", "X4"]);
     expect(r).toMatchObject({ probes: 5, match: { itemId: "X4" } });
+  });
+
+  it("🔴 one it says is used stays used for a later item, and proves it nothing", async () => {
+    const memory = createProbeMemory();
+    const own = `AMD ${CUT}`;
+    const shop = retailer(
+      NO_BARCODE,
+      {
+        [FULL]: [card("X", { model: FULL, brand: "AMD" })],
+        [own]: [
+          card("A", { model: CUT, brand: "AMD" }),
+          card("X", { model: CUT, brand: "AMD" }),
+        ],
+      },
+      { A: page(UPC), X: page(UPC, { secondHand: true }) },
+    );
+    await shop.resolve({ ...CLIENT, knownPartNumbers: [FULL] }, memory);
+    expect(memory.get("X")).toMatchObject({ barcodes: [], secondHand: true });
+
+    const later = await shop.resolve(CLIENT, memory);
+    expect(later.match).toMatchObject({ itemId: "A", priceCents: 1299 });
+    expect(later.alternatives).toMatchObject([
+      { itemId: "X", priceCents: null, inStock: null },
+    ]);
+    // A later read of the page is remembered as it always was.
+    memory.remember("X", [UPC], false, FULL);
+    expect(memory.get("X")).toEqual({
+      barcodes: [UPC],
+      secondHand: true,
+      model: FULL,
+    });
   });
 
   it("🔴 one it says is used is never offered at a new price", async () => {
