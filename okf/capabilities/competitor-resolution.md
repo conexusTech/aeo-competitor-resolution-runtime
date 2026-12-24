@@ -918,7 +918,7 @@ the largest, about 3 MB.
 - AND where that search or one of those pages went unanswered, a miss is a failure and is asked again, never filed as not carried
 - AND where the second try goes unanswered too, a listing already found for a person is filed for one, as long as everything asked before was answered
 - AND a listing opened this way goes to a person only where it looks like the product, or its page publishes no barcode and states exactly the client's part number or a known one
-- AND an item with nothing else to be asked by is asked by that name alone
+- AND an item with nothing else to be asked by is asked by that name alone, and is not carried where the search is answered with nothing
 - AND nothing more is asked where no other store's name is known, or where that name was asked already
 
 **Checked by:** resolution-miss-asked-by-the-known-name

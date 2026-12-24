@@ -1961,7 +1961,7 @@ async function resolveCounted(
       const apart = openedApart.get(url) ?? "gone";
       return pages.get(url) ?? (apart === "gone" ? undefined : apart);
     };
-    /** Those that may still be one, best first: every one not read is unopened. */
+    /** Those that may still be one, best first: one not read is unopened, or its page went unread. */
     const lookAlikes = () =>
       inOrder
         .filter(stillSold)
