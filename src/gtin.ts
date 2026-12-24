@@ -123,15 +123,25 @@ export function isValidGtin(value: string): boolean {
   return check === Number(padded[13] ?? "");
 }
 
+/** Has this field the digits of a barcode, or only words ("Does not apply")? */
+export function holdsABarcode(value: string): boolean {
+  return value.replace(DIGITS_ONLY, "").length >= MIN_GTIN_DIGITS;
+}
+
 /**
  * Could a manufacturer have issued this barcode, or only the shop publishing
  * it? A UPC-A starting 2 or 4 is reserved for a shop's own use, and a number
  * whose check digit is wrong is nobody's.
  *
- * 🔴 **An EAN-13 is never read as a shop's own**: 1,081 of one client's items
- * are EAN-13s, and their first digits name a country, not a use.
+ * 🔴 **Only one bare number is ever a shop's own**: of several in one field, or
+ * one among words, any may be a manufacturer's.
+ *
+ * ⚠️ An EAN-13 starting 20 to 29 is kept for a shop too, and is not read as
+ * one: no page measured publishes one, and the mistake only leaves its listing
+ * ruled out.
  */
 export function isManufacturersGtin(value: string): boolean {
+  if (!/^\d{0,14}$/.test(value.trim())) return holdsABarcode(value);
   const core = gtinCore(value);
   const upc = core.padStart(12, "0");
   return core !== "" && isValidGtin(upc) && !/^[24]\d{11}$/.test(upc);

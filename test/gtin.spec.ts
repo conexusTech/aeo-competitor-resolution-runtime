@@ -4,6 +4,7 @@ import {
   gtinCore,
   gtinMatches,
   gtinVariants,
+  holdsABarcode,
   isManufacturersGtin,
   isValidGtin,
 } from "../src/gtin.js";
@@ -139,6 +140,11 @@ describe("isManufacturersGtin", () => {
     "0-36000-29145-2",
     "6933337311393", // EAN-13
     "2000000000015", // an EAN-13 is never read as a shop's own
+    // Several in one field, or one among words: one may be a manufacturer's.
+    "036000291452 0036000291452",
+    "482819823528 036000291452",
+    "482819823528482819823528",
+    "Item 2, UPC 036000291452",
   ])("could be a manufacturer's: %s", (value) => {
     expect(isManufacturersGtin(value)).toBe(true);
   });
@@ -156,4 +162,19 @@ describe("isManufacturersGtin", () => {
   ])("🔴 is nobody's but its seller's: %s", (value) => {
     expect(isManufacturersGtin(value)).toBe(false);
   });
+});
+
+describe("holdsABarcode", () => {
+  it.each(["482819823528", "0-36000-29145-2", "036000291452 0036000291452"])(
+    "a field with the digits of one: %s",
+    (value) => {
+      expect(holdsABarcode(value)).toBe(true);
+    },
+  );
+  it.each(["Does not apply", "See box 2", "1234567", ""])(
+    "🔴 a field without: %j",
+    (value) => {
+      expect(holdsABarcode(value)).toBe(false);
+    },
+  );
 });
