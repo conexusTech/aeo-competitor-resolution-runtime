@@ -9,6 +9,7 @@ import type { ParsedCandidate } from "./adapters/types.js";
 import { gtinCore } from "./gtin.js";
 import { manufacturerItemRef } from "./identity/from-barcode.js";
 import { partNumberStem } from "./identity/from-search-results.js";
+import { EVIDENCE_LIMITS } from "./wire-limits.js";
 
 /**
  * Weights, ported from the handover with its reasoning intact. They are
@@ -478,11 +479,37 @@ export function brandAgrees(
 }
 
 /**
- * A colour or a pack size: a listing of the product often leaves either out.
+ * The colours a name states, each in the ways the client's list shortens it.
  * Not `BLU` or `IVORY`: they are all that names a "Shelly BLU H&T ZB Ivory".
  */
-const COLOUR_OR_PACK =
-  /^(?:BK|BLK|BCK|BLACK|WH|WT|WHT|WHITE|BLUE|RED|PINK|GREEN|GR[AE]?Y|SLV|SILVER|\d*(?:PK|PACK))$/;
+const COLOURS: readonly (readonly string[])[] = [
+  ["BK", "BLK", "BCK", "BLACK"],
+  ["WH", "WT", "WHT", "WHITE"],
+  ["GRY", "GRAY", "GREY"],
+  ["SLV", "SILVER"],
+  ["BLUE"],
+  ["RED"],
+  ["PINK"],
+  ["GREEN"],
+];
+/** A listing of the product often leaves out its colour or its pack size. */
+const isColourOrPack = (word: string): boolean =>
+  COLOURS.some((names) => names.includes(word)) ||
+  /^\d*(?:PK|PACK)$/.test(word);
+
+/** Does the title state another colour, and not the one the name states? */
+export function anotherColour(name: string, title: string): boolean {
+  const coloursOf = (text: string) => {
+    const words = wordsOf(text, /[^a-z0-9]+/i);
+    return COLOURS.filter((names) => names.some((n) => words.includes(n)));
+  };
+  const [ours, theirs] = [coloursOf(name), coloursOf(title)];
+  return (
+    ours.length > 0 &&
+    theirs.length > 0 &&
+    !ours.some((colour) => theirs.includes(colour))
+  );
+}
 
 /** What follows is what a product is made for, not what it is. */
 const MADE_FOR = /\b(?:for|fits|compatible)\b/i;
@@ -493,11 +520,17 @@ const lettersAndDigits = (text: string): string =>
 const wordsOf = (text: string, between: RegExp): string[] =>
   text.split(between).map(lettersAndDigits).filter(Boolean);
 
-/** Does the title state another capacity, and not one the name states? */
+/**
+ * Does the title state another capacity, and not one the name states? A kit is
+ * what its pieces add up to: `2 x 32GB` is 64GB, but `SN850X 8TB` is 8TB.
+ */
 function anotherCapacity(name: string, title: string): boolean {
   const capacities = (text: string): string[] =>
-    (text.match(/\d+(?:\.\d+)?\s*[GT]B\b/gi) ?? []).map((value) =>
-      value.toUpperCase().replace(/\s/g, ""),
+    [
+      ...text.matchAll(/(?:\b(\d\d?)\s*[x×]\s*)?(\d+(?:\.\d+)?)\s*([GT]B)\b/gi),
+    ].map(
+      ([, pieces, size, unit]) =>
+        `${Number(pieces ?? 1) * Number(size)}${unit?.toUpperCase()}`,
     );
   const [ours, theirs] = [capacities(name), capacities(title)];
   return (
@@ -542,13 +575,17 @@ const LOOK_ALIKE_SHARE = 0.75;
  *   "Extreme Pro Micro SDXC" for Micro Center). An unknown one never does,
  *   unlike `brandAgrees`.
  * - 75% of the name's telling words are in the title: two at least, or one with
- *   a digit. The better of the names counts. Not telling: the brand, a colour or
- *   pack size, a single letter, and two letters with no digit.
+ *   a digit; and every one with a digit is, because it is what tells an RTX 5070
+ *   from an RTX 5080. The better of the names counts. Not telling: the brand, a
+ *   colour or pack size, a single letter, and two letters with no digit.
  * - It contradicts no capacity a name states (`32GB`, `4TB`).
  * - Only what stands before "for", "fits" or "compatible" is read, so a case
  *   for the product is not the product.
  * - It states no other part number: one that is not the item's, nor its name's,
  *   nor holds or is held by either (`Galaxy100`, `AZAS012` for `AS012`).
+ *
+ * A name and a title are read to 512 characters: they are a competitor's and a
+ * client's, and matching takes the square of their length.
  */
 export function lookAlikeWords(input: {
   readonly candidate: ParsedCandidate;
@@ -559,23 +596,44 @@ export function lookAlikeWords(input: {
   readonly names: readonly string[];
   readonly partNumbers: readonly string[];
 }): number {
-  const { candidate, names, partNumbers } = input;
+  const { candidate, partNumbers } = input;
+  const [listed = "", ...names] = [candidate.title, ...input.names].map(
+    (text) => text.slice(0, EVIDENCE_LIMITS.title),
+  );
   const brand = brandWord(input.brand ?? "");
-  // A shorter word names the product only whole; a longer one also run
-  // together or cut short, from where a word starts: `K10HE` in "K10 HE".
-  const title = wordsOf(whatItIs(candidate.title), /[^a-z0-9]+/i);
+  const title = wordsOf(whatItIs(listed), /[^a-z0-9]+/i);
+  /**
+   * From where a word of the title starts, run together where it is split:
+   * `K10HE` in "K10 HE", `2TB` in "2 TB". One of 4 characters or more may be cut
+   * short (`BATT`), unless letters end its number: 265K is not a 265KF. A short
+   * number stands alone: 32 is not in "USB 3.2".
+   */
+  const startsAt = (word: string, at: number): boolean => {
+    if (title[at] === word) return true;
+    if (/^\d{1,3}$/.test(word)) return false;
+    let run = "";
+    for (let i = at; i < title.length && run.length < word.length; i++)
+      run += title[i] ?? "";
+    return (
+      run === word ||
+      (word.length >= 4 && !/\d[A-Z]+$/.test(word) && run.startsWith(word))
+    );
+  };
   const holds = (word: string): boolean =>
-    word.length < 4
-      ? title.includes(word)
-      : title.some((_, i) => title.slice(i).join("").startsWith(word));
+    title.some(
+      (_, at) =>
+        startsAt(word, at) ||
+        // The client's list writes a card's memory `16G`.
+        (/^\d+[GT]$/.test(word) && startsAt(`${word}B`, at)),
+    );
   const brandWords = wordsOf(input.brand ?? "", /\s+/);
-  const lead = wordsOf(whatItIs(candidate.title), /\s+/);
+  const lead = wordsOf(whatItIs(listed), /\s+/);
   const agrees =
     brandWord(candidate.brand ?? "") === brand ||
     lead[0] === brand ||
     [1, 2].some((at) => brandWords.every((word, i) => lead[at + i] === word));
   if (brand === "" || !agrees) return 0;
-  if (names.some((name) => anotherCapacity(name, candidate.title))) return 0;
+  if (names.some((name) => anotherCapacity(name, listed))) return 0;
 
   const stated = lettersAndDigits(normalisePageModel(input.model ?? ""));
   if (
@@ -596,11 +654,13 @@ export function lookAlikeWords(input: {
       wordsOf(whatItIs(name), /[\s,/()+]+/).filter(
         (word) =>
           !brandWords.includes(word) &&
-          !COLOUR_OR_PACK.test(word) &&
+          !isColourOrPack(word) &&
           (word.length > 2 || (word.length === 2 && /\d/.test(word))),
       ),
     );
     const found = [...telling].filter(holds);
+    if ([...telling].some((word) => /\d/.test(word) && !found.includes(word)))
+      return 0;
     return found.length >= telling.size * LOOK_ALIKE_SHARE &&
       (found.length >= 2 || found.some((word) => /\d/.test(word)))
       ? found.length

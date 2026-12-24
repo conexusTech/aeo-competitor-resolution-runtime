@@ -32,6 +32,7 @@ import {
   boundText,
   MAX_QUERY_ATTEMPTS_REPORTED,
   MAX_QUERY_LENGTH,
+  MAX_UNVERIFIABLE_REASON_LENGTH,
   withinEvidenceLimits,
 } from "./wire-limits.js";
 import {
@@ -47,6 +48,7 @@ import {
   trimmedPartNumber,
 } from "./query-plan.js";
 import {
+  anotherColour,
   brandAgrees,
   hasConclusiveCandidate,
   hasPartNumberEvidence,
@@ -138,7 +140,7 @@ export interface ResolutionEvidence {
   readonly score: number;
   /**
    * Why the listing publishes no barcode, in the retailer page's own terms,
-   * where the adapter can say, else `LOOK_ALIKE_REASON` or `SUB_BRAND_REASON`
+   * where the adapter can say, then `LOOK_ALIKE_REASON` or `SUB_BRAND_REASON`
    * where the listing is a look-alike — and only on an `unverifiable` pairing.
    * `null` everywhere else, and on one matched by part number whose page gives
    * no reason.
@@ -328,9 +330,9 @@ export const BARCODE_STAGE_PROBES = 2;
 /** Product pages one look-up apart from the client's own path may open. */
 export const APART_PAGES = 2;
 
-/** What a person reads beside a look-alike whose own page gives no reason. */
+/** What a person reads beside a look-alike, after its own page's reason. */
 export const LOOK_ALIKE_REASON =
-  "matched by brand and name only: the page publishes no barcode or part number";
+  "matched by brand and name only: the page publishes no barcode";
 export const SUB_BRAND_REASON =
   "matched by part number under another brand: the page publishes no barcode";
 
@@ -1824,7 +1826,8 @@ async function resolveCounted(
   /**
    * `answer`, or the listing that looks like the item by its brand and name
    * (`lookAlikeWords`) and whose page publishes no barcode, for a person — the
-   * one holding the most of the name's words, else the best-ranked.
+   * one holding the most of the name's words, then not of another colour than the
+   * client's, then the best-ranked.
    *
    * 🔴 **Only in place of a clean miss, or of a listing whose page publishes
    * another barcode.** Where a search went unanswered or a page unread, `answer`
@@ -1838,7 +1841,8 @@ async function resolveCounted(
    *
    * Over every listing any answer held, a candidate or not. Where none read
    * looks like it, ONE page more is opened, past `maxProbes`: it can prove the
-   * item, and unread it makes the miss a failure as any other page does.
+   * item, and unread it makes the miss a failure as any other page does. Never
+   * one this run already read another barcode on, for whichever item.
    */
   const orLookAlike = async (answer: () => Counted): Promise<Counted> => {
     const held = answer();
@@ -1888,13 +1892,24 @@ async function resolveCounted(
                   ...(request.knownPartNumbers ?? []),
                 ],
               });
-          return { ...entry, page, words, subBrand };
+          const published =
+            page !== undefined
+              ? barcodesOn(page)
+              : (memory?.get(candidate.itemId)?.barcodes ?? []);
+          const another =
+            published.length > 0 &&
+            (page !== undefined || agreeingIn(published) === null);
+          const off = anotherColour(request.productName ?? "", candidate.title);
+          return {
+            ...entry,
+            page,
+            words: another ? 0 : words,
+            offColour: Number(off),
+            subBrand,
+          };
         })
-        .filter(
-          ({ page, words }) =>
-            words > 0 && (page === undefined || barcodesOn(page).length === 0),
-        )
-        .sort((a, b) => b.words - a.words);
+        .filter(({ words }) => words > 0)
+        .sort((a, b) => b.words - a.words || a.offColour - b.offColour);
 
     let found = lookAlikes().find(({ page }) => page !== undefined);
     if (found === undefined) {
@@ -1907,15 +1922,20 @@ async function resolveCounted(
     }
     const { candidate, page } = found;
     if (page !== undefined) pages.set(candidate.url, page);
-    const match = evidenceOf(found, null, "unverifiable");
+    // One whose page states the part number after all is filed as that.
+    const stated = found.subBrand ? null : statedOnPage(found, []);
+    const match = evidenceOf(stated ?? found, null, "unverifiable");
+    const why = found.subBrand ? SUB_BRAND_REASON : LOOK_ALIKE_REASON;
+    const reasons = [match.unverifiableReason, stated === null ? why : null];
+    const reason = reasons.filter((r) => r !== null).join("; ");
     return {
       ...answer(),
       outcome: "unverifiable",
       match: {
         ...match,
-        unverifiableReason:
-          match.unverifiableReason ??
-          (found.subBrand ? SUB_BRAND_REASON : LOOK_ALIKE_REASON),
+        unverifiableReason: supplied(
+          boundText(reason, MAX_UNVERIFIABLE_REASON_LENGTH),
+        ),
       },
       alternatives: alternativesFor({
         ranked: ranked.filter(stillSold),
@@ -2225,8 +2245,19 @@ async function resolveCounted(
     }),
   });
   // Not where the best candidate's own page was never opened: it may still
-  // prove the pairing.
-  return bestRead === null ? unconfirmed() : orLookAlike(unconfirmed);
+  // prove the pairing. Nor where the listing states the client's part number:
+  // that, under another barcode, says more than a name.
+  const own = normalisePageModel(request.partNumber ?? "");
+  const { candidate } = proposal;
+  const statesIt =
+    own !== "" &&
+    brandAgrees(itemBrand, candidate) &&
+    [pages.get(candidate.url)?.model, candidate.model].some(
+      (model) => normalisePageModel(model ?? "") === own,
+    );
+  return bestRead === null || statesIt
+    ? unconfirmed()
+    : orLookAlike(unconfirmed);
 }
 
 /**

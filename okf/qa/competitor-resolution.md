@@ -2731,7 +2731,7 @@ remembering a used page without its barcodes, each redden a named test.
 
 **Requirement:** A product sold only as refurbished is found behind new listings that are not it
 **Surface:** `resolveItem`'s barcode stage and `setAside`; the ceiling `src/main.ts` states
-**Automated:** `test/amazon-is-asked-the-barcode-first.spec.ts` — "a product Amazon's barcode search finds only as renewed"; `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts` — "a second-hand listing behind two new ones that disagree is opened, and proven with no price"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 26 pages main.ts states"
+**Automated:** `test/amazon-is-asked-the-barcode-first.spec.ts` — "a product Amazon's barcode search finds only as renewed"; `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts` — "a second-hand listing behind two new ones that disagree is opened, and proven with no price"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 27 pages main.ts states"
 
 **Do**
 
@@ -2745,7 +2745,7 @@ Eight pass. Behind two unrelated new listings the renewed one is proven with no
 price for one search and three pages, and nothing else is asked. Behind 48, two of
 them and one renewed listing are opened, then the searches run; a new listing they
 find is proven at $339.99, and with none found the renewed one is proven with no
-price. An item can cost 26 pages, one of them this one. 🔴 Mutations: no page past
+price. An item can cost 27 pages, one of them this one. 🔴 Mutations: no page past
 the two files it as not carried; keeping the 48 as candidates once the renewed one
 agreed loses the $339.99.
 
@@ -2755,7 +2755,7 @@ agreed loses the $339.99.
 
 **Requirement:** A product sold only used is found however many new listings are found with it
 **Surface:** `resolveItem`'s probe loop; the ceiling `src/main.ts` states
-**Automated:** `test/second-hand-is-read-by-its-condition.spec.ts` — "behind more new listings than the item has pages"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 26 pages main.ts states"
+**Automated:** `test/second-hand-is-read-by-its-condition.spec.ts` — "behind more new listings than the item has pages"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 27 pages main.ts states"
 
 **Do**
 
@@ -2769,7 +2769,7 @@ Three pass. `GV-R907XGAMINGOCICE-16GD` is answered with one used card and nine n
 ones of other products: eight new pages are opened, then the used one, and the item is
 proven on it with no price and no stock. Before, it failed on every run. Three used
 ones that do not agree cost one page past the eight; with seven new ones the used one
-is the eighth, and none is opened past it. An item can cost 26 pages, one of them this
+is the eighth, and none is opened past it. An item can cost 27 pages, one of them this
 one. 🔴 Mutations: no page past the eight, one for every used listing, and one more
 where one was opened within the eight each redden a named test.
 
@@ -3300,26 +3300,34 @@ renewed iPhone, whose pages publish another barcode). 🔴 Mutations: dropping t
 test, the 75% test, the no-barcode test, the second-hand test, the "for" cut, the
 capacity test or the other-part-number test each redden a named test.
 
+Every word with a digit has to be in the title: an X870-PLUS for a B650M-PLUS, an RTX 5080
+for a 5070, a 265F or 265KF for a 265K, a 27" for a 32" and a 64GB kit for 32GB count no
+words, while "990 PRO 2 TB" counts for `990 PRO 2TB` and "SN850X 8TB" is 8TB, not 850 of
+them. A title and a name are read to 512 characters. The page's own reason is kept before
+ours, within 200 characters, and the client's colour comes first of two alike. 🔴 Mutations:
+dropping the digit-word rule, the 512 cut or the colour order each redden a named test.
+
 ---
 
 ### Check: resolution-look-alike-never-replaces-better
 
 **Requirement:** A listing that looks like the product and publishes no barcode goes to a person
 **Surface:** `orLookAlike` in `resolveItem`
-**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "a look-alike never takes the place of a better answer", "where something went unread, today's rule stands"
+**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "a look-alike never takes the place of a better answer", "an unconfirmed listing stating the client's part number", "where something went unread, today's rule stands"
 
 **Do**
 
 ```bash
-npx vitest run test/look-alike-goes-to-a-person.spec.ts -t "better answer|today's rule stands"
+npx vitest run test/look-alike-goes-to-a-person.spec.ts -t "better answer|unconfirmed listing stating|today's rule stands"
 ```
 
 **Expect**
 
 All pass. A verified listing wins though the look-alike was read first; a listing with
 the part number and no barcode keeps its place, and one publishing another barcode does
-not. With a search unanswered or a page unread the item is a failure on the first try
-and the last. 🔴 Mutation: dropping the unread test reddens both unread cases.
+not, unless it states the client's part number as its model (B&H's `TUFB650MPLUSWF`). With a search unanswered or a page unread the item is a failure on the first try
+and the last. 🔴 Mutations: dropping the unread test
+reddens both unread cases; dropping the model test reddens "keeps its place over a look-alike".
 
 ---
 
@@ -3339,8 +3347,11 @@ npx vitest run test/look-alike-goes-to-a-person.spec.ts -t "the one page more"
 
 All pass. With an item's two pages spent on other products, one more is opened, never two:
 `probes` is 3 and `requests` equals what was fetched. Its barcode proves the item; unread,
-the item fails. An item's ceiling is 27 pages. 🔴 Mutation: opening every look-alike
-reddens "is one, never two".
+the item fails; no longer sold, it is a clean miss; behind an unconfirmed listing, either
+leaves that listing as it was. One stating the client's part number is filed as that. A
+listing the run already read another barcode on is never the one. An item's ceiling is 27
+pages. 🔴 Mutations: opening every look-alike reddens "is one, never two"; not asking what
+the run already read reddens "is never a listing this run read another barcode on".
 
 ---
 
@@ -3389,7 +3400,7 @@ beginning `4` would pass the check above and lose real European barcodes.
 
 **Requirement:** What another store proved decides what is asked, never what is proven
 **Surface:** `knownQueries` and `askApart` in `resolveItem`
-**Automated:** `test/known-at-another-store.spec.ts` — "what another store proved is asked apart from the client's own words"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 26 pages main.ts states"
+**Automated:** `test/known-at-another-store.spec.ts` — "what another store proved is asked apart from the client's own words"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 27 pages main.ts states"
 
 **Do**
 
@@ -3404,7 +3415,7 @@ every search and page the item had without them; `100-100001973WOF` finds the li
 the client's cut `100-100001973WO` does not, in two requests. One the client's row
 says already, the barcode as 14 digits, or `1` is not asked, `MGZ-NDSG-N07M-R2` is
 asked beside `MGZNDSGN07MR2`, and one query is never paid for twice. An item can cost
-26 pages, four of them these. 🔴 Mutations: dropping any one of those rules
+27 pages, four of them these. 🔴 Mutations: dropping any one of those rules
 reddens a named test.
 
 ---

@@ -18,6 +18,7 @@ import {
   createProbeMemory,
   DEFAULT_OPTIONS,
   LOOK_ALIKE_REASON,
+  type ProbeMemory,
   SUB_BRAND_REASON,
   resolveItem,
   type ResolveRequest,
@@ -306,7 +307,7 @@ describe("the words of a look-alike", () => {
     ["4TB FLASH DRIVE", "SanDisk 2TB Flash Drive", 0],
     ["16GB/1TB FLASH DRIVE", "SanDisk Flash Drive 16GB 1TB Kit 512GB", 4],
     ["32GB FLASH DRIVE", "SanDisk Flash Drive 32 GB (2 x 16GB)", 3],
-    ["256GB USB FLASH DRIVE", "SanDisk USB Flash Drive", 3],
+    ["256GB USB FLASH DRIVE", "SanDisk USB Flash Drive", 0],
   ])("🔴 another capacity is another product: %s, %s", (name, title, held) => {
     expect(words({ brand: "SanDisk", name, title })).toBe(held);
   });
@@ -314,6 +315,78 @@ describe("the words of a look-alike", () => {
     const pair = { brand: "SanDisk", title: "SanDisk 64GB Flash Drive" };
     const knownName = "SanDisk Flash Drive";
     expect(words({ ...pair, name: "32GB FLASH DRIVE", knownName })).toBe(0);
+  });
+  it.each<[string, string, string, number]>([
+    ["ASUS", "TUF GAMING B650M-PLUS WIFI", "ASUS TUF GAMING X870-PLUS WIFI", 0],
+    [
+      "MSI",
+      "GEFORCE RTX 5070 VENTUS 3X OC",
+      "MSI GeForce RTX 5080 VENTUS 3X OC 16G",
+      0,
+    ],
+    ["Intel", "CORE ULTRA 7 265K CPU", "Intel Core Ultra 7 265F CPU", 0],
+    ["Intel", "CORE ULTRA 7 265K CPU", "Intel Core Ultra 7 265KF CPU", 0],
+    ["Intel", "CORE ULTRA 7 265K CPU", "Intel Core Ultra 7 265K CPU", 4],
+    ["LG", '32" 4K OLED MONITOR', 'LG 27" 4K OLED Monitor, USB 3.2', 0],
+    [
+      "Corsair",
+      "VENGEANCE 32GB DDR5 6000",
+      "Corsair Vengeance DDR5 64GB (2x32GB) 6000MHz",
+      0,
+    ],
+    [
+      "Corsair",
+      "VENGEANCE 32GB DDR5 6000",
+      "Corsair Vengeance DDR5 64GB (2 x 32GB) 6000MHz",
+      0,
+    ],
+    [
+      "Corsair",
+      "VENGEANCE 32GB DDR5 6000",
+      "Corsair Vengeance DDR5 6000MHz Kit (2 x 32GB)",
+      0,
+    ],
+    [
+      "Corsair",
+      "VENGEANCE 32GB DDR5 6000",
+      "Corsair Vengeance DDR5 32GB (2 x 16GB) 6000MHz",
+      4,
+    ],
+    // Not 850 pieces of 8TB.
+    [
+      "WD",
+      "**8TB WD SN850X W/HS NVME",
+      "WD Black SN850X 8TB 3D TLC NAND Flash PCIE GEN 4 X4 NVME M.2 2280",
+      3,
+    ],
+    [
+      "Corsair",
+      "VENGEANCE 32GB DDR5 6000",
+      "Corsair Vengeance DDR5 6000MHz Kit (2 × 32GB)",
+      0,
+    ],
+    ["Samsung", "990 PRO 2TB", "Samsung 990 PRO 2 TB NVMe SSD", 3],
+    ["Samsung", "990 PRO 2TB", "Samsung 990 PRO 4 TB NVMe SSD", 0],
+    ["MSI", "RTX5070 VENTUS 16G", "MSI RTX 5070 VENTUS 16GB", 3],
+    ["MSI", "RTX5070 VENTUS 16G", "MSI RTX 5070 VENTUS 12GB", 0],
+  ])(
+    "🔴 every word with a digit is in the title: %s %s, %s",
+    (brand, name, title, held) => {
+      expect(words({ brand, name, title })).toBe(held);
+    },
+  );
+  it("🔴 reads 512 characters of a title or a name, and no more", () => {
+    const pair = { ...K10, name: "K10HE" };
+    const far = "x ".repeat(300);
+    expect(words({ ...pair, title: `Keychron ${far} K10 HE` })).toBe(0);
+    expect(words({ ...pair, title: `Keychron K10 HE ${far}` })).toBe(1);
+    expect(
+      words({
+        ...K10,
+        name: `K10HE ${" ".repeat(512)} MOUSE TRACKBALL`,
+        title: "Keychron K10 HE",
+      }),
+    ).toBe(1);
   });
   it("counts the better of the two names", () => {
     expect(words({ ...K10, name: "KYCHRN KBRD" })).toBe(0);
@@ -353,6 +426,8 @@ interface Store {
   readonly pages?: Readonly<Record<string, ParsedProduct>>;
   /** Queries and listings nobody could read. */
   readonly unread?: readonly string[];
+  /** Listings whose page says they are no longer sold. */
+  readonly gone?: readonly string[];
 }
 
 /** One item resolved at `store`, with every url asked for. */
@@ -363,10 +438,12 @@ async function resolve(
     adapter = amazonAdapter,
     options = {},
     lastAttempt = false,
+    memory = createProbeMemory(),
   }: {
     adapter?: RetailerAdapter;
     options?: Partial<typeof DEFAULT_OPTIONS>;
     lastAttempt?: boolean;
+    memory?: ProbeMemory;
   } = {},
 ) {
   const asked: string[] = [];
@@ -388,11 +465,15 @@ async function resolve(
       ...adapter,
       buildSearchUrl: (query) => `https://www.amazon.com/s/${query}`,
       parseSearchResults: (url) => [...(store.searches[idOf(url)] ?? [])],
-      parseProductPage: (url) => store.pages?.[idOf(url)] ?? page(ANOTHER),
+      parseProductPage: (url) =>
+        store.gone?.includes(idOf(url))
+          ? null
+          : (store.pages?.[idOf(url)] ?? page(ANOTHER)),
+      isNoLongerSoldPage: (url) => store.gone?.includes(idOf(url)) === true,
     },
     fetcher,
     { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: null, ...options },
-    createProbeMemory(),
+    memory,
     undefined,
     lastAttempt,
   );
@@ -504,12 +585,51 @@ describe("a listing that looks like the product and publishes no barcode", () =>
     expect(r.outcome).toBe("not-found");
   });
 
-  it("keeps the reason its own page gives", async () => {
+  it.each([
+    ["discontinued", `discontinued; ${LOOK_ALIKE_REASON}`],
+    ["d".repeat(190), null],
+  ])(
+    "🔴 keeps the reason its own page gives, and says ours",
+    async (own, whole) => {
+      const { r } = await resolve(itemOf(K10HE), {
+        searches: { [BARCODE]: [NAMED] },
+        pages: { B0LOOKSIT0: page(null, { unverifiableReason: own }) },
+      });
+      const reason = r.match?.unverifiableReason ?? "";
+      expect(reason.startsWith(`${own}; m`)).toBe(true);
+      if (whole !== null) expect(reason).toBe(whole);
+      expect(reason.length).toBeLessThanOrEqual(MAX_UNVERIFIABLE_REASON_LENGTH);
+    },
+  );
+
+  it.each([
+    ["Black", "BK", "B0BLACK000"],
+    ["White", "WHT", "B0WHITE000"],
+    ["neither", "KEYBOARD", "B0WHITE000"],
+  ])(
+    "🔑 of two alike, takes the client's colour first: %s",
+    async (_, colour, id) => {
+      const { r } = await resolve(
+        { ...itemOf(K10HE), productName: `KEYCHRON K10HE ${colour}` },
+        {
+          searches: {
+            [BARCODE]: [
+              card("B0WHITE000", "Keychron K10 HE Keyboard - White"),
+              card("B0BLACK000", "Keychron K10 HE Keyboard - Black"),
+            ],
+          },
+          pages: { B0WHITE000: NO_BARCODE, B0BLACK000: NO_BARCODE },
+        },
+      );
+      expect(r.match?.itemId).toBe(id);
+    },
+  );
+  it("🔴 and another colour alone is still one", async () => {
     const { r } = await resolve(itemOf(K10HE), {
-      searches: { [BARCODE]: [NAMED] },
-      pages: { B0LOOKSIT0: page(null, { unverifiableReason: "discontinued" }) },
+      searches: { [BARCODE]: [card("B0WHITE000", "Keychron K10 HE - White")] },
+      pages: { B0WHITE000: NO_BARCODE },
     });
-    expect(r.match?.unverifiableReason).toBe("discontinued");
+    expect(r.outcome).toBe("unverifiable");
   });
 
   it.each([LOOK_ALIKE_REASON, SUB_BRAND_REASON])(
@@ -603,6 +723,42 @@ describe("a look-alike never takes the place of a better answer", () => {
   });
 });
 
+describe("an unconfirmed listing stating the client's part number", () => {
+  const ASUS = {
+    brand: "ASUS",
+    productName: "TUF GAMING B650M-PLUS W",
+    partNumber: "TUFB650MPLUSWF",
+  };
+  const title = "ASUS TUF GAMING B650M-PLUS WIFI Motherboard";
+  const at = (model: string) =>
+    resolve(
+      ASUS,
+      {
+        searches: {
+          [ASUS.partNumber]: [
+            card("B0PARTNO00", `${title} TUFB650MPLUSWF`, { model }),
+            card("B0LOOKSIT0", title),
+          ],
+        },
+        pages: { B0LOOKSIT0: NO_BARCODE, B0PARTNO00: page(ANOTHER) },
+      },
+      { adapter: { ...bhAdapter, hosts: amazonAdapter.hosts } },
+    );
+
+  it("🔴 keeps its place over a look-alike", async () => {
+    const { r } = await at("tufb650mpluswf");
+    expect(r.outcome).toBe("unconfirmed");
+    expect(r.match).toMatchObject({
+      itemId: "B0PARTNO00",
+      retailerBarcode: ANOTHER,
+    });
+  });
+  it("CONTROL: stating another model, it does not", async () => {
+    const { r } = await at("TUFB650MPLUSWF2");
+    expect(r.match?.itemId).toBe("B0LOOKSIT0");
+  });
+});
+
 describe("where something went unread, today's rule stands", () => {
   const searches = {
     [BARCODE]: [NAMED],
@@ -686,6 +842,76 @@ describe("the one page more", () => {
     const { r } = await run({}, ["B0LATER001"]);
     expect(r.outcome).toBe("not-found");
     expect(r.failure).toMatch(/1 of 3 product pages could not be read/);
+  });
+
+  it("🔴 is a clean miss where its page says it is no longer sold", async () => {
+    const { r, asked } = await resolve(
+      itemOf(K10HE),
+      { searches, gone: ["B0LATER001"], pages: { B0LATER002: NO_BARCODE } },
+      { options: { maxProbes: 2 } },
+    );
+    expect(r).toMatchObject({
+      outcome: "not-found",
+      failure: null,
+      probesUnanswered: 0,
+    });
+    expect(asked).toContain("B0LATER001");
+    expect(asked).not.toContain("B0LATER002");
+  });
+
+  it.each<[string, Pick<Store, "unread" | "gone">, number]>([
+    ["unread", { unread: ["B0LOOKSIT0"] }, 1],
+    ["no longer sold", { gone: ["B0LOOKSIT0"] }, 0],
+  ])(
+    "🔴 %s, it leaves an unconfirmed listing as it was",
+    async (state, says, unanswered) => {
+      const { r } = await resolve(
+        itemOf(K10HE),
+        {
+          searches: {
+            [`Keychron ${K10HE.partNumber}`]: [
+              card("B0PARTNO00", `Keychron K10HE ${K10HE.partNumber}`),
+              card("B0LOOKSIT0", `${K10HE.title} ${K10HE.partNumber}`),
+            ],
+          },
+          ...says,
+        },
+        { options: { maxProbes: 1 } },
+      );
+      expect(r).toMatchObject({
+        outcome: "unconfirmed",
+        failure: null,
+        probes: 2,
+        probesUnanswered: unanswered,
+        match: { itemId: "B0PARTNO00", retailerBarcode: ANOTHER },
+      });
+      // One no longer sold is never offered instead.
+      expect(r.alternatives).toHaveLength(state === "unread" ? 1 : 0);
+    },
+  );
+
+  it("🔴 is never a listing this run read another barcode on", async () => {
+    const memory = createProbeMemory();
+    memory.remember("B0LATER001", [ANOTHER]);
+    const { r, asked } = await resolve(
+      itemOf(K10HE),
+      { searches, pages: { B0LATER002: NO_BARCODE } },
+      { options: { maxProbes: 2 }, memory },
+    );
+    expect(asked).not.toContain("B0LATER001");
+    expect(r.match?.itemId).toBe("B0LATER002");
+  });
+
+  it("🔑 stating the client's part number, it is filed as that", async () => {
+    const { r } = await run({ B0LATER001: page(null, { model: "K10H-F4" }) });
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
+      match: {
+        itemId: "B0LATER001",
+        model: "K10H-F4",
+        unverifiableReason: null,
+      },
+    });
   });
 
   it("🔴 is not opened where one already read looks like the product", async () => {
