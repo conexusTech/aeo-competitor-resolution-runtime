@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { amazonAdapter } from "../src/adapters/amazon.js";
 import { bhAdapter } from "../src/adapters/bh.js";
 import { neweggAdapter } from "../src/adapters/newegg.js";
 import type {
@@ -1621,7 +1622,7 @@ describe("a read job's categories, as the gateway serves them", () => {
     );
   });
 
-  it("🔴 refuses a listing read twice in one job, and a category asked for twice", () => {
+  it("🔴 refuses a listing read twice in one job, and a category id named twice", () => {
     const second = { ...good, categoryId: uuid(2), url: CAT("mice") };
     // The same listing in two categories.
     expect(() => parse([good, second])).toThrow(/at most once per job/);
@@ -1632,80 +1633,153 @@ describe("a read job's categories, as the gateway serves them", () => {
     expect(() => parse([good], [{ itemId: "Q", url: PDP("A") }])).toThrow(
       /at most once per job/,
     );
-    // The same category twice, by id or by address.
+    // Two reports under one id could not be told apart.
     const sized = { ...good, kind: "size", listings: [] };
     expect(() => parse([good, { ...sized, url: CAT("mice") }])).toThrow(
       /names a category twice/,
     );
-    expect(() => parse([good, { ...sized, categoryId: uuid(2) }])).toThrow(
-      /names a category twice/,
-    );
   });
 
-  it("🔴 refuses one category asked for twice under two spellings of its address", () => {
-    const sized = { ...good, categoryId: uuid(2), kind: "size", listings: [] };
-    for (const [first, second] of [
-      // A trailing slash, and the host's case.
-      [CAT("switches"), "https://R.TEST/c/switches/"],
-      // The same query in another order; a fragment is no address at all.
-      [`${CAT("switches")}?a=1&b=2`, `${CAT("switches")}?b=2&a=1#top`],
-    ] as const) {
-      expect(() =>
+  /** What is said of a category that reads the same pages as one before it. */
+  const REPEATED = /reads the same pages as another category of this job/;
+
+  it.each([
+    ["the same one", CAT("switches"), CAT("switches")],
+    [
+      "a trailing slash, and the host's case",
+      CAT("switches"),
+      "https://R.TEST/c/switches/",
+    ],
+    [
+      "its query in another order, and a fragment",
+      `${CAT("switches")}?a=1&b=2`,
+      `${CAT("switches")}?b=2&a=1#top`,
+    ],
+  ])(
+    "🔴 walks one category once where the job names it at two addresses, and fails only the second: %s",
+    async (_, first, second) => {
+      const one = { ...good, lastPage: 1 };
+      const { port, fetcher } = await run(
         parse([
-          { ...good, url: first },
-          { ...sized, url: second },
+          { ...one, url: first, listings: watched("A") },
+          {
+            ...one,
+            categoryId: uuid(2),
+            url: second,
+            listings: watched("B"),
+          },
         ]),
-      ).toThrow(/names a category twice/);
+        new Map([
+          [first, catPage(1, [["A", 1299]], 1, 1)],
+          ...productPages("B"),
+        ]),
+      );
+
+      expect(port.types.at(-1)).toBe("completed");
+      expect(fetcher.calls.toSorted()).toEqual([first, PDP("B")].toSorted());
+      expect(port.categories).toHaveLength(2);
+      expect(
+        port.categories.find((c) => c.categoryId === uuid(1)),
+      ).toMatchObject({ status: "valid", watchedFound: 1, error: null });
+      expect(port.categories.find((c) => c.categoryId === uuid(2))).toEqual({
+        categoryId: uuid(2),
+        kind: "walk",
+        status: "failed",
+        pagesRead: 0,
+        productsSeen: 0,
+        watchedFound: 0,
+        total: null,
+        lastPage: null,
+        error: expect.stringMatching(REPEATED) as unknown,
+      });
+      const read = byItem(port.readings);
+      expect(read["A"]).toMatchObject({
+        priceCents: 1299,
+        priceSource: "category_page",
+      });
+      expect(read["B"]).toMatchObject({
+        priceCents: 5000,
+        priceSource: "product_page",
+      });
+    },
+  );
+
+  it("CONTROL: another path, and a different query, are other categories", async () => {
+    for (const [first, second] of [
+      [CAT("switches"), CAT("Switches")],
+      [`${CAT("switches")}?a=1`, `${CAT("switches")}?a=2`],
+    ] as const) {
+      const sized = { ...good, kind: "size", listings: [] };
+      const { port, fetcher } = await run(
+        parse([
+          { ...sized, url: first },
+          { ...sized, categoryId: uuid(2), url: second },
+        ]),
+        new Map([
+          [first, catPage(1, [["A", 1299]], 1, 1)],
+          [second, catPage(1, [["B", 1299]], 1, 1)],
+        ]),
+      );
+      expect(fetcher.calls).toHaveLength(2);
+      expect(port.categories.map((c) => c.status)).toEqual(["valid", "valid"]);
     }
-    // CONTROL: another path, and a different query, are other categories.
-    expect(
-      parse([good, { ...sized, url: CAT("Switches") }]).categories,
-    ).toHaveLength(2);
-    expect(
-      parse([
-        { ...good, url: `${CAT("switches")}?a=1` },
-        { ...sized, url: `${CAT("switches")}?a=2` },
-      ]).categories,
-    ).toHaveLength(2);
   });
 
-  it("🔴 refuses one category asked for twice as two of its own pages, before buying anything", async () => {
-    // B&H's page 2 address names the same category as its page 1.
-    const port = new Port({
-      readRunId: READ_RUN_ID,
-      retailerSlug: "bh",
-      listings: [],
-      pagesAtOnce: 1,
-      categories: [
-        {
-          categoryId: uuid(1),
-          url: BH,
-          kind: "walk",
-          lastPage: null,
-          listings: [
-            { listingId: uuid(71), itemId: "1910635", url: BH_1910635 },
-          ],
-        },
-        {
-          categoryId: uuid(2),
-          url: `${BH}/pn/2`,
-          kind: "size",
-          lastPage: null,
-          listings: [],
-        },
-      ],
-    });
-    const fetcher = new MapFetcher(new Map());
-    await expect(
-      runReadJob({
+  // Two categories to the gateway, which compares the addresses; one to the
+  // reader, which builds the same page 1 from both.
+  it.each([
+    [
+      "B&H's page 2 address and its category",
+      bhAdapter,
+      `${BH}/pn/2`,
+      BH,
+      BH,
+      BH_1910635,
+    ],
+    [
+      "Amazon's with and without www",
+      amazonAdapter,
+      "https://amazon.com/b?node=1",
+      "https://www.amazon.com/b?node=1",
+      amazonAdapter.categoryReader?.pageUrl("https://amazon.com/b?node=1", 1),
+      "https://www.amazon.com/dp/B0BKW3LB2B",
+    ],
+  ])(
+    "🔴 walks once what only the reader knows to be one category: %s",
+    async (_, adapter, first, second, page1, product) => {
+      const port = new Port({
+        ...job([]),
+        retailerSlug: adapter.slug,
+        pagesAtOnce: 1,
+        categories: [
+          {
+            categoryId: uuid(1),
+            url: first,
+            kind: "size",
+            lastPage: null,
+            listings: [],
+          },
+          {
+            categoryId: uuid(2),
+            url: second,
+            kind: "walk",
+            lastPage: null,
+            listings: [{ listingId: uuid(71), itemId: "X", url: product }],
+          },
+        ],
+      });
+      const fetcher = new MapFetcher(new Map());
+      await runReadJob({
         client: port,
-        readerFor: () => bhAdapter,
+        readerFor: () => adapter,
         fetcher,
         log: () => undefined,
-      }),
-    ).rejects.toThrow(/names a category twice/);
-    expect(fetcher.calls).toEqual([]);
-  });
+      });
+      expect(fetcher.calls).toEqual([page1, product]);
+      expect(port.categories[0]?.error).not.toMatch(REPEATED);
+      expect(port.categories[1]?.error).toMatch(REPEATED);
+    },
+  );
 
   it("a category at an address never opened is no second of the one it reads like", async () => {
     const fetcher = new MapFetcher(new Map());

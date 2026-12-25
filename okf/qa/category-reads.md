@@ -824,15 +824,15 @@ The well-formed one is read verbatim. Each malformed one throws: categories not 
 
 **Requirement:** A category the job asks for in a shape this build cannot work is refused before anything is bought
 **Surface:** `parseReadJob`
-**Automated:** test/category-monitoring.spec.ts — "refuses a listing read twice in one job, and a category asked for twice"
+**Automated:** test/category-monitoring.spec.ts — "refuses a listing read twice in one job, and a category id named twice"
 
 **Do**
 
-Parse one listing in two categories; a category listing that is also a product read, by id and by url; one category twice, by id and by address.
+Parse one listing in two categories; a category listing that is also a product read, by id and by url; one category id at two addresses.
 
 **Expect**
 
-The first three throw "at most once per job"; the last two throw "names a category twice".
+The first three throw "at most once per job"; the last throws "names a category twice".
 
 ### Check: category-job-off-host-refused
 
@@ -948,17 +948,17 @@ Exactly 600 category pages are bought. The first ten walks are `valid`; the elev
 
 ### Check: category-job-one-category-one-walk
 
-**Requirement:** A category the job asks for in a shape this build cannot work is refused before anything is bought
+**Requirement:** A category the job names twice is walked once
 **Surface:** `parseReadJob`, `categoryKey`, `runReadJob`
-**Automated:** test/category-monitoring.spec.ts — "refuses one category asked for twice under two spellings of its address", "refuses one category asked for twice as two of its own pages, before buying anything"
+**Automated:** test/category-monitoring.spec.ts — "walks one category once where the job names it at two addresses, and fails only the second", "walks once what only the reader knows to be one category", "another path, and a different query, are other categories"
 
 **Do**
 
-Parse one category twice: with and without a trailing slash and in another host case; with its query in two orders and a fragment. As controls, parse two paths differing in case and two different queries. Then run a B&H job naming Mice & Touchpads and its `/pn/2` address.
+Read a job naming one category twice, each with a watched listing: at the same address; with and without a trailing slash and in another host case; with its query in two orders and a fragment. The same with B&H's Mice & Touchpads at its `/pn/2` address and its own, and with an Amazon category without `www` and with it. As controls, two paths differing in case and two different queries.
 
 **Expect**
 
-Each pair throws "names a category twice"; both controls are read as two categories. The B&H job rejects "names a category twice" with no request made.
+One page 1 asked for, and the second's listing from its own page. The first category's report is the walk's; the second's is `failed`, 0 pages, "reads the same pages as another category of this job". The run completes. Both controls are read as two categories. 🔴 Mutations: no category taken for a repeat, the first failed as well, the addresses compared without the reader or without `categoryKey`, and the parse refusing the job each redden a named test.
 
 ### Check: category-job-walk-needs-listings
 

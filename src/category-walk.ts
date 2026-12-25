@@ -134,9 +134,10 @@ export type CategoryStatus = "valid" | "invalid" | "failed";
  * - `invalid`: read, but not whole — fewer than 90% of the products it
  *   states, or more pages than a walk reads. No card prices anything.
  * - `failed`: not read: no category reads at this competitor, an address
- *   this build cannot read, a page 1 that lists nothing or is the end, a page
- *   that could not be had or was not a page of the category, more pages asked
- *   for than a walk reads, or the job's category pages spent.
+ *   this build cannot read, the same pages as another category of the job, a
+ *   page 1 that lists nothing or is the end, a page that could not be had or
+ *   was not a page of the category, more pages asked for than a walk reads, or
+ *   the job's category pages spent.
  *
  * ⚠️ A `size` read that is `valid` still prices nothing: it counts.
  */
@@ -175,6 +176,8 @@ export interface WalkDeps {
   readonly fetcher: Fetcher;
   /** The competitor's own hosts: a category anywhere else is not opened. */
   readonly hosts: readonly string[];
+  /** Another category of the job reads the same pages: this one buys none. */
+  readonly repeated?: boolean;
   readonly profile: FetchProfile;
   readonly now: () => Date;
   /** The wait before each re-read of a throttled page; see `READ_PACING`. */
@@ -288,6 +291,13 @@ export async function walkCategory(
   }
   if (!isOwnHostUrl(category.url, deps.hosts)) {
     return outcome("failed", notOpened(deps.hosts));
+  }
+  if (deps.repeated === true) {
+    return outcome(
+      "failed",
+      "reads the same pages as another category of this job; not walked twice, " +
+        "its listings are read from their own pages",
+    );
   }
   if (
     category.kind === "walk" &&

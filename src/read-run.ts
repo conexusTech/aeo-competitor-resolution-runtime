@@ -593,30 +593,27 @@ function fromCard({ listing, card, readAt }: CardPrice): CategoryPageReading {
 }
 
 /**
- * Refuse the job where it names one category twice, before anything is bought.
+ * The categories that read the same pages as one before them in the job.
  *
  * 🔴 **One category, one walk**: two addresses the reader builds the same page 1
  * from — B&H's `/pn/2` and its category, say — are one category, and walking
- * both would buy every page twice. One that is never opened buys none.
+ * both would buy every page twice. The gateway compares the addresses only, so
+ * it may name both. One that is never opened buys none, and is no repeat.
  */
-function refuseRepeatedCategories(
-  job: ReadJob,
+function repeatedCategories(
+  categories: readonly ReadCategory[],
   reader: ListingReader & CategoryReading,
-): void {
-  const pages = new Map<string, number>();
-  for (const [index, { url }] of (job.categories ?? []).entries()) {
-    if (!isOwnHostUrl(url, reader.hosts)) continue;
-    const page1 = categoryKey(reader.categoryReader?.pageUrl(url, 1) ?? url);
-    const first = pages.get(page1);
-    if (first !== undefined) {
-      throw new Error(
-        `category ${index} of read run ${job.readRunId} names a category ` +
-          `twice (category ${first} reads the same pages) — refused before ` +
-          `anything was bought`,
-      );
-    }
-    pages.set(page1, index);
-  }
+): ReadonlySet<ReadCategory> {
+  const pages = new Set<string>();
+  return new Set(
+    categories.filter(({ url }) => {
+      if (!isOwnHostUrl(url, reader.hosts)) return false;
+      const page1 = categoryKey(reader.categoryReader?.pageUrl(url, 1) ?? url);
+      if (pages.has(page1)) return true;
+      pages.add(page1);
+      return false;
+    }),
+  );
 }
 
 /**
@@ -873,7 +870,7 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
 
   try {
     const reader = deps.readerFor(job.retailerSlug);
-    refuseRepeatedCategories(job, reader);
+    const repeated = repeatedCategories(categories, reader);
     // 🔑 After the reader, because its `pacing` is the fallback: the job's
     // registry figure first, then the caller's, then the reader's own.
     const concurrency = pagesAtOnce(
@@ -1006,6 +1003,7 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
         const walked = await walkCategory(category, reader.categoryReader, {
           fetcher: deps.fetcher,
           hosts: reader.hosts,
+          repeated: repeated.has(category),
           profile: reader.fetchProfile,
           now,
           rereadDelaysMs: pacing.rereadDelaysMs,

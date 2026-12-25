@@ -67,8 +67,9 @@ states none, or until the category says it ends), never more than 60 pages,
 and one job buys at most 600 category pages: a job planning more — a size
 read plans 1, a walk its last page or 60 where it has none — is refused, and
 a walk that grew past its plan stops when they are spent. A job is refused
-too for a walk with no listings, or for one category named twice, however its
-address is spelled or whichever of its pages it names.
+too for a walk with no listings. One category named twice, however its
+address is spelled or whichever of its pages it names, is walked once: the
+second is reported `failed`, and its listings are read from their own pages.
 Walks and product reads share the job's pages at once (never more than 4); a
 walk's pages are read one after another. After the readings, one `categories`
 event says what became of each category — status `valid`, `invalid` or
@@ -296,14 +297,21 @@ stops and no listing falls back. See the last scenario of
 **Checked by:** category-report-before-the-end, category-report-refused-is-an-error, category-report-on-the-wire
 
 #### Scenario: A category the job asks for in a shape this build cannot work is refused before anything is bought
-- GIVEN a read job whose categories are malformed, more than 200, name one category twice, or name one listing twice in the job
+- GIVEN a read job whose categories are malformed, more than 200, name one category id twice, or name one listing twice in the job
 - WHEN the job is read
 - THEN it is refused, and nothing is bought
 - AND a watched listing with no page of its own is refused, since its fallback needs one
 - AND a walk with no watched listings is refused, since it would buy pages for nothing
-- AND one category named twice is refused however its address is spelled — a trailing slash, the host's case, the query's order — or whichever of its pages it names
 
-**Checked by:** category-job-malformed-refused, category-job-listing-once, category-job-one-category-one-walk, category-job-walk-needs-listings
+**Checked by:** category-job-malformed-refused, category-job-listing-once, category-job-walk-needs-listings
+
+#### Scenario: A category the job names twice is walked once
+- GIVEN a read job naming one category twice: at one address, at two spellings of it (a trailing slash, the host's case, the query's order), or at two addresses only its reader knows to be one, such as B&H's page 2 or Amazon's without `www`
+- WHEN the job is read
+- THEN the first is read as asked
+- AND the second is reported `failed` with its reason, no page of it is asked for, and its listings are read from their own pages
+
+**Checked by:** category-job-one-category-one-walk
 
 #### Scenario: A category the runtime will not open, or cannot read, costs that category alone
 - GIVEN a read job with a category, or a category's listing, at an address off the competitor's own hosts or not a plain https one, or a category page its reader breaks on

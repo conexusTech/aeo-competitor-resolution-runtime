@@ -52,7 +52,6 @@ import {
 import { withoutCredentials } from "../without-credentials.js";
 import { buildVersion } from "../fetcher/select.js";
 import {
-  categoryKey,
   MAX_CATEGORY_PAGES_PER_JOB,
   plannedPages,
   type CategoryReport,
@@ -1645,8 +1644,8 @@ const CATEGORY_READ_KINDS: ReadonlySet<string> = new Set(["walk", "size"]);
  *
  * 🔴 **A listing is read at most once per job.** A watched listing named by
  * two categories, or by a category and the job's own listings, is refused
- * rather than deduplicated — the same rule as a listing named twice — and so
- * is a category asked for twice, whose walk would buy every page twice.
+ * rather than deduplicated — the same rule as a listing named twice. A
+ * category asked for twice costs that category alone: see `runReadJob`.
  *
  * @param seen The ids and urls of the job's own listings, extended in place.
  */
@@ -1668,7 +1667,6 @@ function parseCategories(
     );
   }
   const categoryIds = new Set<string>();
-  const categoryUrls = new Set<string>();
   const listingIds = new Set<string>();
   const categories = entries.map((entry, index): ReadCategory => {
     const what = `category ${index} of read run ${readRunId}`;
@@ -1685,17 +1683,13 @@ function parseCategories(
     if (typeof kind !== "string" || !CATEGORY_READ_KINDS.has(kind)) {
       throw new Error(`${what} has a 'kind' that is neither walk nor size`);
     }
-    // 🔴 By its address in one spelling: a trailing slash, the host's case
-    // or the query's order does not make a second category.
-    const key = categoryKey(url);
-    if (categoryIds.has(categoryId) || categoryUrls.has(key)) {
+    if (categoryIds.has(categoryId)) {
       throw new Error(
-        `${what} names a category twice (${categoryId}) — reading it again ` +
-          `would buy the same pages twice`,
+        `${what} names a category twice (${categoryId}) — two reports under ` +
+          `one id could not be told apart`,
       );
     }
     categoryIds.add(categoryId);
-    categoryUrls.add(key);
     const lastPage = parseWholeNumber(
       Reflect.get(entry, "lastPage"),
       "lastPage",
