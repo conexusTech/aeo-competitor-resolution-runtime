@@ -43,6 +43,12 @@ export const SHUTDOWN = {
    */
   finishByMs: 27_000,
   /**
+   * The event that ends a read batch is abandoned here. 🔴 A second later,
+   * because readings given up on at `finishByMs` are what it reports: held to
+   * the same moment it would never leave the container.
+   */
+  lastEventMs: 28_000,
+  /**
    * The process ends itself here whatever is still running. Reached only by a
    * wait the run's closing steps do not bound — the task record and the job
    * fetch before the run starts, and the journal loads; a hand-back the

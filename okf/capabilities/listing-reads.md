@@ -546,8 +546,9 @@ it has discontinued: it carries nothing to pair with, and is reported as gone.
 - THEN no further listing is read, and a throttled page waiting to be read again is not waited for
 - AND a page already being read gets up to 20 seconds, then is abandoned
 - AND every reading made is filed, then the batch ends in error saying how many of its listings were read, and nothing is filed after that
-- AND a gateway that does not answer cannot keep the container past the cluster's grace period
+- AND a gateway that does not answer cannot keep the container past the cluster's grace period, whichever event it was sent: the readings, the categories, the error or `completed`
 - AND a job told to stop after its last listing was read completes as usual
+- AND one whose `completed` is not answered in time has filed its readings already: the container ends cleanly, and the gateway ends the batch from the queue's record within about ten minutes and uses them
 
 **Checked by:** listing-read-stop-takes-no-new-listing
 **Checked by:** listing-read-stop-cuts-a-reread-wait-short

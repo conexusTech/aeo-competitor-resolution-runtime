@@ -1456,11 +1456,11 @@ Not done at 19.999 s; at 20 s the first two readings are filed and the batch end
 
 **Do**
 
-Ask for the stop, and have the gateway never answer the readings batch.
+Ask for the stop, and have the gateway never answer the readings batch; with every listing read, never `completed`; and never the categories nor the error that follows. Never ask for it, and have `completed` not answered.
 
 **Expect**
 
-Not done at 26.999 s; done at 27 s, inside the 30 s grace. 🔴 Mutation: unbounded closing steps hang this check.
+The readings are given up on at 27 s, and the event that ends the batch, sent only then, at 28 s, inside the 30 s grace. With every listing read, not done at 27.999 s and done at 28 s, its readings filed. Categories not answered are not called filed. Not told to stop, it still waits at 28.5 s. 🔴 Mutations: each closing step unbounded, unanswered categories called filed, and the ending event held to 27 s, each redden a named test.
 
 ### Check: listing-read-stop-after-the-last-completes
 

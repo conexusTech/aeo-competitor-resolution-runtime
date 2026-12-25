@@ -103,7 +103,8 @@ describe("hearing SIGTERM", () => {
 
   it("orders its limits: in flight, then filing and yielding, then the backstop, all inside the grace", () => {
     expect(SHUTDOWN.inFlightMs).toBeLessThan(SHUTDOWN.finishByMs);
-    expect(SHUTDOWN.finishByMs).toBeLessThan(SHUTDOWN.hardExitMs);
+    expect(SHUTDOWN.finishByMs).toBeLessThan(SHUTDOWN.lastEventMs);
+    expect(SHUTDOWN.lastEventMs).toBeLessThan(SHUTDOWN.hardExitMs);
     expect(SHUTDOWN.hardExitMs).toBeLessThan(SHUTDOWN.graceMs);
     expect(SHUTDOWN.graceMs).toBe(30_000);
   });

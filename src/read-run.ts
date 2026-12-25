@@ -778,18 +778,18 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
   const stopAsked = (): boolean => stop.askedAt !== null;
   /**
    * A closing step: waited for in full, unless the container has been told
-   * to stop — then only until `SHUTDOWN.finishByMs` after the signal.
+   * to stop — then only until `limitMs` after the signal, and `null` when that
+   * came first.
    */
-  const closing = async (work: Promise<unknown>, what: string) => {
-    const outcome = await boundAfterStop(
-      work,
-      stop,
-      clock,
-      SHUTDOWN.finishByMs,
-    );
-    if (outcome.kind === "timed-out") {
-      log(`gave up waiting to ${what}: the grace period is nearly over`);
-    }
+  const closing = async <T>(
+    work: Promise<T>,
+    what: string,
+    limitMs: number = SHUTDOWN.finishByMs,
+  ): Promise<T | null> => {
+    const outcome = await boundAfterStop(work, stop, clock, limitMs);
+    if (outcome.kind === "done") return outcome.value;
+    log(`gave up waiting to ${what}: the grace period is nearly over`);
+    return null;
   };
 
   const job = await deps.client.fetchJob();
@@ -1216,6 +1216,7 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
           delivered(),
         ),
         "end the batch",
+        SHUTDOWN.lastEventMs,
       );
       return ended(false, true);
     }
@@ -1223,17 +1224,19 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
     // 🔑 After every reading and before the terminal event, so `completed`
     // never claims a category the gateway has not been told about.
     if (reports.size > 0) {
-      const outcome = await deps.client.reportCategories(
-        finished(),
-        spent(),
-        delivered(),
+      const outcome = await closing(
+        deps.client.reportCategories(finished(), spent(), delivered()),
+        "report the categories",
       );
-      if (outcome.kind === "run-gone") {
+      if (outcome?.kind === "run-gone") {
         log(`stopping: ${outcome.detail}`);
         return ended(true, false);
       }
-      if (outcome.kind !== "applied") {
-        categoriesLost = `${outcome.kind}: ${outcome.detail}`;
+      if (outcome?.kind !== "applied") {
+        categoriesLost =
+          outcome === null
+            ? "not answered before the container had to end"
+            : `${outcome.kind}: ${outcome.detail}`;
         log(`the categories were not filed (${categoriesLost})`);
       }
     }
@@ -1254,7 +1257,11 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
                 `(${categoriesLost})`,
             ]),
       ];
-      await deps.client.reportError(problems.join("; "), spent(), delivered());
+      await closing(
+        deps.client.reportError(problems.join("; "), spent(), delivered()),
+        "end the batch",
+        SHUTDOWN.lastEventMs,
+      );
     } else {
       const listings = new Map(
         [...job.listings, ...categories.flatMap((c) => c.listings)].map(
@@ -1284,7 +1291,13 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
         jobBeganAt: beganAt,
         log,
       });
-      await deps.client.reportCompleted(spent(), delivered());
+      // 🔑 Not answered in time, the readings are filed all the same: the gateway
+      // ends the batch from the queue's record within about ten minutes.
+      await closing(
+        deps.client.reportCompleted(spent(), delivered()),
+        "complete the batch",
+        SHUTDOWN.lastEventMs,
+      );
     }
     return ended(false, false);
   } catch (error) {
@@ -1303,6 +1316,7 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
         error instanceof AccountRefused ? error.context : undefined,
       ),
       "report the error",
+      SHUTDOWN.lastEventMs,
     );
     throw error;
   }

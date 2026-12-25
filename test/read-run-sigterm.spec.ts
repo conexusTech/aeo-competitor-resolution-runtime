@@ -6,7 +6,11 @@ import {
   type Fetcher,
   type FetchResult,
 } from "../src/fetcher/types.js";
-import type { ReadJob, ReportOutcome } from "../src/gateway/client.js";
+import type {
+  ReadCategory,
+  ReadJob,
+  ReportOutcome,
+} from "../src/gateway/client.js";
 import {
   runReadJob,
   type ListingReading,
@@ -59,6 +63,15 @@ const job = (n: number): ReadJob => ({
   pagesAtOnce: 1,
 });
 
+/** Read for its size: it has no listing to be missing. */
+const CATEGORY: ReadCategory = {
+  categoryId: "66666666-6666-4666-8666-666666666666",
+  url: "https://r.test/c/1",
+  kind: "size",
+  lastPage: null,
+  listings: [],
+};
+
 type Hold = number | "forever" | "throttled";
 
 /** Answers each page with its own id; a check can hold or throttle one. */
@@ -97,38 +110,46 @@ class HeldFetcher implements Fetcher {
 function port(
   listings: number,
   holdReadings = false,
+  /** The other events the gateway never answers, and a category to report. */
+  held: readonly string[] = [],
 ): {
   port: ReadRunPort;
   events: { type: string; ids: string[]; message?: string }[];
 } {
   const events: { type: string; ids: string[]; message?: string }[] = [];
-  const applied = (): Promise<ReportOutcome> =>
-    Promise.resolve({ kind: "applied" });
+  const answer = (type: string): Promise<ReportOutcome> =>
+    held.includes(type)
+      ? new Promise(() => undefined)
+      : Promise.resolve({ kind: "applied" });
   return {
     events,
     port: {
       ...NO_PICTURES,
-      fetchJob: () => Promise.resolve(job(listings)),
+      fetchJob: () =>
+        Promise.resolve({
+          ...job(listings),
+          ...(held.includes("categories") ? { categories: [CATEGORY] } : {}),
+        }),
       reportReadings: (readings: readonly ListingReading[]) => {
         events.push({ type: "readings", ids: readings.map((r) => r.itemId) });
         return holdReadings
           ? new Promise<ReportOutcome>(() => undefined)
-          : applied();
+          : answer("readings");
       },
       reportCategories: (categories) => {
         events.push({
           type: "categories",
           ids: categories.map((c) => c.categoryId),
         });
-        return applied();
+        return answer("categories");
       },
       reportCompleted: () => {
         events.push({ type: "completed", ids: [] });
-        return applied();
+        return answer("completed");
       },
       reportError: (message: string) => {
         events.push({ type: "error", ids: [], message });
-        return applied();
+        return answer("error");
       },
     },
   };
@@ -139,11 +160,12 @@ function start(
   script: (n: number, stop: StopSwitch) => Hold,
   holdReadings = false,
   flushAt?: number,
+  held?: readonly string[],
 ) {
   const clock = new FakeClock();
   const stop = new StopSwitch(clock);
   const fetcher = new HeldFetcher(clock, (n) => script(n, stop));
-  const gateway = port(listings, holdReadings);
+  const gateway = port(listings, holdReadings, held);
   let result: ReadRunResult | null = null;
   const done = runReadJob({
     client: gateway.port,
@@ -296,6 +318,80 @@ describe("a listing read told to stop", () => {
     expect(read(events)).toEqual(["L0", "L1", "L2"]);
     expect(events.map((e) => e.type)).toEqual(["readings", "completed"]);
     expect(result.stopped).toBe(false);
+  });
+
+  it.each([
+    ["`completed`", ["completed"], ["readings", "completed"], false],
+    // The store has no category reader, so the walk fails and is reported.
+    [
+      "the categories, nor the error that says so",
+      ["categories", "error"],
+      ["readings", "categories", "error"],
+      true,
+    ],
+  ])(
+    "🔴 nor by %s, once every listing was read",
+    async (_what, held, sent, categoriesLost) => {
+      const { done, events, clock, isDone, stopped } = start(
+        3,
+        (n, stop) => {
+          if (n === 3) stop.request();
+          return 0;
+        },
+        false,
+        undefined,
+        held,
+      );
+      await stopped();
+      await clock.advance(SHUTDOWN.lastEventMs - 1);
+      expect(isDone()).toBe(false);
+      await clock.advance(1);
+      expect(isDone()).toBe(true);
+      expect(await done).toMatchObject({ undelivered: 0, categoriesLost });
+      expect(read(events)).toEqual(["L0", "L1", "L2"]);
+      expect(events.map((e) => e.type)).toEqual(sent);
+    },
+  );
+
+  it.each([
+    ["", false],
+    [", as is a refused account's", true],
+  ])(
+    "🔴 the event that ends the batch still has a second once the readings are given up on%s",
+    async (_what, accountRefused) => {
+      // Given up on at 27 s, and only then is the error sent.
+      const { done, clock, events, fetcher, stopped } = start(
+        5,
+        (n, stop) => {
+          if (n === 3) stop.request();
+          return 0;
+        },
+        true,
+        undefined,
+        ["error"],
+      );
+      let ended = "";
+      const ending = done.then(
+        () => (ended = "stopped"),
+        () => (ended = "refused"),
+      );
+      await stopped();
+      fetcher.accountRefused = accountRefused;
+      await clock.advance(SHUTDOWN.lastEventMs - 1);
+      expect(events.map((e) => e.type)).toEqual(["readings", "error"]);
+      expect(ended).toBe("");
+      await clock.advance(1);
+      await ending;
+      expect(ended).toBe(accountRefused ? "refused" : "stopped");
+    },
+  );
+
+  it("CONTROL: a gateway slow to take `completed` is waited for when nothing told it to stop", async () => {
+    const { clock, isDone } = start(2, () => 0, false, undefined, [
+      "completed",
+    ]);
+    await clock.advance(SHUTDOWN.hardExitMs);
+    expect(isDone()).toBe(false);
   });
 
   it("CONTROL: never told to stop, it reads every listing and completes", async () => {
