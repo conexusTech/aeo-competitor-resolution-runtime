@@ -313,14 +313,16 @@ export function planSearch(
     itemRef !== null && brand !== null ? `${brand} ${itemRef}` : null;
   // 🔑 Behind the client's name where any number is answered with a full page:
   // measured on 179 products at Newegg, one more proven and none lost.
-  const nameFirst =
-    support.partNumberAnswersMayBeUnrelated === true &&
-    (input.productName ?? "").trim() !== "";
+  const pushOurs = (): void => {
+    if (support.partNumberAnswersMayBeUnrelated === true)
+      push(input.productName);
+    push(guessed);
+  };
 
   input.partNumbers.forEach((partNumber, i) => {
     // After the single best published candidate, the free derivation is worth
     // trying — for many brands the item reference IS the catalogue number.
-    if (i === 1 && !nameFirst) push(guessed);
+    if (i === 1) pushOurs();
     // Where the brand is checked on every answer, the bare part number goes
     // first — see `QuerySupport.partNumberNeedsBrand`.
     if (support.partNumberNeedsBrand) {
@@ -335,7 +337,7 @@ export function planSearch(
   });
 
   // Also covers the case of fewer than two published candidates.
-  if (!nameFirst) push(guessed);
+  pushOurs();
 
   /**
    * 🔴 **The client's own description, which was never tried.**
@@ -348,7 +350,8 @@ export function planSearch(
    * junk to work with.
    *
    * ⚠️ **It goes AFTER the published candidates and the derivation, not
-   * before** (`nameFirst` puts it before the derivation). A part number is an exact key; a name is a phrase that a
+   * before** — but where `pushOurs` asks it, right before the derivation. A part
+   * number is an exact key; a name is a phrase that a
    * retailer's search will answer with a page of near-misses, and the ranker
    * then has to tell a sibling size or a regional variant apart from the real
    * thing. It is a fallback, which is exactly what it was asked to be.
@@ -382,7 +385,6 @@ export function planSearch(
    * the plan has no answer to open a fallback, so none is planned.
    */
   push(input.productName);
-  push(guessed);
   push(input.phrase);
 
   const queries = [

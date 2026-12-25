@@ -70,7 +70,7 @@ Module map and the traps: [service.md](/service.md).
 
 - GIVEN an item for which no searchable identity can be derived and no other store's name is known, at a retailer that does not accept a barcode search
 - WHEN the item is resolved
-- THEN the resolution carries a `failure` saying no search was attempted
+- THEN the resolution carries a `failure` saying no search was attempted, or that it was searched only by the part numbers other stores use where it was
 - AND the gateway therefore records the item as `error` rather than `not_carried`
 
 **Checked by:** resolution-never-searched-is-a-failure
@@ -217,6 +217,7 @@ them changes answer; the replay reproduces every row exactly.
 - WHEN the run is estimated
 - THEN each product is priced at the requests measured for that competitor, never at another's
 - AND an empty list estimates zero rather than dividing by zero
+- AND it is said to be a mean of one look-up from saved pages: second tries and pictures are extra
 - AND the money figure is labelled an estimate wherever it is reported
 
 **Checked by:** resolution-estimate-per-store, resolution-estimate-zero-for-empty, resolution-money-rate-is-unvalidated
@@ -646,7 +647,8 @@ terms forbid this use.
 - AND where its page cannot be read, the client's other words are still asked, and a new listing they find that agrees is proven
 - AND where they find none, the item is a failure that the run's retry asks for again, and stays one if it still cannot be read
 - AND likewise where one of the client's own searches went unanswered: the refurbished listing is not proven, and the retry asks again
-- AND where the look-up's limit left a new listing found by the item's own searches unopened, whichever search found the refurbished one, the item fails once: the run's second try opens the new one, and opens again neither the refurbished one nor any it read another barcode on
+- AND where the look-up's limit left a new listing found by the item's own searches unopened, whichever search found the refurbished one, the item fails once, though another new listing could go to a person: the run's second try opens the one left, and opens again neither the refurbished one nor any the first try read another barcode on
+- AND at Amazon a new listing its barcode search found and the limit left unopened holds nothing back: that search answers with up to 48 listings, most of them other products, so waiting for them would fail the item for pages no second try could open
 - AND where every new listing the item had pages for was read and none agrees, the refurbished listing is proven, with no price
 - AND where neither is proven, the listing sent to a person is chosen as before, whatever order the pages were opened in
 
@@ -1035,7 +1037,7 @@ the largest, about 3 MB.
 - AND what is past the limit was not asked: never a failure, and never among the searches reported
 - AND a listing found and not proven goes to a person as before, and so does the best one where the limit left it unopened, with its barcode unknown and no price or stock figure, because a search result can show a used copy as new
 - AND where one of its pages went unread, that one waits for the run's second try, as any unread page does
-- AND the second try opens no listing whose page the run already read under another barcode
+- AND the second try opens no listing on whose page the item's first try read another barcode, whichever of its searches found it
 - AND the vendor's repeats of one page, the one second try of a failed item, which is a look-up of its own, Costco's product list, read once a run, and the page kept as evidence of a finding are outside the limit
 
 **Checked by:** resolution-limit-holds, resolution-limit-keeps-proven, resolution-unopened-has-no-price
@@ -1069,6 +1071,7 @@ the largest, about 3 MB.
 - GIVEN an item whose first searches at Newegg came back as full pages of other products
 - WHEN the item is resolved
 - THEN the searches planned for it are still asked, as far as its five go: the client's part number, the client's name, then the number its barcode gives
+- AND where the client gave no part number and the search-engine look-up gives several, the name and that number come right after the best of them, not after them all
 - AND the product any one of them finds is proven
 - AND only a listing of the client's brand whose model is exactly one of the item's part numbers ends the plan sooner: never another brand's with the same number, nor any where the client gave no brand, nor how many listings came back, nor a model holding some of the barcode's digits
 - AND where other stores proved two part numbers, the client's name takes the fifth search, not the number its barcode gives

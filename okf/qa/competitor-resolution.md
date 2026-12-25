@@ -820,7 +820,7 @@ All pass. Each store's figure is recomputed, to two decimals, from what one look
 of 300 Micro Center products there (`test/fixtures/requests-per-product.json`: how many products
 asked how many searches and pages, replayed from pages saved on 2026-12-25; 291 at Best Buy and
 297 at B&H, whose other pages were not saved). None of those counts is past the store's limit
-today, so a limit that changes reddens it.
+today, so a lowered limit reddens it. A raised one does not: replay the saved pages again.
 
 ⚠️ A mean of one look-up, not a ceiling: the second try of a failed item and a picture kept as
 evidence come on top. One figure for every store, Newegg's, had Costco at seven times its cost.
@@ -2684,14 +2684,14 @@ the refurbished one.
 
 **Requirement:** A refurbished listing is proven only where every new one was read and did not agree
 **Surface:** `newFirst`, `secondHandFailure` and `rememberedAgreement` in `src/resolve.ts`; `runList`
-**Automated:** `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts`; `test/known-at-another-store.spec.ts` — "a used listing settles nothing while a search went unanswered"; `test/keeps-to-the-request-limit.spec.ts` — "a used copy settles nothing while a new listing is unopened"
+**Automated:** `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts`; `test/known-at-another-store.spec.ts` — "a used listing settles nothing while a search went unanswered"; `test/keeps-to-the-request-limit.spec.ts` — "a used copy settles nothing while a new listing is unopened", "nor is one of the item's own part number, showing …, put to a person first"
 
 **Do**
 
 ```bash
 npx vitest run test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts
 npx vitest run test/known-at-another-store.spec.ts -t "while a search went unanswered"
-npx vitest run test/keeps-to-the-request-limit.spec.ts -t "while a new listing is unopened"
+npx vitest run test/keeps-to-the-request-limit.spec.ts -t "while a new listing is unopened|put to a person first"
 ```
 
 **Expect**
@@ -2712,9 +2712,12 @@ listing alone is still the item, with no price. Another store's words count the 
 unanswered, they hold back a used listing the client's words prove, and on the retry
 the used one is not lost to new listings of other products. A used copy found by their part number
 is held back once too while the limit leaves a new listing of the client's own searches unopened:
-the second try opens that one and no page again, and proves it. 🔴 Mutations: ignoring
-unanswered searches, unread pages or a failed identity lookup in `newMayBeUnseen`, or
-remembering a used page without its barcodes, each redden a named test.
+the second try opens that one and no page again, and proves it. So is a listing for a person:
+two listings that state the client's exact part number, their pages showing another barcode or
+none, are not put to one while a third is unopened, and the second try proves the third.
+🔴 Mutations: ignoring unanswered searches, unread pages or a failed identity lookup in
+`newMayBeUnseen`, remembering a used page without its barcodes, or a listing going to a person
+over one left unopened, each redden a named test.
 
 ---
 
@@ -4084,9 +4087,13 @@ more to ask and more to open than it may makes exactly three searches and opens 
 pages, five and five at Newegg, Costco's list apart. The client's catalogue page and the
 search-engine look-up are among the searches. What was not asked is no failed search, no unread
 page and not on the trail. A failed item's second try has the same limit again, so an item costs
-12 pages at most, 20 at Newegg, and opens no page the first read under another barcode. An item
-nothing says how to search for stays a failure at its limit. 🔴 Mutations: one page more, one search more, and a page bought
-outside the limit each redden a named test.
+12 pages at most, 20 at Newegg, and opens no page the first read under another barcode, whether
+the client's own words or another store's opened it: with two such pages known, the second try
+has one left for the listing that proves the item, and it opens neither where only then the item's
+own search, unanswered at first, finds one of them too. An item nothing says how to search for stays a
+failure at its limit, and the failure names the part numbers other stores use that were searched.
+🔴 Mutations: one page more, one search more, a page bought outside the limit, a page another
+store's words opened not remembered, or remembered for other items too, each redden a named test.
 
 ---
 
@@ -4128,20 +4135,24 @@ At four and four Newegg keeps 110 for 1,299 requests, and at three and three 91 
 
 **Requirement:** One look-up of a product keeps to its store's limit of requests
 **Surface:** `evidence` in `src/resolve.ts`
-**Automated:** `test/keeps-to-the-request-limit.spec.ts` — "the best listing it never opened goes to a person", "so does one that only looks like the product"
+**Automated:** `test/keeps-to-the-request-limit.spec.ts` — "the best listing it never opened goes to a person", "so does one that only looks like the product"; `test/newegg-names-another-brand-or-none.spec.ts` — "one never opened reaches the gateway"
 
 **Do**
 
 ```bash
 npx vitest run test/keeps-to-the-request-limit.spec.ts -t "never opened goes to a person|only looks like the product"
+npx vitest run test/newegg-names-another-brand-or-none.spec.ts -t "reaches the gateway"
 ```
 
 **Expect**
 
-Two pass, one for the best listing and one for a listing with only the product's part number in
-its title. Each search result states $10.00 and in stock. The finding carries the listing with its
-barcode, price, price source and stock all null. 🔴 Mutation: the search result's price kept
-reddens both.
+Three pass. Two at the look-up, one for the best listing and one for a listing with only the
+product's part number in its title: each search result states $10.00 and in stock, and the finding
+carries the listing with its barcode, price, price source and stock all null. The third is a whole
+run on Newegg's saved search page for Saramonic 513598, whose result says $446.50 and in stock: what
+is sent to the gateway has the same four null with `stoppedAtLimit`, and no picture is bought though
+the item asks for one. 🔴 Mutations: the search result's price kept reddens all three; a picture
+bought of it reddens the third.
 
 ---
 
@@ -4210,12 +4221,13 @@ try.
 
 **Requirement:** Every search planned at Newegg is asked until a listing is the item's brand and part number
 **Surface:** the plan's loop in `resolveItem`, `planSearch` and `hasConclusiveCandidate`
-**Automated:** `test/keeps-to-the-request-limit.spec.ts` — "Newegg's plan is asked until a listing is the item's brand and part number"
+**Automated:** `test/keeps-to-the-request-limit.spec.ts` — "Newegg's plan is asked until a listing is the item's brand and part number"; `test/query-plan.spec.ts` — "the client's name and then the derivation come after the best, at Newegg"
 
 **Do**
 
 ```bash
 npx vitest run test/keeps-to-the-request-limit.spec.ts -t "Newegg's plan is asked until"
+npx vitest run test/query-plan.spec.ts -t "come after the best, at Newegg"
 ```
 
 **Expect**
@@ -4226,9 +4238,12 @@ taken from the barcode are still asked, and whichever finds the product proves i
 with all four on its trail. A listing of the client's brand whose model is the part number ends
 the plan after one. Another maker's with that number does not (SteelSeries's 61606 is also an
 Uttermost lamp), nor one the client gave no brand for, or a dash: the name proves the item. With
-two part numbers from other stores the name is the fifth search. Best Buy still ends its plan past
+two part numbers from other stores the name is the fifth search. With no part number from the client
+and two from the search-engine look-up, itself one of the five, the name and that number follow the
+first, not the second. Best Buy still ends its plan past
 60 listings, or at such a model, whoever makes it. 🔴 Mutations: either stop back at Newegg, the
-brand not checked, or the name asked last, each redden a named test.
+brand not checked, the name asked last, or the name and that number asked after every part number,
+each redden a named test.
 
 ⚠️ The order was measured on 179 products: the name ahead of the number from the barcode proves one
 more (Koss's KPH7V) and loses none.

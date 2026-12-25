@@ -1000,6 +1000,13 @@ async function resolveCounted(
   const unreadNew = new Set<string>();
   /** The same, of those opened for words that are not the client's own. */
   const unreadApart = new Set<string>();
+  /** Where a page read for this item by words not the client's own is kept. */
+  const apartKey = ({ itemId }: ParsedCandidate): string =>
+    `${request.barcode} ${itemId}`;
+  /** What this run read on a listing's page, as far as this item may know. */
+  const rememberedOf = (candidate: ParsedCandidate) =>
+    memory?.get(candidate.itemId) ?? memory?.get(apartKey(candidate));
+
   /**
    * Second-hand by what its search result says, or its page, read for this item
    * or for an earlier one. 🔴 The one test of it: every choice below, and the
@@ -1011,7 +1018,7 @@ async function resolveCounted(
     return (
       isNotNew(candidate) ||
       (page !== null && isNotNew(page)) ||
-      memory?.get(candidate.itemId)?.secondHand === true
+      rememberedOf(candidate)?.secondHand === true
     );
   };
   /**
@@ -1041,12 +1048,12 @@ async function resolveCounted(
       outcome,
       isSecondHand(entry.candidate),
       pages.get(entry.candidate.url)?.model ??
-        memory?.get(entry.candidate.itemId)?.model ??
+        rememberedOf(entry.candidate)?.model ??
         null,
     );
   /** The page of a listing the run already read another barcode on, or `null`. */
   const readAsAnother = (candidate: ParsedCandidate): ParsedProduct | null => {
-    const { barcodes = [], page = null } = memory?.get(candidate.itemId) ?? {};
+    const { barcodes = [], page = null } = rememberedOf(candidate) ?? {};
     return barcodes.length > 0 && agreeingIn(barcodes) === null ? page : null;
   };
   /**
@@ -1128,7 +1135,7 @@ async function resolveCounted(
     known: string;
   } | null => {
     for (const entry of ranked) {
-      const remembered = memory?.get(entry.candidate.itemId);
+      const remembered = rememberedOf(entry.candidate);
       if (remembered === undefined) continue;
       const known = agreeingIn(remembered.barcodes);
       if (known !== null) return { entry, known };
@@ -1329,10 +1336,12 @@ async function resolveCounted(
    * listing a barcode proves, or `null`.
    *
    * 🔴 **Nothing found here reaches the client's own path**: not its pool, its
-   * ranking, or what the run remembers, but a page that says it is second-hand.
-   * So an item that path proves is proven still, whatever these words find. Ranked among the client's own
-   * (2026-12-24), a family name's siblings took the pages of the item itself.
-   * A page read here is not bought again where that path finds the listing too.
+   * ranking, or what the run remembers for other items, but a page that says it
+   * is second-hand. So an item that path proves is proven still, whatever these
+   * words find. Ranked among the client's own (2026-12-24), a family name's
+   * siblings took the pages of the item itself. A page read here is not bought
+   * again where that path finds the listing too, nor by the item's own retry
+   * once it showed another barcode (`apartKey`).
    *
    * 🔴 **Proof is what it always is**: a barcode the retailer's own page
    * publishes, on a listing that is new and still sold. Short of that these
@@ -1381,7 +1390,7 @@ async function resolveCounted(
         const { url } = candidate;
         // One is enough: another second-hand listing proves nothing more.
         if (secondHandApart !== null && isSecondHand(candidate)) continue;
-        const remembered = memory?.get(candidate.itemId)?.barcodes ?? [];
+        const remembered = rememberedOf(candidate)?.barcodes ?? [];
         const known = agreeingIn(remembered);
         let page = pages.get(url);
         if (known === null && page === undefined) {
@@ -1394,14 +1403,15 @@ async function resolveCounted(
           pagesLeft--;
           probes++;
           openedApart.set(url, read);
-          // 🔑 Only a second-hand page is remembered: it is a fallback at most,
-          // and the item's own retry must not lose it to other listings.
-          if (read !== null && read !== "gone" && isSecondHand(candidate))
+          // 🔑 A second-hand page is a fallback at most, so every item of the
+          // run may know it; a new one is remembered for this item alone.
+          if (read !== null && read !== "gone")
             memory?.remember(
-              candidate.itemId,
+              isSecondHand(candidate) ? candidate.itemId : apartKey(candidate),
               barcodesOn(read),
-              true,
+              isSecondHand(candidate),
               read.model ?? null,
+              read,
             );
           if (read === null) {
             tally.unanswered++;
@@ -1537,6 +1547,8 @@ async function resolveCounted(
    * Or one the item's own searches found, left unopened by the limit. 🔑 Until
    * the retry, which opens none this one read another barcode on, nor the
    * second-hand one: what those leave goes to the new listings. After it, no more.
+   * Never one of `setAside`: up to 48, mostly other products, more than a retry
+   * could open.
    */
   const newLeftUnopened = (): boolean =>
     !lastAttempt &&
@@ -1685,13 +1697,17 @@ async function resolveCounted(
       //
       // ⚠️ Unreachable after a barcode search: the plan puts that same query
       // first, so a plan that asked it is never empty.
+      const asked =
+        answeredWith.size === 0
+          ? `no search was attempted`
+          : `it was searched only by the part numbers other stores use ` +
+            `(${answeredWith.size} search(es))`;
       return notFound(
         fetchFailed
           ? `could not establish what this item is: a source needed to identify ` +
-              `it could not be fetched, so no search was attempted`
+              `it could not be fetched, so ${asked}`
           : `no searchable identity could be derived for this item and the ` +
-              `retailer does not accept a barcode search, so no search was ` +
-              `attempted`,
+              `retailer does not accept a barcode search, so ${asked}`,
       );
     }
 
@@ -1913,7 +1929,7 @@ async function resolveCounted(
     // One that agrees has proven the item before this is asked.
     anotherBarcodeSeen: (
       probed.get(candidate.url) ??
-      memory?.get(candidate.itemId)?.barcodes ??
+      rememberedOf(candidate)?.barcodes ??
       []
     ).some(isManufacturersGtin),
     barcode: request.barcode,
@@ -2173,7 +2189,7 @@ async function resolveCounted(
           const published = (
             page !== undefined
               ? barcodesOn(page)
-              : (memory?.get(candidate.itemId)?.barcodes ?? [])
+              : (rememberedOf(candidate)?.barcodes ?? [])
           ).filter((value) => !mayBeSellers || holdsABarcode(value));
           const another =
             published.length > 0 &&
@@ -2352,6 +2368,9 @@ async function resolveCounted(
       match,
     };
   }
+  // Nor does any listing go to a person while one left unopened may be the item new.
+  if (secondHandApart !== null && newLeftUnopened())
+    return notFound(missFailure());
 
   // Every page read, best-ranked first: the order proposals are chosen in,
   // whatever order the pages were opened in.

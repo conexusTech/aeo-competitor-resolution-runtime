@@ -7,6 +7,7 @@ import {
   planSearch,
   type QueryPlanInput,
 } from "../src/query-plan.js";
+import { neweggAdapter } from "../src/adapters/newegg.js";
 import type { QuerySupport } from "../src/adapters/types.js";
 
 const LAUNCH: QuerySupport = {
@@ -55,6 +56,37 @@ describe("planQueries", () => {
     const published = plan.indexOf("SteelSeries 63005");
     expect(derived).toBeGreaterThan(published);
   });
+
+  it.each([
+    [
+      "two part numbers",
+      ["PN-1A", "PN-2B"],
+      ["Acme PN-1A", "PN-1A", "QCK MINI", "Acme 01043", "Acme PN-2B", "PN-2B"],
+    ],
+    [
+      "one",
+      ["PN-1A"],
+      ["Acme PN-1A", "PN-1A", "QCK MINI", "Acme 01043", "Acme QcK"],
+    ],
+    ["none", [], ["QCK MINI", "Acme 01043", "Acme QcK"]],
+  ])(
+    "🔴 the client's name and then the derivation come after the best, at Newegg: %s",
+    (_, partNumbers, plan) => {
+      // One look-up there asks five questions, and who the item is was one.
+      const asked = planQueries(
+        {
+          barcode: "813810010431",
+          brand: "Acme",
+          partNumbers,
+          phrase: "Acme QcK",
+          productName: "QCK MINI",
+          clientPartNumber: null,
+        },
+        neweggAdapter.querySupport,
+      );
+      expect(asked.slice(0, plan.length)).toEqual(plan);
+    },
+  );
 
   it("adds a regional stem as an extra candidate, never a replacement", () => {
     const plan = planQueries(

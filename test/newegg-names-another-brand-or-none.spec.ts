@@ -1,17 +1,25 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 
 import { describe, expect, it } from "vitest";
 
 import { neweggAdapter } from "../src/adapters/newegg.js";
+import type { Fetcher } from "../src/fetcher/types.js";
+import { runDispatchedJob } from "../src/queue-run.js";
+import { GatewayReporter } from "../src/reporting/reporter.js";
 import {
   createProbeMemory,
   DEFAULT_OPTIONS,
   resolveItem,
   type ResolveRequest,
 } from "../src/resolve.js";
+import { RUN_DEFAULTS, runList } from "../src/run.js";
+import { gatewayDouble } from "./gateway-double.js";
 import manifest from "./raw/manifest.json" with { type: "json" };
+import { DISPATCH } from "./run-doubles.js";
 
 /**
  * 🔴 **Four products Newegg sells were filed as not carried** (2026-12-25): it
@@ -134,6 +142,30 @@ const CASES: readonly Case[] = [
   },
 ];
 
+/** Newegg, holding one case's search and page. */
+function newegg(of: Pick<Case, "query" | "fixture" | "itemId">) {
+  const search = neweggAdapter.buildSearchUrl(of.query);
+  const asked: string[] = [];
+  const fetcher: Fetcher = {
+    liveRequestCount: 0,
+    pagesDelivered: 0,
+    accountRefused: false,
+    fetch: (url) => {
+      asked.push(url);
+      const body =
+        url === search
+          ? raw(`newegg-search-${of.fixture}`)
+          : url.endsWith(`/p/${of.itemId}`)
+            ? raw(`newegg-pdp-${of.fixture}`)
+            : url.includes("/p/pl?")
+              ? NOTHING
+              : ANOTHER;
+      return Promise.resolve({ url, body, cached: false, attempts: 1 });
+    },
+  };
+  return { asked, search, fetcher };
+}
+
 describe("a product Newegg sells under another brand's name, or none", () => {
   it.each(CASES)(
     "is read as the store states it: $card.brand",
@@ -155,28 +187,11 @@ describe("a product Newegg sells under another brand's name, or none", () => {
   it.each(CASES)(
     "🔑 is found, where its search and its page are among the item's five: $item.clientSku, $outcome",
     async ({ item, query, fixture, itemId, outcome, reason, pageBarcode }) => {
-      const search = neweggAdapter.buildSearchUrl(query);
-      const asked: string[] = [];
+      const { asked, search, fetcher } = newegg({ query, fixture, itemId });
       const r = await resolveItem(
         item,
         neweggAdapter,
-        {
-          liveRequestCount: 0,
-          pagesDelivered: 0,
-          accountRefused: false,
-          fetch: (url) => {
-            asked.push(url);
-            const body =
-              url === search
-                ? raw(`newegg-search-${fixture}`)
-                : url.endsWith(`/p/${itemId}`)
-                  ? raw(`newegg-pdp-${fixture}`)
-                  : url.includes("/p/pl?")
-                    ? NOTHING
-                    : ANOTHER;
-            return Promise.resolve({ url, body, cached: false, attempts: 1 });
-          },
-        },
+        fetcher,
         DEFAULT_OPTIONS,
         createProbeMemory(),
       );
@@ -198,4 +213,65 @@ describe("a product Newegg sells under another brand's name, or none", () => {
       });
     },
   );
+
+  it("🔴 one never opened reaches the gateway with no barcode, price or stock, and no picture is bought", async () => {
+    const found = CASES.find(({ item }) => item.clientSku === NOT_OPENED);
+    if (found === undefined) throw new Error("the case is gone");
+    const card = neweggAdapter
+      .parseSearchResults(raw(`newegg-search-${found.fixture}`))
+      ?.find((c) => c.itemId === found.itemId);
+    // What its card says, which may be a used copy's.
+    expect(card).toMatchObject({ priceCents: 44650, inStock: true });
+
+    const { asked, fetcher } = newegg(found);
+    const { client, events, captures } = gatewayDouble({
+      retailerSlug: "newegg",
+      items: [{ ...found.item, capture: true }],
+      pagesAtOnce: 1,
+      capture: { enabled: true, budget: 10, format: "page_html" },
+    });
+    const runDir = mkdtempSync(path.join(os.tmpdir(), "never-opened-"));
+    try {
+      await runDispatchedJob({
+        dispatch: { ...DISPATCH, retailerSlug: "newegg" },
+        client,
+        reporter: new GatewayReporter(client, {
+          runDir,
+          log: () => undefined,
+        }),
+        adapterFor: () => neweggAdapter,
+        fetcher,
+        runList,
+        baseOptions: { ...RUN_DEFAULTS, runDir },
+        log: () => undefined,
+      });
+    } finally {
+      rmSync(runDir, { recursive: true, force: true });
+    }
+
+    const filings = events.filter((e) => e["type"] === "resolutions");
+    expect(filings).toMatchObject([
+      {
+        resolutions: [
+          {
+            clientSku: NOT_OPENED,
+            outcome: "unconfirmed",
+            failure: null,
+            stoppedAtLimit: true,
+            requests: 8, // all three questions there are, and five pages
+            match: {
+              itemId: found.itemId,
+              retailerBarcode: null,
+              priceCents: null,
+              priceSource: null,
+              inStock: null,
+            },
+          },
+        ],
+      },
+    ]);
+    expect(captures).toEqual([]);
+    // One try, and nothing after it.
+    expect(asked).toHaveLength(8);
+  });
 });

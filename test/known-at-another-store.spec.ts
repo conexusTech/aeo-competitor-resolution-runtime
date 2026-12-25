@@ -678,7 +678,7 @@ describe("a second-hand listing that agrees, found by what another store states"
     );
     const first = await shop.resolve(known);
     expect(first).toMatchObject({ outcome: "not-found", match: null });
-    expect(first.failure).toMatch(/page was never opened/);
+    expect(first.failure).toMatch(/second-hand.*page was not opened/);
     const [r] = await shop.run(known);
     expect(shop.opened()).toEqual([
       ...["USED", "G0", "G1", "G2", "G3"],

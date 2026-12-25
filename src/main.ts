@@ -104,8 +104,9 @@ const runDir = (): string =>
 /**
  * What the run is likely to cost, before it buys anything.
  *
- * 🔴 **A MEAN, not a ceiling** (`Competitor.requestsPerProduct`): a miss costs
- * more than a hit, because a product is done as soon as a listing is proven.
+ * 🔴 **A MEAN, not a ceiling** (`Competitor.requestsPerProduct`), measured on
+ * saved pages, one try each: a miss costs more than a hit, because a product is
+ * done as soon as a listing is proven.
  *
  * The true ceiling is what one try at an item may buy, `PER_LOOK_UP`: 6 pages,
  * and 10 at Newegg (`NEWEGG_PER_LOOK_UP`); twice that for an item that fails and
@@ -118,7 +119,8 @@ function announce(itemCount: number, adapter: Competitor): void {
   console.log(
     `resolution-runtime ${version()}: ${itemCount} items against ` +
       `${adapter.slug}; ~${requests.toFixed(0)} requests ON AVERAGE ` +
-      `(a mean, not a ceiling — a miss costs more than a hit), ` +
+      `(a mean from saved pages, not a ceiling — a miss costs more than a ` +
+      `hit, and second tries and pictures are extra), ` +
       `~${usd.toFixed(2)} ESTIMATED (the rate is not invoice-validated)`,
   );
 }

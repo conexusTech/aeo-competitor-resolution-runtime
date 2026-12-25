@@ -248,7 +248,9 @@ describe("one look-up keeps to its limit, whatever is left to ask", () => {
     );
     expect(told.searches).toHaveLength(PER_LOOK_UP.searches);
     expect(r).toMatchObject({ outcome: "not-found", stoppedAtLimit: true });
-    expect(r.failure).not.toBeNull();
+    expect(r.failure).toMatch(
+      /searched only by the part numbers other stores use \(2 search/,
+    );
   });
 
   it("what is past it was not asked: no failed search, page or trail", async () => {
@@ -328,6 +330,67 @@ describe("one look-up keeps to its limit, whatever is left to ask", () => {
       // 🔑 The second try opens only what the first left: it knows the others.
       expect(told.pages).toEqual(["USED", "W1", "W2", "RIGHT"]);
     });
+
+    it.each([
+      ["another barcode", ANOTHER, ["USED", "W1", "W2", "RIGHT"]],
+      // Nothing says it is another product, so the second try reads it again.
+      ["no barcode", null, ["USED", "W1", "W2", "W1", "W2", "RIGHT"]],
+    ])(
+      "🔴 nor is one of the item's own part number, showing %s, put to a person first",
+      async (_, barcode, opened) => {
+        const model = ITEM.partNumber ?? "";
+        const told = at(
+          bestbuyAdapter,
+          (query) =>
+            query === UPC
+              ? []
+              : query === "Core-Ultra9"
+                ? [card(bestbuyAdapter, "USED", { title: "CPU (Renewed)" })]
+                : ["W1", "W2", "RIGHT"].map((id) =>
+                    card(bestbuyAdapter, id, { model }),
+                  ),
+          (id) => page({ barcode: id.startsWith("W") ? barcode : UPC, model }),
+        );
+        const [r] = await run(told, { knownPartNumbers: ["Core-Ultra9"] });
+        expect(r).toMatchObject({
+          outcome: "verified",
+          match: { itemId: "RIGHT", priceCents: 1000 },
+        });
+        expect(told.pages).toEqual(opened);
+      },
+    );
+
+    it.each([
+      ["page", ["W1", "X1", "RIGHT"], ["W1", "W1", "RIGHT"], "verified"],
+      // Then its own search finds what only the other store's words had.
+      ["search", ["W1", "X1"], ["W1"], "unconfirmed"],
+    ])(
+      "🔴 a page another store's words opened is not opened again under another barcode, where a %s went unanswered",
+      async (unanswered, own, opened, outcome) => {
+        const model = ITEM.partNumber ?? "";
+        const told = at(
+          bestbuyAdapter,
+          (query, nth) =>
+            query === UPC
+              ? []
+              : query === "Core-Ultra9"
+                ? ["X1", "X2"].map((id) => card(bestbuyAdapter, id))
+                : nth === 2 && unanswered === "search"
+                  ? null
+                  : own.map((id) => card(bestbuyAdapter, id, { model })),
+          (id, nth) =>
+            nth === 2 && unanswered === "page"
+              ? null
+              : page({ barcode: id === "RIGHT" ? UPC : ANOTHER }),
+        );
+        const [r] = await run(told, { knownPartNumbers: ["Core-Ultra9"] });
+        expect(told.pages).toEqual(["X1", "X2", ...opened]);
+        expect(r).toMatchObject({
+          outcome,
+          match: { itemId: opened.at(-1) },
+        });
+      },
+    );
 
     it("🔴 a look-up only its limit ended is not tried again", async () => {
       const told = at(neweggAdapter, () => []);
