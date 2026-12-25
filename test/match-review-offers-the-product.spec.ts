@@ -406,10 +406,12 @@ const offer = (
     knownPartNumbers = [],
     anotherBarcodeSeen = false,
     answeredTheBarcode = false,
+    barcode = "735858550444",
   }: {
     knownPartNumbers?: readonly string[];
     anotherBarcodeSeen?: boolean;
     answeredTheBarcode?: boolean;
+    barcode?: string;
   } = {},
 ): Parameters<typeof couldBeTheProduct>[0] => ({
   candidate: card("B0LISTING0", title, { model }),
@@ -420,7 +422,7 @@ const offer = (
   partNumbers: [partNumber],
   knownPartNumbers,
   anotherBarcodeSeen,
-  barcode: "735858550444",
+  barcode,
   answeredTheBarcode,
 });
 const couldBe = (...asked: Parameters<typeof offer>): boolean =>
@@ -597,6 +599,182 @@ describe("what Match Review may be offered", () => {
     expect(wyze(OG, false)).toBe(true);
     expect(wyze("Wyze Cam v2 White Cameras", true)).toBe(true);
     expect(wyze(OG, true, ["FLOODLIGHT CAMERA"])).toBe(true);
+  });
+
+  // Offered in production on 2026-12-25.
+  it.each<[string, string, Case]>([
+    [
+      "a keyboard of 2023 for a mouse bungee",
+      "813682023867",
+      [
+        "SteelSeries",
+        "60090",
+        "MOUSE BUNGEE BLACK",
+        "New SteelSeries Apex Pro TKL 2023 Ed.- Mechanical Gaming Keyboard",
+        "SteelSeries Apex Pro TKL 2023 Wired",
+      ],
+    ],
+    [
+      "an RTX 8000 for an RTX 5000",
+      "618996800018",
+      [
+        "NVIDIA",
+        "14648938",
+        "NVIDIA RTX5000 48GB OEM",
+        "PNY NVIDIA Quadro RTX 8000 Graphic Card - 48 GB GDDR6",
+        "VCQRTX8000-PB",
+      ],
+    ],
+  ])(
+    "🔴 never for four digits of its model inside the barcode, five at least: %s",
+    (_, barcode, pair) => {
+      expect(couldBe(pair, { barcode })).toBe(false);
+      const [brand, partNumber, name, title] = pair;
+      const five = barcode.slice(4, 9);
+      expect(couldBe([brand, partNumber, name, title, five], { barcode })).toBe(
+        true,
+      );
+      // Its evidence is what it was: only the offer needs five.
+      const four = offer(pair, { barcode });
+      expect(hasPartNumberEvidence({ ...four, queryTokens: [] })).toBe(true);
+    },
+  );
+
+  it.each<[string, Case]>([
+    [
+      "one its part number merely holds",
+      [
+        "Moza",
+        "RS072",
+        "CM2 RACING DASH",
+        "MOZA Racing Quick Release Adapter",
+        "RS07",
+      ],
+    ],
+    [
+      "the chip without its last letter",
+      [
+        "Intel",
+        "BX80768265KF",
+        "INTEL CORE ULTRA 7 265KF",
+        "Intel Core Ultra 7 265 20-Core LGA 1851 Processor",
+        "BX80768265",
+      ],
+    ],
+    [
+      "one with no digit, in pieces",
+      [
+        "Ubiquiti",
+        "UACC-DOME-FM-B",
+        "Ubiquiti AI Dome Camera Flush Mount (Black)",
+        "Ubiquiti Ceiling Mount for Video Surveillance System - UACC-AI-Theta-CMS",
+        "UACC-AI-Theta-CMS",
+      ],
+    ],
+    [
+      "one with a space in it",
+      [
+        "DJI",
+        "CP.MA.00000584.",
+        "**MINI 3 (GL)",
+        "DJI Mini 3 Drone Fly More Combo with RC Remote Controller",
+        "CP.MA.00000613.01 FM",
+      ],
+    ],
+  ])(
+    "🔴 never under another barcode, unless it names the whole part number: %s",
+    (_, pair) => {
+      expect(couldBe(pair)).toBe(true);
+      expect(couldBe(pair, { anotherBarcodeSeen: true })).toBe(false);
+      expect(
+        couldBe(pair, { anotherBarcodeSeen: true, answeredTheBarcode: true }),
+      ).toBe(false);
+    },
+  );
+
+  const PRO_G40 = [
+    "Sandisk",
+    "SDPS31H004TGBC",
+    "**4TB SANDISK PRO-G40 SSD",
+  ] as const;
+  it.each<[string, Case]>([
+    [
+      "its model holds it, whatever its hyphens",
+      [
+        ...PRO_G40,
+        "SanDisk Professional PRO-G40 4TB Thunderbolt 3 Portable External SSD",
+        "SDPS31H-004T-GBCND",
+      ],
+    ],
+    [
+      "its title spells it",
+      [
+        ...PRO_G40,
+        "SanDisk Professional PRO-G40 4TB SSD, SDPS31H-004T-GBC",
+        null,
+      ],
+    ],
+    [
+      "its title spells it after a for",
+      [...PRO_G40, "SanDisk PRO-G40 4TB SSD for Mac (SDPS31H 004T GBC)", null],
+    ],
+    [
+      "its model is it for another region, with no separator",
+      [
+        "Kensington",
+        "K72337US",
+        "ORBIT TRACKBALL",
+        "Kensington Orbit Optical Trackball",
+        "K72337WW",
+      ],
+    ],
+    [
+      "a bundle's model holds a short one",
+      [
+        "Zoom",
+        "ZV3",
+        "**V3 VOCAL PROCESSOR",
+        "Bundle - Zoom - V3 Vocal Processor and Effects Pedal with 4 AA Batteries and Accessories (10 Items)",
+        "ZV3-AG2-3",
+      ],
+    ],
+  ])("🔑 still under another barcode where %s", (_, pair) => {
+    expect(couldBe(pair, { anotherBarcodeSeen: true })).toBe(true);
+  });
+
+  it("🔴 a part number that is no more than a dash names nothing", () => {
+    const pair: Case = [
+      "Keychron",
+      "-",
+      "K10HE WIRELESS",
+      "Keychron K10 HE Wireless Keyboard",
+      null,
+    ];
+    expect(couldBe(pair)).toBe(true);
+    expect(couldBe(pair, { anotherBarcodeSeen: true })).toBe(false);
+  });
+
+  it("🔑 and where it names one another store proved", () => {
+    const pair: Case = [
+      ...PRO_G40,
+      "SanDisk PRO-G40 4TB SSD",
+      "SDPS31H-004T-NBAAD",
+    ];
+    const seen = { anotherBarcodeSeen: true };
+    expect(couldBe(pair, seen)).toBe(false);
+    const knownPartNumbers = ["SDPS31H004TNBAAD"];
+    expect(couldBe(pair, { ...seen, knownPartNumbers })).toBe(true);
+  });
+
+  it("🔴 never an accessory for its brand and the model its name states", () => {
+    const module = "Snapmaker U1 Filament Feeder, 3D Printer";
+    const called = (name: string, title: string) =>
+      couldBe(["Snapmaker", "SNAP-X", name, title, null]);
+    const name = "U1 3D PRINTER DUAL CLR KIT";
+    expect(called(name, module)).toBe(true);
+    expect(called(name, `${module} Accessory`)).toBe(false);
+    expect(called(name, `${module} ACCESSORIES`)).toBe(false);
+    expect(called(`${name} ACCESSORY`, `${module} Accessory`)).toBe(true);
   });
 
   it.each<[string, Case]>([

@@ -3334,6 +3334,10 @@ them. A title and a name are read to 512 characters. The page's own reason is ke
 ours, within 200 characters, and the client's colour comes first of two alike. 🔴 Mutations:
 dropping the digit-word rule, the decimal rule, the 512 cut or the colour order each redden a named test.
 
+Snapmaker's "Filament Feeder Extension Module … 3D Printer Accessory" is not alike for the U1 3D
+Printer, and is where a name of the item says accessory too. 🔴 Mutation: dropping that test, or
+asking it of the title alone, reddens "an accessory is not the product".
+
 ---
 
 ### Check: resolution-look-alike-never-replaces-better
@@ -3467,7 +3471,9 @@ washers; and Razer's DeathAdder V3 is offered over a case that spells its part n
 model of under four letters and digits that the part number merely holds (`1` in `10GBN9901`)
 is no evidence under another brand or an unknown one, in all three places it is compared; one
 of the item's own brand is, and so are four characters, an equal model and one holding the part
-number. 🔴 Mutations: counting that model again in any of the three, counting its marks, never
+number. A keyboard of 2023 and an RTX 8000 are not offered for four digits of their model inside
+the client's barcode; five are enough, and what ranks and opens a listing still counts four.
+🔴 Mutations: counting four digits, or needing six; counting that model again in any of the three, counting its marks, never
 counting it, taking an unknown brand as agreeing, dropping the evidence test, the brand-or-word test, the "for" cut, the brand
 read anywhere, the part number the brand needs, the unknown-brand rule or the model name
 as evidence each redden a named test.
@@ -3477,7 +3483,7 @@ as evidence each redden a named test.
 ### Check: resolution-another-model-is-never-offered
 
 **Requirement:** Another model of the item's family is not offered to a person
-**Surface:** `couldBeTheProduct` (`src/ranking.ts`), `mayBeOffered` in `resolveItem`
+**Surface:** `couldBeTheProduct`, `namesOneWhole` (`src/ranking.ts`), `mayBeOffered` in `resolveItem`
 **Automated:** `test/match-review-offers-the-product.spec.ts` — "what Match Review may be offered", "a listing stating another model of the item's family"; `test/look-alike-goes-to-a-person.spec.ts` — "where something went unread, today's rule stands"
 
 **Do**
@@ -3502,7 +3508,17 @@ failure where a page or a search went unanswered; and the client's barcode still
 listing. The Wyze Cam OG (`WYZECGS`) is not offered for the Floodlight v2 (`WYZECFL2`) once its
 page shows another barcode, because its title lacks the `v2` of both names; it is while that page
 is unread or publishes none, where the title has the number, or where the names have none, and a
-listing that looks like the product takes its place. 🔴 Mutations: offering it whatever its page
+listing that looks like the product takes its place.
+
+Under another barcode only a listing naming a part number of the item's whole is offered: Moza's
+`RS07`, Intel's `BX80768265`, Ubiquiti's `UACC-AI-Theta-CMS` and DJI's `CP.MA.00000613.01 FM` are
+not, whether or not the store answered the barcode with them; `SDPS31H-004T-GBCND`, a title
+spelling it, before a "for" or after, Zoom's `ZV3-AG2-3` and a known one are. 🔴 Mutations: asking for
+less than the whole, leaving out the model, the title, the region or the known ones, minding the
+hyphens, asking it before another barcode is seen, or refusing or taking every model without a
+digit each redden a named test.
+
+🔴 Mutations: offering it whatever its page
 shows or whatever its title lacks, refusing it before its page is read or though its title lacks
 nothing, refusing with it one another store proved, letting the start of a part number be enough again, not telling the
 check the part numbers other stores proved, asking it of a listing that names the part number

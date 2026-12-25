@@ -587,6 +587,18 @@ export function isUniquePartNumber(model: string, partNumber: string): boolean {
   );
 }
 
+/** Does the text spell it in whole words, whatever its spaces and punctuation? */
+function spells(text: string, partNumber: string): boolean {
+  const own = lettersAndDigits(partNumber);
+  const words = text.toUpperCase().split(/[^A-Z0-9]+/);
+  return words.some((_, at) => {
+    let run = "";
+    for (let i = at; i < words.length && run.length < own.length; i++)
+      run += words[i] ?? "";
+    return run === own;
+  });
+}
+
 /** The fewest letters and digits of one a title may spell with spaces. */
 const MIN_SPELLED_PART_NUMBER_CHARS = 10;
 
@@ -598,21 +610,12 @@ const MIN_SPELLED_PART_NUMBER_CHARS = 10;
  */
 export function spellsPartNumber(title: string, partNumber: string): boolean {
   const own = lettersAndDigits(partNumber);
-  if (
-    own.length < MIN_SPELLED_PART_NUMBER_CHARS ||
-    !/[A-Z]/.test(own) ||
-    !/\d/.test(own)
-  )
-    return false;
-  const words = whatItIs(title.slice(0, EVIDENCE_LIMITS.title))
-    .toUpperCase()
-    .split(/[^A-Z0-9]+/);
-  return words.some((_, at) => {
-    let run = "";
-    for (let i = at; i < words.length && run.length < own.length; i++)
-      run += words[i] ?? "";
-    return run === own;
-  });
+  return (
+    own.length >= MIN_SPELLED_PART_NUMBER_CHARS &&
+    /[A-Z]/.test(own) &&
+    /\d/.test(own) &&
+    spells(whatItIs(title.slice(0, EVIDENCE_LIMITS.title)), own)
+  );
 }
 
 /**
@@ -744,6 +747,11 @@ function contradicts(input: ItemAndListing): boolean {
   return looksLikePartNumber(model ?? "") && !statesItsOwn(input);
 }
 
+const ACCESSORY = /\baccessor(?:y|ies)\b/i;
+/** Does its title say it is an accessory, where no name of the item does? */
+const isAccessory = ({ candidate, names }: ItemAndListing): boolean =>
+  ACCESSORY.test(candidate.title) && !names.some((n) => ACCESSORY.test(n));
+
 /**
  * How many telling words of the item's name a listing's title holds, where the
  * listing looks like the product by its brand and name — else `0`.
@@ -762,7 +770,7 @@ function contradicts(input: ItemAndListing): boolean {
  *   colour or pack size, a single letter, and two letters with no digit.
  * - It contradicts no capacity a name states (`32GB`, `4TB`).
  * - Only what stands before "for", "fits" or "compatible" is read, so a case
- *   for the product is not the product.
+ *   for the product is not the product; nor is an accessory.
  * - It states no other part number: one that is not the item's, nor its name's,
  *   nor holds or is held by either (`Galaxy100`, `AZAS012` for `AS012`); but
  *   one that may be its seller's own counts only where the title states it.
@@ -783,7 +791,7 @@ export function lookAlikeWords(input: ItemAndListing): number {
     lead[0] === brand ||
     [1, 2].some((at) => brandWords.every((word, i) => lead[at + i] === word));
   if (brand === "" || !agrees) return 0;
-  if (contradicts(input)) return 0;
+  if (contradicts(input) || isAccessory(input)) return 0;
 
   const held = names.map((name) => {
     const { telling, found } = tellingWords(name, listed, input.brand);
@@ -814,7 +822,7 @@ export function unbrandedWords(input: ItemAndListing): number {
   const { candidate, brand } = input;
   const cut = (text: string) => text.slice(0, EVIDENCE_LIMITS.title);
   if (!NO_BRAND.test(lettersAndDigits(candidate.brand ?? ""))) return 0;
-  if (contradicts(input)) return 0;
+  if (contradicts(input) || isAccessory(input)) return 0;
   const known = cut(input.names[1] ?? "");
   const { telling, found } = tellingWords(known, cut(candidate.title), brand);
   return telling.length >= WHOLE_NAME_WORDS &&
@@ -857,6 +865,23 @@ const inAnyRegion = (input: ItemAndOffer): ItemAndOffer => ({
   ),
 });
 
+/**
+ * Does it name a part number of the item's whole, or one for another region:
+ * in its model, whatever its hyphens, or spelled in its title?
+ */
+function namesOneWhole(input: ItemAndOffer): boolean {
+  const { model, partNumbers } = inAnyRegion(input);
+  const stated = lettersAndDigits(model ?? "");
+  const title = input.candidate.title.slice(0, EVIDENCE_LIMITS.title);
+  return (
+    pageModelNames(model ?? "", partNumbers) !== null ||
+    partNumbers.some((text) => {
+      const own = lettersAndDigits(text);
+      return own !== "" && (stated.includes(own) || spells(title, own));
+    })
+  );
+}
+
 /** Does the title lack a number of each name the item has? */
 function lacksANumber(input: ItemAndOffer): boolean {
   const cut = (text: string) => text.slice(0, EVIDENCE_LIMITS.title);
@@ -870,6 +895,9 @@ function lacksANumber(input: ItemAndOffer): boolean {
     )
   );
 }
+
+/** The fewest digits of a model inside the barcode that let it be offered. */
+const MIN_OFFERED_BARCODE_DIGITS = 5;
 
 /**
  * Could this listing be the product at all, so that a person may be offered it?
@@ -888,13 +916,17 @@ function lacksANumber(input: ItemAndOffer): boolean {
  *   a part number that starts as the item's does, by its look, or by its brand
  *   and the model its name states (`V3`, never a measure or a kit: `32GB`,
  *   `2X16`). 🔴 The start is a family's: an RTX 5090 is `ZT-B50900J-10P`, and
- *   the RTX 5080 it was offered for `ZT-B50800J2-10P`.
+ *   the RTX 5080 it was offered for `ZT-B50800J2-10P`. 🔴 Digits of its model
+ *   inside the client's barcode are evidence here from five on: `2023`, a
+ *   keyboard's year, is inside a mouse bungee's.
  * - That start is enough under another part number where the title holds the
  *   model its name states and every other number of it, until the page shows
  *   another barcode: LG's C4 is `OLED55C4PUA` and `OLED55C4AUA`.
- * - And 🔴 that start alone is not enough, in a model of no digit either, once
- *   its page shows another barcode and its title lacks a number of each name:
- *   `WYZECGS`, the Cam OG, for `WYZECFL2`, the Floodlight v2.
+ * - And 🔴 once its page shows another barcode, only one naming a part number
+ *   of the item's whole is offered (`namesOneWhole`): not Moza's `RS07` for
+ *   `RS072`. But for a model of one word and no digit, which that start keeps
+ *   where its title has a number of each name: not `WYZECGS`, the Cam OG, for
+ *   `WYZECFL2`, the Floodlight v2.
  */
 export function couldBeTheProduct(input: ItemAndOffer): boolean {
   const { candidate, model, names, partNumber } = input;
@@ -913,8 +945,13 @@ export function couldBeTheProduct(input: ItemAndOffer): boolean {
     .flatMap((words) => words.found)
     // `14P0` is 14.0: no letter in it.
     .filter((word) => /[A-Z]/.test(word.replace(/(\d)P(?=\d)/g, "$1")));
-  const scored = { ...input, queryTokens: [] };
-  const named = isNamed(input);
+  const digits = (candidate.model ?? "").replace(/\D/g, "");
+  const scored = {
+    ...input,
+    barcode: digits.length < MIN_OFFERED_BARCODE_DIGITS ? "" : input.barcode,
+    queryTokens: [],
+  };
+  const named = isNamed(scored);
   const anyRegion = inAnyRegion(input);
   const isOne =
     found.length > 0 ||
@@ -934,14 +971,20 @@ export function couldBeTheProduct(input: ItemAndOffer): boolean {
   });
   return (
     isOne &&
+    (!input.anotherBarcodeSeen ||
+      namesOneWhole(input) ||
+      /^[a-z]+$/i.test(model ?? "")) &&
     (named ||
       (hasPartNumberEvidence(scored) &&
-        ((holdsItsModel && !input.anotherBarcodeSeen) ||
+        (holdsItsModel ||
           (!contradicts(anyRegion) &&
             (statesItsOwn(anyRegion) ||
               !(input.anotherBarcodeSeen && lacksANumber(input)))))) ||
       lookAlikeWords(input) > 0 ||
-      (agrees && found.some(isItsModel) && !contradicts(input)))
+      (agrees &&
+        found.some(isItsModel) &&
+        !contradicts(input) &&
+        !isAccessory(input)))
   );
 }
 

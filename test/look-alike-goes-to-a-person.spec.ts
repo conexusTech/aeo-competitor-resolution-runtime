@@ -293,6 +293,21 @@ describe("the words of a look-alike", () => {
   ])("🔴 what it is made for is not what it is: %s", (title) => {
     expect(words({ ...K10, name: "KEYCHRON K10HE BK", title })).toBe(0);
   });
+  it("🔴 an accessory is not the product, unless a name of it says so", () => {
+    // Newegg's, offered for the printer in production on 2026-12-25.
+    const pair = {
+      brand: "Snapmaker",
+      name: "U1 3D PRINTER",
+      title:
+        "Snapmaker U1 Filament Feeder Extension Module, Flexible 3D Printer Accessory",
+    };
+    expect(words(pair)).toBe(0);
+    expect(
+      words({ ...pair, title: pair.title.replace(" Accessory", "") }),
+    ).toBeGreaterThan(0);
+    const knownName = "Snapmaker U1 Extension, Accessories";
+    expect(words({ ...pair, knownName })).toBeGreaterThan(0);
+  });
   it("🔴 a word starts where a word of the title does", () => {
     // "ExhausT FITTING" holds TFITTING, and is another product.
     expect(
@@ -1315,6 +1330,7 @@ describe("a listing under no brand, holding the whole name another store proved"
     ],
     ["it states another part number", { model: "HP-9999X" }],
     ["that is what it is made for", { title: `Case for ${TITLE}` }],
+    ["it is an accessory", { title: `${TITLE} Accessory` }],
     ["it is second-hand", { secondHand: true }],
   ])("🔴 but not where %s", async (_, over, item) => {
     const { r } = await at([listed(over)], item);
