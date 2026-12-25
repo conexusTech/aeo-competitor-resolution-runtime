@@ -829,6 +829,15 @@ the largest, about 3 MB.
 
 **Checked by:** resolution-look-alike-goes-to-a-person, resolution-look-alike-never-replaces-better
 
+#### Scenario: A title that spells the client's own part number goes to a person
+- GIVEN an item nothing proved, and a listing whose title spells the client's own part number once spaces and punctuation are ignored: "Blink 500 Pro X B2 Wireless Microphone" for `BLINK500PROXB2`
+- WHEN that part number is 10 characters or more with letters and digits, and it is spelled in whole words before any "for", "fits" or "compatible"
+- THEN it goes to a person at every store, whatever brand or model its seller states, and before any listing that only looks like the product
+- AND the reason says it was matched by part number, "under another brand" where the brand is another's, and that the page publishes no barcode or shows only the seller's own code
+- AND it is never a match, nor offered where its page publishes another product's barcode, where it is second-hand, or while a search or a page is unanswered
+
+**Checked by:** resolution-title-spells-the-part-number
+
 #### Scenario: A seller's own model or barcode does not rule a Newegg listing out
 - GIVEN an item nothing proved, and a Newegg listing sold by someone other than Newegg that looks like the product by its brand and name
 - WHEN all that is against it is a model its own title does not state ("439558643784"), or a barcode no manufacturer issued: a 12-digit one starting 2 or 4, the range kept for a shop's own use, or one whose check digit is wrong

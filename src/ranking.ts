@@ -587,6 +587,34 @@ export function isUniquePartNumber(model: string, partNumber: string): boolean {
   );
 }
 
+/** The fewest letters and digits of one a title may spell with spaces. */
+const MIN_SPELLED_PART_NUMBER_CHARS = 10;
+
+/**
+ * Does a title spell the client's own part number in whole words, whatever its
+ * spaces and punctuation, before any "for"? `BLINK500PROXB2` is "Blink 500 Pro
+ * X B2". Of 10 characters or more, letters and digits both, it is one
+ * product's alone, whatever brand its seller states.
+ */
+export function spellsPartNumber(title: string, partNumber: string): boolean {
+  const own = lettersAndDigits(partNumber);
+  if (
+    own.length < MIN_SPELLED_PART_NUMBER_CHARS ||
+    !/[A-Z]/.test(own) ||
+    !/\d/.test(own)
+  )
+    return false;
+  const words = whatItIs(title.slice(0, EVIDENCE_LIMITS.title))
+    .toUpperCase()
+    .split(/[^A-Z0-9]+/);
+  return words.some((_, at) => {
+    let run = "";
+    for (let i = at; i < words.length && run.length < own.length; i++)
+      run += words[i] ?? "";
+    return run === own;
+  });
+}
+
 /**
  * The words of a name that tell a product, and which of them a title holds.
  *

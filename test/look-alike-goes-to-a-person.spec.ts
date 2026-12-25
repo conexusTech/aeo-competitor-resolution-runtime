@@ -1083,6 +1083,158 @@ describe("a sub-brand, where a part number must come with its brand", () => {
   );
 });
 
+describe("a title that spells the client's own part number, whatever its spaces", () => {
+  // Newegg sells it under a brand nobody knows, with no barcode (2026-12-25).
+  const BLINK = {
+    brand: "Saramonic",
+    productName: "**BLINK 500 B2 PROX MIC S",
+    partNumber: "BLINK500PROXB2",
+  };
+  const TITLE =
+    "Blink 500 Pro X B2 Wireless Microphone for iPhone, 2-Person Clip-On, Black";
+  const listed = (title = TITLE, over: Partial<ParsedCandidate> = {}) =>
+    card("B0BLINK500", title, {
+      brand: "LORDWORLD",
+      model: "26-7CXY27-180",
+      ...over,
+    });
+  const at = (
+    listing: ParsedCandidate,
+    over: Partial<ResolveRequest> = {},
+    says = NO_BARCODE,
+    adapter: RetailerAdapter = amazonAdapter,
+  ) =>
+    resolve(
+      { ...BLINK, ...over },
+      {
+        searches: { [BLINK.productName.slice(2)]: [listing] },
+        pages: { B0BLINK500: says },
+      },
+      { adapter: { ...adapter, hosts: amazonAdapter.hosts } },
+    );
+
+  it.each([amazonAdapter, bestbuyAdapter, bhAdapter, neweggAdapter])(
+    "🔑 goes to a person, at $slug",
+    async (adapter) => {
+      const { r } = await at(listed(), {}, NO_BARCODE, adapter);
+      expect(r).toMatchObject({
+        outcome: "unverifiable",
+        failure: null,
+        match: {
+          itemId: "B0BLINK500",
+          retailerBarcode: null,
+          unverifiableReason: SUB_BRAND_REASON,
+        },
+      });
+    },
+  );
+
+  it("🔑 is matched by part number where the brand is not another", async () => {
+    for (const [brand, item] of [
+      ["Saramonic", {}],
+      ["LORDWORLD", { brand: null }],
+    ] as const) {
+      const { r } = await at(listed(TITLE, { brand }), item);
+      expect(r).toMatchObject({
+        outcome: "unverifiable",
+        match: {
+          itemId: "B0BLINK500",
+          unverifiableReason:
+            "matched by part number: the page publishes no barcode",
+        },
+      });
+    }
+  });
+
+  it.each([
+    ["Saramonic", BLINK.partNumber, null],
+    ["LORDWORLD", "26-7CXY27-180", SUB_BRAND_REASON],
+  ])(
+    "🔑 is filed as stating it where its page does too, unless it is another brand's: %s",
+    async (brand, model, unverifiableReason) => {
+      // Its page is the one more that is opened.
+      const { r } = await resolve(
+        BLINK,
+        {
+          searches: {
+            [BLINK.productName.slice(2)]: [listed(TITLE, { brand })],
+          },
+          pages: { B0BLINK500: page(null, { model: BLINK.partNumber }) },
+        },
+        { options: { maxProbes: 0 } },
+      );
+      expect(r.match).toMatchObject({ model, unverifiableReason });
+    },
+  );
+
+  it("🔑 says where the page shows only the seller's own code", async () => {
+    const sellers = { isFirstParty: false, sellerName: "TechDen" };
+    const says = page("482819823528");
+    const { r } = await at(listed(TITLE, sellers), {}, says, neweggAdapter);
+    expect(r.match).toMatchObject({
+      retailerBarcode: null,
+      unverifiableReason:
+        "matched by part number under another brand: the page shows only the seller's own code",
+    });
+  });
+
+  it("🔑 comes before one that only looks like the product", async () => {
+    const { r } = await resolve(BLINK, {
+      searches: {
+        [BLINK.productName.slice(2)]: [
+          card("B0LOOKSIT0", "Saramonic Blink 500 B2 ProX Mic System"),
+          listed(),
+        ],
+      },
+      pages: { B0LOOKSIT0: NO_BARCODE, B0BLINK500: NO_BARCODE },
+    });
+    expect(r.match?.itemId).toBe("B0BLINK500");
+  });
+
+  it("is proven where its page publishes the barcode", async () => {
+    expect((await at(listed(), {}, page(BARCODE))).r.outcome).toBe("verified");
+  });
+
+  it.each<[string, ParsedCandidate, Partial<ResolveRequest>?, ParsedProduct?]>([
+    ["its page publishes another barcode", listed(), {}, page(ANOTHER)],
+    ["it is second-hand", listed(`${TITLE} (Renewed)`)],
+    [
+      "that is what it is made for",
+      listed("Windscreen for Blink 500 Pro X B2 Microphone"),
+    ],
+    ["a word goes on", listed("Blink 500 Pro X B25 Wireless Microphone")],
+    ["it starts within a word", listed("iBlink 500 Pro X B2 Microphone")],
+    ["a word stands between", listed("Blink 500 Pro 2 X B2 Microphone")],
+    [
+      "the part number is under ten characters",
+      listed("Blink 500 B Microphone"),
+      { partNumber: "BLINK500B" },
+    ],
+    [
+      "it has no digit",
+      listed("Blink Pro X Ultra Microphone"),
+      { partNumber: "BLINKPROXULTRA" },
+    ],
+    [
+      "it has no letter",
+      listed("Microphone 500 2400 1000"),
+      { partNumber: "50024001000" },
+    ],
+    [
+      "only another store proved it",
+      listed(),
+      { partNumber: "SR-9981", knownPartNumbers: ["BLINK500PROXB2"] },
+    ],
+  ])("🔴 but not where %s", async (_, listing, over, says) => {
+    const { r } = await at(listing, over, says);
+    expect(r).toMatchObject({
+      outcome: "not-found",
+      match: null,
+      failure: null,
+    });
+  });
+});
+
 describe("a marketplace listing's own model and barcode, at Newegg", () => {
   const NEWEGG: RetailerAdapter = {
     ...neweggAdapter,

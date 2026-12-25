@@ -74,6 +74,7 @@ import {
   probeOrder,
   rankCandidates,
   scoreCandidate,
+  spellsPartNumber,
   tokenise,
 } from "./ranking.js";
 import type {
@@ -152,9 +153,8 @@ export interface ResolutionEvidence {
   readonly score: number;
   /**
    * Why the listing publishes no barcode, in the retailer page's own terms,
-   * where the adapter can say, then `LOOK_ALIKE_REASON`, `SELLERS_CODE_REASON`
-   * or `SUB_BRAND_REASON` where the listing is a look-alike — and only on an
-   * `unverifiable` pairing.
+   * where the adapter can say, then `lookAlikeReason` where the listing is a
+   * look-alike — and only on an `unverifiable` pairing.
    * `null` everywhere else, and on one matched by part number whose page gives
    * no reason.
    *
@@ -357,13 +357,21 @@ export const APART_PAGES = 2;
 /** The same, where another store's name for the item is what is asked. */
 export const NAME_PAGES = 3;
 
+/** What a look-alike was matched by. */
+const MATCHED_BY = {
+  look: "matched by brand and name only",
+  partNumber: "matched by part number",
+  subBrand: "matched by part number under another brand",
+} as const;
 /** What a person reads beside a look-alike, after its own page's reason. */
-export const LOOK_ALIKE_REASON =
-  "matched by brand and name only: the page publishes no barcode";
-export const SELLERS_CODE_REASON =
-  "matched by brand and name only: the page shows only the seller's own code";
-export const SUB_BRAND_REASON =
-  "matched by part number under another brand: the page publishes no barcode";
+const lookAlikeReason = (
+  by: keyof typeof MATCHED_BY,
+  sellersCode = false,
+): string =>
+  `${MATCHED_BY[by]}: the page ${sellersCode ? "shows only the seller's own code" : "publishes no barcode"}`;
+export const LOOK_ALIKE_REASON = lookAlikeReason("look");
+export const SELLERS_CODE_REASON = lookAlikeReason("look", true);
+export const SUB_BRAND_REASON = lookAlikeReason("subBrand");
 
 export const DEFAULT_OPTIONS: ResolveOptions = {
   maxProbes: 8,
@@ -2107,9 +2115,10 @@ async function resolveCounted(
    * store's name (`reviewFailure`). Anything verified, or already for a person,
    * stands.
    *
-   * Where a part number names a product only with its brand, a listing of
-   * another brand stating the client's own one (`isUniquePartNumber`) is the
-   * strongest look-alike: a sub-brand's.
+   * The strongest look-alike is one whose title spells the client's own part
+   * number (`spellsPartNumber`), whatever its brand; and, where a part number
+   * names a product only with its brand, one of another brand stating it as its
+   * model (`isUniquePartNumber`): a sub-brand's.
    *
    * Over every listing any answer held, a candidate or not. Where none read
    * looks like it, ONE page more is opened, past `maxProbes`: it can prove the
@@ -2154,12 +2163,20 @@ async function resolveCounted(
           const { candidate } = entry;
           const page = pageOf(candidate.url);
           const model = page?.model ?? candidate.model;
-          const subBrand =
-            adapter.querySupport.partNumberNeedsBrand &&
-            !brandAgrees(itemBrand, candidate) &&
-            isUniquePartNumber(model ?? "", request.partNumber ?? "");
+          const partNumber = request.partNumber ?? "";
+          const itsBrand = brandAgrees(itemBrand, candidate);
+          const byPartNumber =
+            spellsPartNumber(candidate.title, partNumber) ||
+            (adapter.querySupport.partNumberNeedsBrand &&
+              !itsBrand &&
+              isUniquePartNumber(model ?? "", partNumber));
+          const by: keyof typeof MATCHED_BY = !byPartNumber
+            ? "look"
+            : itsBrand
+              ? "partNumber"
+              : "subBrand";
           const wordsWhere = (sellers: boolean): number =>
-            subBrand
+            byPartNumber
               ? Number.MAX_SAFE_INTEGER
               : lookAlikeWords({
                   candidate,
@@ -2191,7 +2208,7 @@ async function resolveCounted(
             last: Number(another || wordsWhere(false) === 0),
             unread: Number(page === undefined),
             offColour: Number(off),
-            subBrand,
+            by,
             sellersCode: another,
           };
         })
@@ -2223,13 +2240,9 @@ async function resolveCounted(
     }
     if (page !== undefined) pages.set(candidate.url, page);
     // One whose page states the part number after all is filed as that.
-    const stated = found.subBrand ? null : statedOnPage(found, []);
+    const stated = found.by === "subBrand" ? null : statedOnPage(found, []);
     const match = evidenceOf(stated ?? found, null, "unverifiable");
-    const why = found.subBrand
-      ? SUB_BRAND_REASON
-      : found.sellersCode
-        ? SELLERS_CODE_REASON
-        : LOOK_ALIKE_REASON;
+    const why = lookAlikeReason(found.by, found.sellersCode);
     const reasons = [match.unverifiableReason, stated === null ? why : null];
     const reason = reasons.filter((r) => r !== null).join("; ");
     return {

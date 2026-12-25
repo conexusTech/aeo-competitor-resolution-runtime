@@ -3358,6 +3358,31 @@ reddens both unread cases; dropping the model test reddens "keeps its place over
 
 ---
 
+### Check: resolution-title-spells-the-part-number
+
+**Requirement:** A title that spells the client's own part number goes to a person
+**Surface:** `spellsPartNumber` (`src/ranking.ts`), `orLookAlike` in `resolveItem`
+**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "a title that spells the client's own part number, whatever its spaces"
+
+**Do**
+
+```bash
+npx vitest run test/look-alike-goes-to-a-person.spec.ts -t "spells the client's own part number"
+```
+
+**Expect**
+
+All pass. "Blink 500 Pro X B2 …", sold as LORDWORLD under the seller's own model, goes to a person
+for Saramonic's `BLINK500PROXB2` at Amazon, Best Buy, B&H and Newegg, before one that only looks
+like it, and is proven where its page publishes the barcode. The reason names the other brand, or
+none where it is the item's or not known; one whose page states the part number is filed as that.
+Not carried: another barcode, a renewed one, a windscreen "for" it, "X B25", "iBlink", a word in
+between, a part number of nine characters, of letters or digits only, and one only another store
+proved. 🔴 Mutations: dropping any of those conditions, asking it only where a part number needs its
+brand, or letting a look-alike come first each redden a named test.
+
+---
+
 ### Check: resolution-sellers-own-codes-rule-nothing-out
 
 **Requirement:** A seller's own model or barcode does not rule a Newegg listing out
