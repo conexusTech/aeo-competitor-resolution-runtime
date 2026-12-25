@@ -693,7 +693,8 @@ describe("what Match Review may be offered", () => {
       ],
     ],
     [
-      "a mouse with another letter, in its title",
+      // The right mouse: Best Buy's page proves it by its barcode.
+      "KNOWN LOSS, one letter more in its title, as a 265KF has over a 265",
       [
         "Adesso",
         "IMOUSE A30",

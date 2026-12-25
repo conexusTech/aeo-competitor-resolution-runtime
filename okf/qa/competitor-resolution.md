@@ -3538,8 +3538,9 @@ taking one of four it has, any start of the number or any
 length for a cut one, and `AM` for every maker's region, each redden a named test.
 
 ⚠️ **Known limit:** of 361 proven pairings that would be put forward under another barcode, one is
-not (2026-12-25): Adesso's iMouse A30B, whose title alone names `IMOUSE A30`. One letter more is
-also what tells a 265KF from a 265.
+not (2026-12-25): Adesso's iMouse A30B (924373), whose title alone names `IMOUSE A30`. It is the
+right mouse, proven at Best Buy by its barcode, and the test that refuses it is labelled a known
+loss: one letter more is also what tells a 265KF from a 265. Its own barcode still proves it.
 
 🔴 Mutations: offering it whatever its page shows, refusing it before its page is read, refusing
 with it one another store proved, letting the start of a part number be enough again, not telling the
