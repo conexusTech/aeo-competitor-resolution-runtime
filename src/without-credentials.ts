@@ -70,16 +70,20 @@ const PHRASE = new RegExp(
   "gi",
 );
 
-/** Names whose value is one word. A bare `key` only as a word: not "monkey". */
-const ONE_WORD = String.raw`signature|token|credentials?|(?:api|access|secret|private|auth)[-_ ]?key|(?<![a-z])key`;
 /**
+ * 🔴 A name of any kind between the one we know and the value, which is not
+ * it: "missing key: x-api-key: …". Bounded: see `replaced`.
+ */
+const ANOTHER_NAME = String.raw`(?:["']?[\w.$-]{0,40}["']?\s{0,9}[:=]\s+)?`;
+/**
+ * Names whose value is one word. A bare `key` only as a word: not "monkey".
  * What a parser says of a page is kept: "missing key: productPrice",
  * "Unexpected token : in JSON".
  */
 const WORD = new RegExp(
-  String.raw`\b(?:missing|unexpected)\s+(?:key|token)\s*[:=]\s*["']?[a-z_$][a-z_$.]{0,40}(?!\s*[:=]|${GOES_ON})` +
-    String.raw`|(${ONE_WORD})${IS}` +
-    String.raw`(?:${QUOTED}|${NESTED}|(?:(?:bearer|basic)${GAP}|(?:${ONE_WORD})\s*[:=]\s+)?(?:(?!%2[26])[^\s"',;&<>])+)`,
+  String.raw`\b(?:missing|unexpected)\s+(?:key|token)\s*[:=]\s*["']?[a-z_$][a-z_$.]{0,40}(?!["']?\s*[:=]|${GOES_ON})` +
+    String.raw`|(signature|token|credentials?|(?:api|access|secret|private|auth)[-_ ]?key|(?<![a-z])key)${IS}` +
+    String.raw`${ANOTHER_NAME}(?:${QUOTED}|${NESTED}|(?:(?:bearer|basic)${GAP})?(?:(?!%2[26])[^\s"',;&<>])+)`,
   "gi",
 );
 

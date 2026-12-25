@@ -312,9 +312,31 @@ describe("the forms a credential is written in", () => {
       "password=[redacted]; status 407; pass=[redacted]&url=x",
     ],
     ["token=QUJD== refused by it", "token=[redacted] refused by it"],
-    ["token=abcdef: refused by it", "token=[redacted] refused by it"],
+    // The price of the rule below: "abcdef" reads as a name.
+    ["token=abcdef: refused by it", "token=[redacted] by it"],
   ])("keeps the words around it: %s", (text, safe) => {
     expect(withoutCredentials(text)).toBe(safe);
+  });
+
+  // 🔴 The name nearest the value need not be one we know: taken for the value,
+  // it left the value after it to be filed.
+  it.each(
+    ["missing key", "token", "credentials", "signature"].flatMap((first) =>
+      ["x-api-key", "access_token", "user", "sha256"].map(
+        (second) => [first, second] as const,
+      ),
+    ),
+  )("🔴 finds a value after two names: %s, %s", (first, second) => {
+    for (const between of [": ", " : ", "= "]) {
+      for (const value of [PASSWORD, `Bearer ${KEY}`, `"${PASSWORD} ${KEY}"`]) {
+        for (const name of [second, `"${second}"`, `'${second}'`]) {
+          const text = `${first}: ${name}${between}${value}`;
+          const safe = withoutCredentials(text);
+          expect(safe, text).not.toContain(PASSWORD);
+          expect(safe, text).not.toContain(KEY);
+        }
+      }
+    }
   });
 
   it.each([
@@ -368,6 +390,10 @@ describe("the forms a credential is written in", () => {
     'credentials:{"',
     "missing key: ",
     "missing ",
+    "key: x-api-",
+    "key: a ",
+    'key: "a" ',
+    "key:         ",
   ])("reads a text of %s once, however long", (piece) => {
     for (const [before, after] of [
       ["", ""],
