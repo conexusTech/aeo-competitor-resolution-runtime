@@ -1259,20 +1259,25 @@ Costco's hosts are exactly `www.costco.com`, the gateway's list for it.
 ### Check: listing-reads-own-host-rule
 
 **Requirement:** A competitor's pages are fetched only on its own hosts
-**Surface:** `isOwnHostUrl`, used by `runReadJob`, `resolveItem` and the capturer
-**Automated:** `test/own-hosts.spec.ts` — "isOwnHostUrl"; `test/read-run.spec.ts` — "refuses a listing on another host before buying anything"
+**Surface:** `isOwnHostUrl`, used by `runReadJob`, `resolveItem` and the capturer; `LiveFetcher`
+**Automated:** `test/own-hosts.spec.ts` — "isOwnHostUrl"; `test/read-run.spec.ts` — "refuses a listing on another host before buying anything"; `test/fetch-profile.spec.ts` — "asks for the address as it was read, not as it was written"
 
 **Do**
 
 ```bash
-npx vitest run test/own-hosts.spec.ts test/read-run.spec.ts -t "isOwnHostUrl|refuses a listing on another host"
+npx vitest run test/own-hosts.spec.ts test/read-run.spec.ts test/fetch-profile.spec.ts -t "isOwnHostUrl|refuses a listing on another host|as it was read"
 ```
 
 **Expect**
 
-Three pass. A url is accepted only when it is `https:`, has no userinfo and no
+All pass. A url is accepted only when it is `https:`, has no userinfo and no
 port, and its host is exactly one of the competitor's; `http:`, `user@`, a
-port and a look-alike host are each refused. A read job naming one such url is
+port, a look-alike host, and a backslash, a space or a control character
+anywhere in it are each refused. A page and a picture are both asked for as
+`new URL(url).href`; one nobody can read is a page not fetched, with nothing
+asked for. 🔴 Mutations: each of the three characters let through, the raw text
+asked for, and an address nobody can read ending the run, each redden a named
+test. A read job naming one such url is
 refused before any page is bought.
 
 ### Check: listing-reads-resolution-keeps-to-own-hosts
@@ -1647,11 +1652,11 @@ Each of the first eight told `page_not_opened`, never opened. The next four told
 
 **Do**
 
-Check a product page's address in each form the five stores use; a search, a category and a redirect; and the address of every listing on four stores' saved search pages and of every product in Costco's saved sitemap.
+Check a product page's address in each form the five stores use; a search, a category and a redirect; Amazon's `/s/dp/…` and `/redirect.html/dp/…`; one with a backslash, `%2F`, `%5c`, `..`, `%2e%2e` and `.` in its path; and the address of every listing on four stores' saved search pages and of every product in Costco's saved sitemap.
 
 **Expect**
 
-The first and the last are product pages' addresses, the others none. 🔴 Mutation: any path before Amazon's `/dp/` reddens a named test.
+The first and the last are product pages' addresses, the others none. 🔴 Mutations: any path, a dot, or only a hyphenated name before Amazon's `/dp/`, and each of the encoded and dot forms let through, each redden a named test.
 
 ### Check: listing-reads-described-page
 

@@ -564,6 +564,9 @@ describe("a product page's address, at each store", () => {
     ],
     [amazonAdapter, "https://www.amazon.com/gp/product/B0DQX5K8ZT"],
     [amazonAdapter, "https://www.amazon.com/-/es/MSI-B850/dp/B0DQX5K8ZT"],
+    // A name of one word, and one that begins with a letter we do not have.
+    [amazonAdapter, "https://www.amazon.com/Catan/dp/B0DQX5K8ZT"],
+    [amazonAdapter, "https://www.amazon.com/%C3%89cran/dp/B0DQX5K8ZT"],
     [neweggAdapter, "https://www.newegg.com/p/1W7-00T2-01021"],
     [neweggAdapter, "https://www.newegg.com/msi-b850/p/N82E16813144700?Item=9"],
     [
@@ -586,6 +589,19 @@ describe("a product page's address, at each store", () => {
 
   it.each([
     [amazonAdapter, "https://www.amazon.com/gp/redirect.html/dp/B0BFGB2D2Z"],
+    // Amazon's own pages, not a product's name before `/dp/`.
+    [amazonAdapter, "https://www.amazon.com/s/dp/B0BFGB2D2Z"],
+    [amazonAdapter, "https://www.amazon.com/redirect.html/dp/B0BFGB2D2Z"],
+    [amazonAdapter, "https://www.amazon.com\\@evil.example/dp/B0BFGB2D2Z"],
+    // Read one way here, and another by the server that answers.
+    [amazonAdapter, "https://www.amazon.com/MSI-B850%2Fs/dp/B0BFGB2D2Z"],
+    [amazonAdapter, "https://www.amazon.com/MSI-B850%5cs/dp/B0BFGB2D2Z"],
+    [
+      amazonAdapter,
+      "https://www.amazon.com/gp/redirect.html/../../dp/B0BFGB2D2Z",
+    ],
+    [neweggAdapter, "https://www.newegg.com/redirect/%2e%2e/p/N82E16813144"],
+    [neweggAdapter, "https://www.newegg.com/./p/N82E16813144"],
     [amazonAdapter, "https://www.amazon.com/b?node=172500"],
     [neweggAdapter, "https://www.newegg.com/p/pl?d=812348010547"],
     [neweggAdapter, "https://www.newegg.com/global/uk-en/msi/p/N82E16813144"],

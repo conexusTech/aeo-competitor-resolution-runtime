@@ -34,6 +34,10 @@ whole job before anything is bought. These are the gateway's own four
 conditions and its own host lists, so a listing the gateway sends to be read is
 one this runtime will read.
 
+🔴 And no backslash, space or control character: Node reads
+`https://www.amazon.com\@evil.com/` as Amazon's page, and another reader may not. What
+is asked for is the address as it was read (`new URL(url).href`), never the raw text.
+
 A listing may carry `describeProduct: true`: a page a person named by its address, to
 pair a product with. Its `itemId` is then the gateway's id for the ask, not the
 store's number, and an address this runtime will not open fails that page alone, not
@@ -136,7 +140,7 @@ and T-9 (filing). The runtime is built against them.
 
 #### Scenario: A read fetches only the retailer's own pages
 - GIVEN a read job whose listings name urls
-- WHEN any url does not parse, is not https, carries credentials or a port, or is on a host that is not the retailer's
+- WHEN any url does not parse, is not https, carries credentials, a port, a backslash, a space or a control character, or is on a host that is not the retailer's
 - THEN the whole job is refused before any page is bought
 - AND a listing on the retailer's bare host is read like any other
 
@@ -443,7 +447,9 @@ and T-9 (filing). The runtime is built against them.
 
 ⚠️ The proxy does not say where a page landed after a redirect, and a picture cannot be
 asked. So the address and this job's own reading are the guard: a page an earlier batch
-read has its address checked and nothing more.
+read has its address checked and nothing more. A product page's address has no `..` and
+no encoded slash, and at Amazon only a product's name before `/dp/`, never `/s/` or
+`/redirect.html/`.
 
 **Checked by:** listing-reads-screenshot-only-of-a-product-page, listing-reads-product-addresses
 

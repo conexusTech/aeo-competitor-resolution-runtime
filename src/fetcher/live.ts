@@ -164,6 +164,18 @@ function statusOf(response: Response): number {
     : response.status;
 }
 
+/**
+ * The address as `isOwnHostUrl` read it, never the raw text. One nobody can read
+ * is a page not fetched, like any other: another error would end the run.
+ */
+function asRead(url: string): string {
+  try {
+    return new URL(url).href;
+  } catch (error) {
+    throw new FetchFailed(url, error, null, 0);
+  }
+}
+
 /** The body past the ceiling, as the attempt's error. */
 const tooLarge = (status: number): Error =>
   new Error(
@@ -297,7 +309,7 @@ export class LiveFetcher implements Fetcher {
     const timeoutMs = profile?.timeoutMs ?? null;
     const requestBody = JSON.stringify({
       zone: this.options.zone,
-      url,
+      url: asRead(url),
       format: "raw",
       data_format: "screenshot",
       ...(country === null ? {} : { country }),
@@ -386,7 +398,7 @@ export class LiveFetcher implements Fetcher {
     const timeoutMs = profile?.timeoutMs ?? null;
     const requestBody = JSON.stringify({
       zone: this.options.zone,
-      url,
+      url: asRead(url),
       format: "raw",
       ...(country === null ? {} : { country }),
     });

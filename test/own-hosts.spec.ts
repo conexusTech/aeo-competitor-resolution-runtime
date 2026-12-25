@@ -27,6 +27,21 @@ import { DEFAULT_OPTIONS, resolveItem } from "../src/resolve.js";
 const HOSTS = ["www.retailer.test", "retailer.test"];
 
 describe("isOwnHostUrl", () => {
+  // What Node reads as the retailer's host, another reader may not.
+  it.each([
+    "https://www.retailer.test\\@evil.test/p/1",
+    "https:\\\\www.retailer.test/p/1",
+    "https://www.retailer.test/p/1 @evil.test",
+    " https://www.retailer.test/p/1",
+    "https://www.retai\nler.test/p/1",
+    "https://www.retailer.test/p/\t1",
+    "https://www.retailer.test/p/1\u0000",
+    "https://www.retailer.test/p/1\u0085",
+    "https://www.retailer.test/p/1\u00a0",
+  ])("🔴 refuses a backslash, a space or a control character: %j", (raw) => {
+    expect(isOwnHostUrl(raw, HOSTS)).toBe(false);
+  });
+
   it("accepts https on an exact own host", () => {
     expect(isOwnHostUrl("https://www.retailer.test/p/1", HOSTS)).toBe(true);
     expect(isOwnHostUrl("https://retailer.test/p/1?x=1#y", HOSTS)).toBe(true);

@@ -8,10 +8,15 @@
  * comes from a page the competitor controls; a look-alike host, a port or a
  * `user@` prefix is somewhere that is not the retailer.
  *
+ * 🔴 **And nothing two readers take for two addresses**: Node reads
+ * `https://www.amazon.com\@evil.com/` as Amazon's, and drops a line break. The
+ * live fetcher asks for `new URL(raw).href`, which is what is judged here.
+ *
  * Pure. `hosts` are lower-case, as every adapter states them, and a parsed
  * url's hostname always is.
  */
 export function isOwnHostUrl(raw: string, hosts: readonly string[]): boolean {
+  if (/[\\\s\p{Cc}]/u.test(raw)) return false;
   let url: URL;
   try {
     url = new URL(raw);
@@ -33,14 +38,17 @@ export function isOwnHostUrl(raw: string, hosts: readonly string[]): boolean {
  *
  * 🔴 **The path too, because the proxy does not say where a page landed.** A
  * store's own redirecting address (`/gp/redirect.html/dp/…?location=…`) is on
- * its own host and opens anywhere.
+ * its own host and opens anywhere. Nor one with a `..`, or an encoded slash,
+ * which the store may read as another path than the one judged.
  */
 export function isProductAddress(
   raw: string,
   store: { readonly hosts: readonly string[]; readonly productPath: RegExp },
 ): boolean {
+  if (!isOwnHostUrl(raw, store.hosts)) return false;
+  const written = raw.split(/[?#]/)[0] ?? "";
   return (
-    isOwnHostUrl(raw, store.hosts) &&
+    !/%2f|%5c|\/(\.|%2e){1,2}(\/|$)/i.test(written) &&
     store.productPath.test(new URL(raw).pathname)
   );
 }

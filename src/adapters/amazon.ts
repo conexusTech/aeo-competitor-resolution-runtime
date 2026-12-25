@@ -845,8 +845,11 @@ export const amazonAdapter: Competitor = {
   parseSearchResults,
   parseProductPage,
   hosts: ["amazon.com", "www.amazon.com"],
+  // 🔴 Before `/dp/` only a product's name, as every one of 588 saved addresses
+  // has it: hyphens, or a capital or a digit first, and no dot. `/s/` and
+  // `/redirect.html/` are Amazon's own pages.
   productPath:
-    /^(\/-\/[a-z]{2})?((\/[^/]+)?\/dp|\/gp\/product)\/[A-Z0-9]{10}(\/.*)?$/i,
+    /^(\/-\/[a-z]{2})?((\/(?=[^/]*-|[A-Z\d%])[^/.]+)?\/dp|\/gp\/product)\/[A-Za-z\d]{10}(\/.*)?$/,
   readListingPage,
   describeProduct,
   categoryReader: amazonCategoryReader,

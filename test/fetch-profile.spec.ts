@@ -121,6 +121,41 @@ describe("the live fetcher sends the profile", () => {
     }
   });
 
+  // 🔴 What was judged is `new URL(raw)`: another reader of the raw text may
+  // make another host of it.
+  it("asks for the address as it was read, not as it was written", async () => {
+    const written = "https:www.newegg.com/a/../p/N82E1";
+    vendorAnswering(page);
+    await new LiveFetcher(opts({ serveFromCache: false })).fetch(written);
+    vendorAnswering(() =>
+      Promise.resolve(
+        new Response(
+          Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]),
+        ),
+      ),
+    );
+    await new LiveFetcher(opts()).fetchScreenshot(written);
+    for (const { body } of sent) {
+      expect(body).toContain(`"url":"https://www.newegg.com/p/N82E1"`);
+    }
+    expect(sent).toHaveLength(2);
+  });
+
+  // Any other error than `FetchFailed` ends the run: see `LookUpLimit.buy`.
+  it("🔴 fails as a fetch, with nothing asked for, where the address cannot be read", async () => {
+    vendorAnswering(page);
+    const fetcher = new LiveFetcher(opts({ serveFromCache: false }));
+    for (const asked of [
+      fetcher.fetch("client.test/p/1"),
+      fetcher.fetchScreenshot("client.test/p/1"),
+    ]) {
+      const failure: unknown = await asked.catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(FetchFailed);
+      expect(failure).toMatchObject({ status: null, attempts: 0 });
+    }
+    expect(sent).toEqual([]);
+  });
+
   it("adds the country when the profile sets one", async () => {
     vendorAnswering(page);
     const url = "https://shop.test/p/1";

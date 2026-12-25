@@ -98,7 +98,7 @@ const card = (
   over: Partial<ParsedCandidate> = {},
 ): ParsedCandidate => ({
   itemId: id,
-  url: `https://${store.hosts[0]}/p/${id}`,
+  url: `https://${store.hosts[0]}/p/${encodeURIComponent(id)}`,
   title: "Another CPU",
   brand: "Intel",
   model: null,
@@ -131,7 +131,7 @@ function at(
         searches.push(query);
         answer = cards && { cards };
       } else if (id !== undefined) {
-        const read = product(id, pages.length);
+        const read = product(decodeURIComponent(id), pages.length);
         pages.push(id);
         answer = read && { page: read };
       } else if (!url.startsWith(INDEX)) searches.push(url);
