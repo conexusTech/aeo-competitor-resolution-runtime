@@ -11,6 +11,7 @@ import { FetchFailed } from "../src/fetcher/types.js";
 import { ReadRunClient } from "../src/gateway/client.js";
 import { readListing, type ListingReading } from "../src/read-run.js";
 import type { Resolution } from "../src/resolve.js";
+import { withoutCredentials } from "../src/without-credentials.js";
 import { gatewayDouble, record } from "./gateway-double.js";
 
 // Made up here; none is a real credential.
@@ -144,41 +145,105 @@ describe("a key Node refuses to put in a header", () => {
     vi.unstubAllGlobals();
   });
 
-  it("is quoted neither by the fetcher's error nor by the reading made of it", async () => {
-    const broken = `${KEY.slice(0, 12)}\n${KEY.slice(12)}`;
-    vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
-      new Headers(init.headers);
-      throw new Error("a request was built from a key no header can carry");
-    });
-    const fetcher = new LiveFetcher({
-      ...LIVE_DEFAULTS,
-      apiKey: broken,
-      zone: "z",
-      cacheDir: "/nonexistent",
-      attempts: 1,
-      serveFromCache: false,
-    });
+  // 🔴 Node trims the value before it quotes it, so the key as it is stored is
+  // not in the words of the error where it ends in a break.
+  it.each([
+    ["broken in the middle", KEY.slice(0, 12), "\n", KEY.slice(12), ""],
+    [
+      "broken, and ending in a break",
+      "aaaaaaaa-bbbb",
+      "\n",
+      "cccc-dddddddd",
+      "\n",
+    ],
+    ["with a longer first line", KEY.slice(0, 24), "\n", KEY.slice(24), "\n"],
+    [
+      "from a file of another system",
+      KEY.slice(0, 12),
+      "\r\n",
+      KEY.slice(12),
+      "\r\n",
+    ],
+  ])(
+    "is quoted by neither the fetcher's error nor its reading: %s",
+    async (_, first, between, second, end) => {
+      const broken = `${first}${between}${second}${end}`;
+      vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+        new Headers(init.headers);
+        throw new Error("a request was built from a key no header can carry");
+      });
+      const fetcher = new LiveFetcher({
+        ...LIVE_DEFAULTS,
+        apiKey: broken,
+        zone: "z",
+        cacheDir: "/nonexistent",
+        attempts: 1,
+        serveFromCache: false,
+      });
 
-    for (const ask of ["fetch", "fetchScreenshot"] as const) {
-      const error: unknown = await fetcher[ask](LISTING.url).then(
-        () => null,
-        (e: unknown) => e,
+      for (const ask of ["fetch", "fetchScreenshot"] as const) {
+        const error: unknown = await fetcher[ask](LISTING.url).then(
+          () => null,
+          (e: unknown) => e,
+        );
+        if (!(error instanceof FetchFailed)) throw new Error("it did not fail");
+        expect(error.cause).toBeInstanceOf(Error);
+        expect(String(error.cause)).toContain("is an invalid header value");
+        expect(String(error.cause)).not.toContain(first);
+        expect(String(error.cause)).not.toContain(second);
+      }
+
+      const reading = await readListing(
+        LISTING,
+        neweggAdapter,
+        fetcher,
+        () => new Date(),
       );
-      if (!(error instanceof FetchFailed)) throw new Error("it did not fail");
-      expect(error.cause).toBeInstanceOf(Error);
-      expect(String(error.cause)).toContain("is an invalid header value");
-      expect(String(error.cause)).not.toContain(KEY.slice(0, 12));
-      expect(String(error.cause)).not.toContain(KEY.slice(12));
-    }
+      expect(reading.failure).toContain("is an invalid header value");
+      expect(reading.failure).not.toContain(first);
+      expect(reading.failure).not.toContain(second);
+    },
+  );
+});
 
-    const reading = await readListing(
-      LISTING,
-      neweggAdapter,
-      fetcher,
-      () => new Date(),
-    );
-    expect(reading.failure).toContain("is an invalid header value");
-    expect(reading.failure).not.toContain(KEY.slice(0, 12));
-    expect(reading.failure).not.toContain(KEY.slice(12));
+describe("the forms a credential is written in", () => {
+  it.each([
+    [
+      "JSON inside JSON",
+      `{"body":"{\\"token\\":\\"${PASSWORD}\\",\\"zone\\":\\"z\\"}"}`,
+    ],
+    [
+      "an address inside an address",
+      `proxy=http%3A%2F%2Fzone%3A${PASSWORD}%40proxy.example%3A22225 refused`,
+    ],
+    ["a slash in it", `http://zone:${PASSWORD}/${PASSWORD}@proxy.example`],
+    ["a colon in it", `http://zone:${PASSWORD}:${PASSWORD}@proxy.example`],
+    ["pwd", `pwd=${PASSWORD}`],
+    ["key", `zone_key=${PASSWORD}&url=x`],
+    ["access key", `accessKey: "${PASSWORD}"`],
+    ["credentials", `credentials: ${PASSWORD}`],
+  ])("%s", (_, text) => {
+    const safe = withoutCredentials(text);
+    expect(safe).not.toContain(PASSWORD);
+    expect(safe).toContain("[redacted]");
+  });
+
+  it.each([
+    `Unexpected token '<', "<!DOCTYPE "... is not valid JSON`,
+    "status=401 bytes=0",
+    "monkey: banana; the keyword is x; our credentials were refused",
+    "https://www.newegg.com/p/pl?d=812348010547 at 12:30:45",
+    "could not fetch https://www.costco.com/p/-/usb%3A-hub/100%25",
+    "https://h:8080/p https%3A%2F%2Fwww.newegg.com%2Fp%2FN82E1",
+  ])("leaves ordinary words alone: %s", (text) => {
+    expect(withoutCredentials(text)).toBe(text);
+  });
+
+  it("reads a long text once, however it is made", () => {
+    const started = Date.now();
+    for (const piece of [":a", "%3Aa", "token=", "key", "bearer "]) {
+      withoutCredentials(piece.repeat(100_000));
+    }
+    expect(Date.now() - started).toBeLessThan(3_000);
   });
 });

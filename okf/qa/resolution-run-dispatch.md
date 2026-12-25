@@ -1069,8 +1069,8 @@ One log line: the status, the `x-brd-*` headers and at most 300 characters of th
 
 **Do**
 
-Report a finding, a run's end, a failed screenshot, a reading, a category and a read run's end whose words quote a proxy login, an `Authorization` value, a bare bearer key and an address with a token. Ask for a page and a picture with a key holding a line break, which Node quotes whole in the error it throws. Report a failure that names only a store's address.
+Report a finding, a run's end, a failed screenshot, a reading, a category and a read run's end whose words quote a proxy login, an `Authorization` value, a bare bearer key and an address with a token. Ask for a page and a picture with a key holding a line break in the middle, at its end, and both, which Node trims and quotes whole in the error it throws. Write a credential inside JSON inside JSON, inside an encoded address, with a slash or a colon in it, and as `pwd`, `key`, `accessKey` and `credentials`. Report a failure that names only a store's address, and words such as "Unexpected token".
 
 **Expect**
 
-Each posted, with "[redacted]" where the values were and every other word kept; neither half of the broken key is in the fetcher's error or in the reading made of it; the last is posted unchanged. 🔴 Mutations: any one of the six sent as it is, either error left as thrown, or either form of a credential kept, each redden a named test.
+Each posted, with "[redacted]" where the values were and every other word kept; no line of the broken key is in the fetcher's error or in the reading made of it; the last two are left as they are, and a text of half a million characters is read in under three seconds. 🔴 Mutations: any one of the six sent as it is, either error left as thrown, the key looked for as it is stored or only trimmed, or any one form of a credential kept, each redden a named test.

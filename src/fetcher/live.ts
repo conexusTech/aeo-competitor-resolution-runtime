@@ -225,10 +225,15 @@ export class LiveFetcher implements Fetcher {
   /**
    * The vendor's text, safe to log and on one line: our key by its value, any
    * other credential by the form it is written in.
+   *
+   * 🔴 Each line of the key by itself: Node trims a key stored with a line break
+   * at its end before it quotes it, so the key as stored is not in the text.
+   * A piece of three characters or fewer gives nothing away, and is a word.
    */
   private withoutCredentials(text: string): string {
+    const own = this.options.apiKey.split(/\s+/).filter((s) => s.length > 3);
     return withoutCredentials(
-      text.replaceAll(this.options.apiKey, "[redacted]"),
+      own.reduce((safe, line) => safe.replaceAll(line, "[redacted]"), text),
     ).replace(/\s+/g, " ");
   }
 
