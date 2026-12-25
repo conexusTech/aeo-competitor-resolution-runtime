@@ -2208,12 +2208,6 @@ describe("a miss is asked by the name another store uses, where a store answers 
     );
     const without = await shop.resolve({ ...row, knownName: null });
     expect(without.failure).not.toContain("another store");
-
-    // Only what was asked: three pages leave none for the shared words.
-    const listed = { [QUERY]: ["A", "B", "C"].map((id) => named(id)) };
-    const spent = await retailer(NO_BARCODE, listed).resolve(row);
-    expect(spent.queriesTried.at(-1)).toBe(QUERY);
-    expect(spent.failure).toContain(`(${spent.queriesTried.length} search`);
   });
 
   it("is asked where the client's row gives nothing to ask by", async () => {
@@ -2363,24 +2357,44 @@ describe("and then by the words that name shares with the client's own", () => {
       ).not.toContain(SHARED);
   });
 
-  it("🔴 shares the name's three pages", async () => {
+  it("🔴 has three pages of its own, whatever the name's pages were", async () => {
     const shop = retailer(NO_BARCODE, {
-      [NAME]: ["A", "B"].map(other),
-      [SHARED]: ["C", "D", "E"].map(other),
+      [NAME]: ["A", "B", "C", "X"].map(other),
+      // One the name's question opened is not opened again.
+      [SHARED]: ["A", "D", "E", "F", "Y"].map(other),
     });
     const r = await shop.resolve(ERIS);
-    expect(shop.asked.slice(-5)).toEqual([
+    expect(shop.asked.slice(-8)).toEqual([
       `search:${NAME}`,
       "https://r.test/p/A",
       "https://r.test/p/B",
-      `search:${SHARED}`,
       "https://r.test/p/C",
+      `search:${SHARED}`,
+      "https://r.test/p/D",
+      "https://r.test/p/E",
+      "https://r.test/p/F",
     ]);
-    expect(r).toMatchObject({ outcome: "not-found", failure: null, probes: 3 });
+    expect(r).toMatchObject({ outcome: "not-found", failure: null, probes: 6 });
 
-    // With none left there is nothing to ask for.
-    const spent = retailer(NO_BARCODE, { [NAME]: ["A", "B", "C"].map(other) });
-    expect((await spent.resolve(ERIS)).queriesTried.at(-1)).toBe(NAME);
+    // Three, not what the name's left of its own.
+    const few = retailer(NO_BARCODE, {
+      [NAME]: [other("A")],
+      [SHARED]: ["D", "E", "F", "Y"].map(other),
+    });
+    await few.resolve(ERIS);
+    expect(few.opened()).toEqual(["A", "D", "E", "F"]);
+  });
+
+  it("🔴 proves the item on its third page, after three of the name's", async () => {
+    const shop = retailer(
+      NO_BARCODE,
+      {
+        [NAME]: ["A", "B", "C"].map(other),
+        [SHARED]: ["D", "E", "RIGHT"].map(other),
+      },
+      { RIGHT: page(UPC) },
+    );
+    expect((await shop.resolve(ERIS)).match?.itemId).toBe("RIGHT");
   });
 
   it("🔴 what the first question's pages prove, the second is not asked", async () => {

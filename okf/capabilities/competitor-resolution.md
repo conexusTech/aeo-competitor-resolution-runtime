@@ -996,8 +996,8 @@ the largest, about 3 MB.
 - THEN it is asked last by that name: its first seven words, without what is in round brackets ("Insta360 - Luna Ultra Creator Bundle -")
 - AND at most three listings are opened: one that states the client's part number or a known one first, then those holding most of the name's words, never one holding under half of them, the store's own before a seller's where they are alike, and second-hand ones last
 - AND a listing the run already read another product's barcode on uses up none of the three
-- AND where those pages prove nothing and one is left, it is asked once more by the client's brand, or that name's first word where the client gives none, and the first four words of that name the client's own name holds too ("PreSonus ERIS 3.5BT"): two at least, or one with a digit, not counting a colour or words like "for" and "USB", and one counting where either name cuts it short
-- AND the three pages are for both questions together
+- AND where those pages prove nothing, it is asked once more by the client's brand, or that name's first word where the client gives none, and the first four words of that name the client's own name holds too ("PreSonus ERIS 3.5BT"): two at least, or one with a digit, not counting a colour or words like "for" and "USB", and one counting where either name cuts it short
+- AND that question has three pages of its own, and opens no listing the first one opened
 - AND it is proven only where the listing's own page publishes its barcode, and with no price where that listing is second-hand
 - AND where one of those searches or pages went unanswered, a miss is a failure and is asked again, never filed as not carried
 - AND where the second try goes unanswered too, a listing already found for a person is filed for one, as long as everything asked before was answered

@@ -526,7 +526,7 @@ describe("estimateRun", () => {
     expect(asked).toHaveLength(27);
   });
 
-  it("the true ceiling is the 132 pages main.ts states, at Newegg", async () => {
+  it("the true ceiling is the 135 pages main.ts states, at Newegg", async () => {
     const cards = (prefix: string, length: number, title: string) =>
       Array.from({ length }, (_, i) => ({
         ...candidate,
@@ -578,7 +578,7 @@ describe("estimateRun", () => {
             : query === "BX80768265KF"
               ? cards("T", 5, "Another CPU")
               : query === "Intel Unlocked Ultra Desktop CPU"
-                ? cards("N", 2, "Intel Unlocked Desktop CPU") // one page left
+                ? cards("N", 5, "Intel Unlocked Desktop CPU")
                 : query === "Intel Ultra CPU"
                   ? cards("V", 5, "Intel Unlocked Desktop CPU")
                   : query === "ARROWLAKE"
@@ -627,9 +627,9 @@ describe("estimateRun", () => {
       productPages: APART_PAGES + DEFAULT_OPTIONS.maxProbes + 1 + 1,
       cutPartNumberPages: APART_PAGES,
       plainPartNumberPages: APART_PAGES,
-      namePages: NAME_PAGES,
+      namePages: 2 * NAME_PAGES, // each question its own
     });
-    expect(asked).toHaveLength(132);
+    expect(asked).toHaveLength(135);
     expect(r).toMatchObject({ outcome: "not-found", failure: null });
   });
 

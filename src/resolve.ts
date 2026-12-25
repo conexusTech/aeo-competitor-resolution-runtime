@@ -355,7 +355,7 @@ export const BARCODE_STAGE_PROBES = 2;
 
 /** Product pages one look-up apart from the client's own path may open. */
 export const APART_PAGES = 2;
-/** The same, where another store's name for the item is what is asked. */
+/** The same, for each question made of another store's name for the item. */
 export const NAME_PAGES = 3;
 
 /** What a look-alike was matched by. */
@@ -1389,10 +1389,10 @@ async function resolveCounted(
    * what was asked for, before the next question; then the others that do;
    * then the rest; and the second-hand ones last. Of those that do, the
    * retailer's own offers come first, a marketplace one carrying its seller's
-   * barcode; else the retailer's order. Asked by a name, `NAME_PAGES` at most,
-   * and "the rest" are those whose title holds half of it, best first
-   * (`listingsNamed`), without any the run read another barcode on: all of one
-   * answer before the next question, which is asked only for the pages left.
+   * barcode; else the retailer's order. Asked by a name, each question has
+   * `NAME_PAGES` of its own, and spends them before the next is asked; "the
+   * rest" are those whose title holds half of the name, best first
+   * (`listingsNamed`), without any the run read another barcode on.
    */
   const askApart = async (
     queries: readonly string[],
@@ -1515,7 +1515,8 @@ async function resolveCounted(
         continue;
       }
       const named = await provenInOrder(openable);
-      if (named !== null || pagesLeft === 0) return named;
+      if (named !== null) return named;
+      pagesLeft = NAME_PAGES;
     }
     return provenInOrder(found);
   };
