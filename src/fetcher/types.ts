@@ -109,8 +109,15 @@ export interface Fetcher {
    *
    * @param profile How the competitor's pages must be fetched, exactly as for
    * `fetch` — a screenshot of a competitor's page is that page.
+   *
+   * @param attempts Requests it may take, where it is not the fetcher's own
+   * number: a daily check's picture is asked for once.
    */
-  fetchScreenshot?(url: string, profile?: FetchProfile): Promise<Screenshot>;
+  fetchScreenshot?(
+    url: string,
+    profile?: FetchProfile,
+    attempts?: number,
+  ): Promise<Screenshot>;
 
   /**
    * Requests sent to the vendor: **every attempt**, a retry, a 200 too short to
@@ -168,6 +175,14 @@ export class FetchFailed extends Error {
     super(`could not fetch ${url}`);
     this.name = "FetchFailed";
   }
+}
+
+/** What went wrong in words, with what a `FetchFailed` was caused by. */
+export function describeFailure(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  return error instanceof FetchFailed && error.cause instanceof Error
+    ? `${error.message} (${error.cause.message})`
+    : error.message;
 }
 
 /**

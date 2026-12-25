@@ -652,6 +652,7 @@ export const neweggAdapter: Competitor = {
   parseSearchResults,
   parseProductPage,
   hosts: ["newegg.com", "www.newegg.com"],
+  productPath: /^(\/[^/]+)?\/p\/(?=[^/]*\d)[A-Z0-9-]+\/?$/i,
   readListingPage,
   categoryReader: neweggCategoryReader,
 };

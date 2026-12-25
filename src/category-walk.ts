@@ -38,6 +38,7 @@
 
 import type { CategoryCard, CategoryReader } from "./adapters/types.js";
 import {
+  describeFailure,
   FetchFailed,
   isAccountRefusal,
   isThrottled,
@@ -212,9 +213,7 @@ async function fetchPage(url: string, deps: WalkDeps): Promise<FetchedPage> {
       // 🔴 Our account, not this page: the walk stops, it did not fail — a
       // failed walk's listings are each read from their own pages.
       if (isAccountRefusal(error.status)) return { kind: "stopped" };
-      const cause =
-        error.cause instanceof Error ? ` (${error.cause.message})` : "";
-      const detail = `${error.message}${cause}`;
+      const detail = describeFailure(error);
       const delay = deps.rereadDelaysMs[reads - 1];
       if (!isThrottled(error)) return { kind: "failed", detail };
       if (delay === undefined) {

@@ -283,6 +283,7 @@ export class LiveFetcher implements Fetcher {
   async fetchScreenshot(
     url: string,
     profile?: FetchProfile,
+    attempts: number = this.options.attempts,
   ): Promise<Screenshot> {
     // 🔑 The same profile rule `fetch` keeps: the country LAST and only when
     // set, a client timeout only when set, so a profile that sets neither
@@ -299,7 +300,7 @@ export class LiveFetcher implements Fetcher {
     let lastError: unknown = null;
     let status: number | null = null;
     let sent = 0;
-    for (let attempt = 0; attempt < this.options.attempts; attempt++) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
       if (attempt > 0) await sleep(this.options.throttleDelayMs * attempt);
       this.failIfRefused(url, sent);
       status = null;
@@ -326,7 +327,7 @@ export class LiveFetcher implements Fetcher {
         );
         const read = await boundedBytes(response);
         status = statusOf(response);
-        if (attempt === this.options.attempts - 1) {
+        if (attempt === attempts - 1) {
           this.noteLastAnswer(response, read);
         }
         if (read === null) {

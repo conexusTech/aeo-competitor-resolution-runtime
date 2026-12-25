@@ -1568,3 +1568,87 @@ Read a one-listing job with no categories whose readings batch the gateway never
 **Expect**
 
 The batch ends as any stopped read does, "told to stop … 1 of 1", and the run does not throw. 🔴 Mutation: ending in the account's refusal with nothing left turns this red.
+
+### Check: listing-reads-screenshots-last-and-once
+
+**Requirement:** A daily check takes its chosen screenshots last, one request each
+**Surface:** `runReadJob`, `takeDailyScreenshots`, `ReadRunClient.postCapture`, `LiveFetcher.fetchScreenshot`
+**Automated:** test/daily-screenshots.spec.ts
+
+**Do**
+
+Read two listings and take a picture of one of them and of a page the job does not list. Take nine at one and at three pages at once. Have the gateway refuse the readings. Run it on a replay. Have the live fetcher fail a picture asked for once.
+
+**Expect**
+
+Readings, then picture and post, picture and post, then `completed`, whose requests count the pictures. Each post holds exactly the route's fields, `source_url` as given and the bytes' own hash. Never more at once than the figure. None after refused readings, none on a replay. One request, through the meter too; a look-up's evidence still gets three. 🔴 Mutations: asking as often as a look-up does, more at once, an undeclared field, and the meter or the live fetcher forgetting the number each redden a named test.
+
+### Check: listing-reads-screenshots-job-is-tolerant
+
+**Requirement:** A daily check takes its chosen screenshots last, one request each
+**Surface:** `parseReadJob`
+**Automated:** test/daily-screenshots.spec.ts
+
+**Do**
+
+Parse a job with no `captures`, with one that is not a list, with entries that have no address, with a page twice, and with 205.
+
+**Expect**
+
+None, none, only the readable ones, the page once, and the first 200. The job is never refused for it. 🔴 Mutations: no ceiling, and a page kept twice, each redden a named test.
+
+### Check: listing-reads-screenshot-failure-is-told
+
+**Requirement:** A screenshot never fails a read
+**Surface:** `takeDailyScreenshots`, `ReadRunClient.postCaptureFailed`
+**Automated:** test/daily-screenshots.spec.ts
+
+**Do**
+
+Fail one picture of two; have the gateway answer 400 to one of two.
+
+**Expect**
+
+`page_not_opened` and `not_saved`, one post each with exactly the route's fields; the other picture is taken and the check completes. 🔴 Mutation: a refused picture not told reddens a named test.
+
+### Check: listing-reads-screenshots-end-quietly
+
+**Requirement:** A screenshot never fails a read
+**Surface:** `takeDailyScreenshots`
+**Automated:** test/daily-screenshots.spec.ts
+
+**Do**
+
+Answer the picture routes 404, then 503, at one page and at three at once. Refuse our account at a picture. Stop the container during a picture that arrives at once, late, or never.
+
+**Expect**
+
+No picture asked for after the answer, one log line, `completed`. Nothing told of a page our account's refusal cut off. After a stop: the one under way is posted if it arrives in 20 seconds, no other is asked for, and nothing is posted after `completed`. 🔴 Mutations: going on after the answer, a line for each, the refusal told as the page's, the stop ignored and a late picture posted each redden a named test.
+
+### Check: listing-reads-screenshot-only-of-a-product-page
+
+**Requirement:** A page is pictured only as a product's in the store's US store
+**Surface:** `runReadJob`, `isProductAddress`
+**Automated:** test/daily-screenshots.spec.ts
+
+**Do**
+
+Name the store's own redirecting address, another country's store, a look-alike host, a port, a user name, http, a search and no address. Name a page this job read as Newegg New Zealand's saved page, a saved search page, another product's saved page, one that is gone, and a product page with no readable price.
+
+**Expect**
+
+Each of the first eight told `page_not_opened`, never opened. The next four told so too, with "did not open as a product page in the store's US store" and why, and no picture asked for. The last is pictured. 🔴 Mutations: the host alone as the rule, the job's own reading not used, another product's page pictured, and the priceless page refused each redden a named test.
+
+### Check: listing-reads-product-addresses
+
+**Requirement:** A page is pictured only as a product's in the store's US store
+**Surface:** `productPath` of every adapter
+**Automated:** test/daily-screenshots.spec.ts
+
+**Do**
+
+Check a product page's address in each form the five stores use; a search, a category and a redirect; and the address of every listing on four stores' saved search pages and of every product in Costco's saved sitemap.
+
+**Expect**
+
+The first and the last are product pages' addresses, the others none. 🔴 Mutation: any path before Amazon's `/dp/` reddens a named test.

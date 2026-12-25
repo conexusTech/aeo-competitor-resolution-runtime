@@ -926,6 +926,7 @@ export const costcoAdapter: Competitor = {
   parseSearchResults,
   parseProductPage,
   hosts: ["www.costco.com"],
+  productPath: /^\/(p\/.+\/\d+\/?|[^/]+\.product\.\d+\.html)$/i,
   readListingPage,
   // 🔴 **No category reads.** Costco's category pages arrive as the same
   // client-rendered shell as its searches — no product in the body a

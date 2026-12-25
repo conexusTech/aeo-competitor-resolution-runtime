@@ -33,6 +33,7 @@ import {
   resolveItem,
 } from "../src/resolve.js";
 import { RUN_DEFAULTS, runList } from "../src/run.js";
+import { NO_PICTURES } from "./no-pictures.js";
 
 setFlagsFromString("--expose-gc");
 const collect = new Script("gc(); gc();");
@@ -185,6 +186,7 @@ describe("🔴 what a run keeps of its pages does not keep the pages", () => {
     const before = inUse();
     const { readings } = await runReadJob({
       client: {
+        ...NO_PICTURES,
         fetchJob: () =>
           Promise.resolve({
             readRunId: "read-1",

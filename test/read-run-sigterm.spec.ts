@@ -15,6 +15,7 @@ import {
 } from "../src/read-run.js";
 import { SHUTDOWN, StopSwitch } from "../src/stop-signal.js";
 import { FakeClock, settle } from "./fake-clock.js";
+import { NO_PICTURES } from "./no-pictures.js";
 
 /**
  * A listing read told to stop by the cluster files the readings it made and
@@ -31,6 +32,7 @@ const READER: ListingReader & CategoryReading = {
   categoryReader: null,
   slug: "fake",
   hosts: ["r.test"],
+  productPath: /^\/p\//,
   pacing: { pagesAtOnce: 1 },
   fetchProfile: { country: null, timeoutMs: null },
   readListingPage: (html) => ({
@@ -104,6 +106,7 @@ function port(
   return {
     events,
     port: {
+      ...NO_PICTURES,
       fetchJob: () => Promise.resolve(job(listings)),
       reportReadings: (readings: readonly ListingReading[]) => {
         events.push({ type: "readings", ids: readings.map((r) => r.itemId) });

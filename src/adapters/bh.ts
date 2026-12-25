@@ -943,6 +943,7 @@ export const bhAdapter: Competitor = {
   parseProductPage,
   isNoLongerSoldPage,
   hosts: ["www.bhphotovideo.com"],
+  productPath: /^\/c\/product\/\d+-[A-Z]+(\/.*)?$/i,
   readListingPage,
   categoryReader: bhCategoryReader,
 };

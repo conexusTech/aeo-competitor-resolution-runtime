@@ -63,23 +63,19 @@ After each finding the run offers the **page that finding was decided on** to
 key it stored it under. Full behaviour:
 [resolution-evidence-capture](/capabilities/resolution-evidence-capture.md).
 
-🔴 **The artefact is the page's bytes, not a picture of it, and that is
-structural rather than provisional.** This runtime has no browser and cannot
-usefully have one: the proxy exists because the retailer refuses a plain
-request, so a headless browser in a Kubernetes Job would fail on exactly the
-sites this is for. `png` is in the format vocabulary and **no code path produces
-one** — a job asking for it is refused by name rather than served HTML labelled
-as an image.
-
-🔑 **The bytes cost nothing**: the chosen page was fetched moments earlier, so
-re-reading it is a cache hit. That is what makes evidence free rather than a
-second paid request per item, and it is why captures are offered per
-**resolution** rather than per fetch.
+🔑 **The artefact is what the policy asks for.** `page_html` is the page's bytes,
+fetched moments earlier, so re-reading it is a cache hit and costs nothing.
+`png` is a picture the proxy renders: there is no browser here, and it is one
+request more an item. Captures are offered per **resolution**, not per fetch.
 
 ⚠️ **The budget travels with the job.** The organization's quota, the retailer's
 registry capability and which items qualify are the gateway's to know; the
 per-run ceiling is this container's to keep. A job carrying no capture policy
 means captures are **off** — never on.
+
+A daily check takes its chosen screenshots too, last and one request each
+(`src/daily-screenshots.ts`): the job's `captures`. See
+[listing reads](/capabilities/listing-reads.md).
 
 A chosen one that could not be taken is told to the gateway once
 (`POST …/captures/failed`), and what the budget left out is counted on

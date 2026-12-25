@@ -26,6 +26,7 @@ import {
 import type { ReadJob, ReportOutcome } from "../src/gateway/client.js";
 import { runReadJob, type ReadRunPort } from "../src/read-run.js";
 import { DEFAULT_OPTIONS, resolveItem } from "../src/resolve.js";
+import { NO_PICTURES } from "./no-pictures.js";
 
 /**
  * How a competitor's pages are fetched: a country, and a client timeout.
@@ -311,6 +312,7 @@ describe("the read run sends the reader's profile", () => {
       categoryReader: null,
       slug: "fake",
       hosts: ["r.test"],
+      productPath: /^\/p\//,
       pacing: { pagesAtOnce: 3 },
       fetchProfile: PROFILE,
       readListingPage: () => ({ kind: "not-a-product-page", detail: "test" }),
@@ -327,6 +329,7 @@ describe("the read run sends the reader's profile", () => {
     const applied = (): Promise<ReportOutcome> =>
       Promise.resolve({ kind: "applied" });
     const port: ReadRunPort = {
+      ...NO_PICTURES,
       fetchJob: () => Promise.resolve(job),
       reportReadings: applied,
       reportCategories: applied,

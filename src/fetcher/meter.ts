@@ -58,8 +58,9 @@ export class RequestMeter implements Fetcher {
       this.fetchScreenshot = async (
         url: string,
         profile?: FetchProfile,
+        attempts?: number,
       ): Promise<Screenshot> => {
-        const shot = await this.counted(() => take(url, profile));
+        const shot = await this.counted(() => take(url, profile, attempts));
         this.spent += shot.attempts;
         this.delivered++;
         return shot;
@@ -124,6 +125,7 @@ export class RequestMeter implements Fetcher {
   readonly fetchScreenshot?: (
     url: string,
     profile?: FetchProfile,
+    attempts?: number,
   ) => Promise<Screenshot>;
 
   /**

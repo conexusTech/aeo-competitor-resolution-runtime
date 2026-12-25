@@ -40,6 +40,7 @@ import {
 import { SHUTDOWN, StopSwitch } from "../src/stop-signal.js";
 import { neweggBody, rewriteBhCategoryPage } from "./category-bodies.js";
 import { FakeClock, settle } from "./fake-clock.js";
+import { NO_PICTURES } from "./no-pictures.js";
 
 /**
  * A monitoring day reads a category whole where the gateway planned it, and
@@ -132,6 +133,7 @@ const reader = (
 ): ListingReader & CategoryReading => ({
   slug: "fake",
   hosts: [HOST],
+  productPath: /^\/p\//,
   pacing: { pagesAtOnce: 4 },
   fetchProfile: { country: "us", timeoutMs: 1_000 },
   readListingPage: (html) => {
@@ -228,6 +230,8 @@ interface Event {
 }
 
 class Port implements ReadRunPort {
+  readonly postCapture = NO_PICTURES.postCapture;
+  readonly postCaptureFailed = NO_PICTURES.postCaptureFailed;
   readonly events: Event[] = [];
   answerCategories: ReportOutcome = { kind: "applied" };
   constructor(private readonly job: ReadJob) {}

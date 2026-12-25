@@ -395,6 +395,9 @@ export interface CaptureFailure {
   readonly detail: string;
 }
 
+/** The same of a daily check, whose pages belong to no product of a client. */
+export type ReadCaptureFailure = Omit<CaptureFailure, "clientSku">;
+
 /** The run is not there to report to. */
 export class RunGone extends Error {
   constructor(readonly detail: string) {
@@ -1264,6 +1267,9 @@ export interface ReadCategory {
  */
 export const MAX_CATEGORIES_PER_JOB = 200;
 
+/** The most screenshots one daily check may be asked for, by its contract. */
+export const MAX_SCREENSHOTS_PER_JOB = 200;
+
 /** The job for a read run: one retailer, the listings to read on it. */
 export interface ReadJob {
   readonly readRunId: string;
@@ -1277,6 +1283,12 @@ export interface ReadJob {
    * was before category reads.
    */
   readonly categories?: readonly ReadCategory[];
+  /**
+   * Pages to take one screenshot of once every reading is filed: at most
+   * `MAX_SCREENSHOTS_PER_JOB`, each once, and not only pages of `listings`,
+   * because a check's last batch has the whole check's.
+   */
+  readonly captures?: readonly string[];
 }
 
 /** The read run is not there to report to. */
@@ -1419,6 +1431,45 @@ export class ReadRunClient {
       requests_spent: requestsSpent,
       ...delivered(pagesDelivered),
     });
+  }
+
+  /**
+   * One picture the job asked for in `captures`.
+   *
+   * 🔴 Exactly the fields the route declares, as in `postCaptureFailed`: it
+   * refuses any other. ⚠️ A `run-gone` is a page this read was not handed, or
+   * a gateway without the route; it never ends the read.
+   */
+  async postCapture(artifact: CaptureArtifact): Promise<ReportOutcome> {
+    return this.postPicture("captures", {
+      source_url: artifact.sourceUrl,
+      format: artifact.format,
+      captured_at: artifact.capturedAt,
+      byte_size: artifact.byteSize,
+      sha256: artifact.sha256,
+      content_base64: artifact.contentBase64,
+    });
+  }
+
+  /** One page of `captures` no picture was kept of. */
+  async postCaptureFailed(failure: ReadCaptureFailure): Promise<ReportOutcome> {
+    return this.postPicture("captures/failed", {
+      source_url: failure.sourceUrl,
+      reason: failure.reason,
+      detail: failureText(failure.detail, MAX_CAPTURE_DETAIL_LENGTH),
+    });
+  }
+
+  private postPicture(
+    route: "captures" | "captures/failed",
+    body: Record<string, unknown>,
+  ): Promise<ReportOutcome> {
+    return postWithRetries(
+      { fetch: this.fetchImpl, sleep: this.sleep, auth: this.authHeader },
+      `${this.readUrl}/${route}`,
+      JSON.stringify({ runtime_version: buildVersion(), ...body }),
+      "the gateway has no such route, or did not ask for this page",
+    );
   }
 
   /** @param requestsSpent A failed read run still spent money. */
@@ -1566,7 +1617,27 @@ export function parseReadJob(body: unknown, readRunId: string): ReadJob {
       `the job for read run ${readRunId}`,
     ),
     categories,
+    captures: parseCaptures(Reflect.get(body, "captures")),
   };
+}
+
+/**
+ * The pages to take a screenshot of, without what cannot be read.
+ *
+ * ⚠️ **Tolerant, unlike every other part of a job**: a screenshot never fails
+ * the read, and one left out here is asked for again by the next check.
+ */
+function parseCaptures(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const entries: readonly unknown[] = value;
+  const urls = entries.flatMap((entry) => {
+    const url =
+      entry !== null && typeof entry === "object"
+        ? textField(entry, "url")
+        : null;
+    return url === null ? [] : [url];
+  });
+  return [...new Set(urls)].slice(0, MAX_SCREENSHOTS_PER_JOB);
 }
 
 const CATEGORY_READ_KINDS: ReadonlySet<string> = new Set(["walk", "size"]);

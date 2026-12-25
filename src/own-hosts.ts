@@ -26,3 +26,21 @@ export function isOwnHostUrl(raw: string, hosts: readonly string[]): boolean {
     hosts.includes(url.hostname)
   );
 }
+
+/**
+ * Whether a url is the address of one product's page in the competitor's US
+ * store: on its own host, and with the path such a page has there.
+ *
+ * 🔴 **The path too, because the proxy does not say where a page landed.** A
+ * store's own redirecting address (`/gp/redirect.html/dp/…?location=…`) is on
+ * its own host and opens anywhere.
+ */
+export function isProductAddress(
+  raw: string,
+  store: { readonly hosts: readonly string[]; readonly productPath: RegExp },
+): boolean {
+  return (
+    isOwnHostUrl(raw, store.hosts) &&
+    store.productPath.test(new URL(raw).pathname)
+  );
+}

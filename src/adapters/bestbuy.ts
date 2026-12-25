@@ -599,6 +599,8 @@ export const bestbuyAdapter: Competitor = {
   isLookAlikesOnly,
   parseProductPage,
   hosts: ["www.bestbuy.com", "bestbuy.com"],
+  productPath:
+    /^\/(product\/[^/]+\/[^/]+(\/sku\/\d+)?\/?|site\/([^/]+\/)?\d+\.p(\/.*)?)$/i,
   readListingPage,
   // 🔴 **No category reads.** A category page hydrates only its first few
   // cards: the committed Wireless & Bluetooth Mice page states 947 products

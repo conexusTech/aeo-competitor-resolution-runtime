@@ -784,6 +784,8 @@ export const amazonAdapter: Competitor = {
   parseSearchResults,
   parseProductPage,
   hosts: ["amazon.com", "www.amazon.com"],
+  productPath:
+    /^(\/-\/[a-z]{2})?((\/[^/]+)?\/dp|\/gp\/product)\/[A-Z0-9]{10}(\/.*)?$/i,
   readListingPage,
   categoryReader: amazonCategoryReader,
 };

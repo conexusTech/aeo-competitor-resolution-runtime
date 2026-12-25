@@ -741,6 +741,8 @@ export interface ListingReader {
    * job spending on, or reaching, somewhere that is not this retailer.
    */
   readonly hosts: readonly string[];
+  /** The path of one product's page in its US store. See `isProductAddress`. */
+  readonly productPath: RegExp;
   /** Pages at once when the read job does not say. See `Pacing`. */
   readonly pacing: Pacing;
   /** How this competitor's listing pages are fetched. */

@@ -1,0 +1,735 @@
+import { gunzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { amazonAdapter } from "../src/adapters/amazon.js";
+import { bestbuyAdapter } from "../src/adapters/bestbuy.js";
+import { bhAdapter } from "../src/adapters/bh.js";
+import { costcoAdapter, parseSitemap } from "../src/adapters/costco.js";
+import { neweggAdapter } from "../src/adapters/newegg.js";
+import type { CategoryReading, ListingReader } from "../src/adapters/types.js";
+import { LIVE_DEFAULTS, LiveFetcher } from "../src/fetcher/live.js";
+import { RequestMeter } from "../src/fetcher/meter.js";
+import {
+  FetchFailed,
+  type Fetcher,
+  type FetchProfile,
+  type FetchResult,
+  type Screenshot,
+} from "../src/fetcher/types.js";
+import {
+  MAX_SCREENSHOTS_PER_JOB,
+  ReadRunClient,
+  parseReadJob,
+} from "../src/gateway/client.js";
+import { isProductAddress } from "../src/own-hosts.js";
+import { runReadJob, type ReadRunResult } from "../src/read-run.js";
+import { SHUTDOWN, StopSwitch } from "../src/stop-signal.js";
+import { FakeClock, settle } from "./fake-clock.js";
+import { record } from "./gateway-double.js";
+
+/**
+ * A daily check takes the screenshots an organization chose, last and once.
+ *
+ * 🔑 Driven through the real `ReadRunClient`, so what is checked is what the
+ * gateway reads: its two capture routes refuse any field they do not declare.
+ */
+
+const raw = (name: string): string =>
+  gunzipSync(
+    readFileSync(
+      fileURLToPath(new URL(`./raw/${name}.html.gz`, import.meta.url)),
+    ),
+  ).toString("utf8");
+
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const READ_RUN = "55555555-5555-4555-8555-555555555555";
+
+/** Newegg's four saved pages, each the listing it is asked for as. */
+const MOUNT = "https://www.newegg.com/p/N82E16886949047";
+const WHEEL = "https://www.newegg.com/p/N82E16826197074";
+const SAVED = new Map([
+  [MOUNT, raw("pdp-barcode-12")],
+  [WHEEL, raw("pdp-barcode-14")],
+]);
+const LISTINGS = [
+  { itemId: "N82E16886949047", url: MOUNT },
+  { itemId: "N82E16826197074", url: WHEEL },
+];
+/** Pages of the check that an earlier batch read. */
+const OTHER = "https://www.newegg.com/p/N82E16820233852";
+const ANOTHER = "https://www.newegg.com/p/N82E16820233853";
+
+interface Script {
+  readonly pages?: ReadonlyMap<string, string>;
+  /** What a picture request answers: a picture unless it says otherwise. */
+  readonly picture?: (url: string) => Promise<Screenshot>;
+}
+
+const taken = (): Promise<Screenshot> =>
+  Promise.resolve({ bytes: PNG, attempts: 1 });
+
+class PictureFetcher implements Fetcher {
+  accountRefused = false;
+  pagesDelivered = 0;
+  liveRequestCount = 0;
+  /** Every picture asked for: the page, and how often it may be asked. */
+  readonly shots: { url: string; profile: unknown; attempts: unknown }[] = [];
+  inFlight = 0;
+  most = 0;
+  constructor(
+    private readonly happened: string[],
+    private readonly script: Script,
+  ) {}
+  fetch(url: string): Promise<FetchResult> {
+    this.liveRequestCount++;
+    const body = (this.script.pages ?? SAVED).get(url);
+    if (body === undefined) {
+      return Promise.reject(new FetchFailed(url, null, 404, 1));
+    }
+    return Promise.resolve({ url, body, cached: false, attempts: 1 });
+  }
+  async fetchScreenshot(
+    url: string,
+    profile?: FetchProfile,
+    attempts?: number,
+  ): Promise<Screenshot> {
+    this.happened.push(`asked ${url}`);
+    this.shots.push({ url, profile, attempts });
+    this.liveRequestCount++;
+    this.most = Math.max(this.most, ++this.inFlight);
+    try {
+      return await (this.script.picture ?? taken)(url);
+    } finally {
+      this.inFlight--;
+    }
+  }
+}
+
+type Route = "events" | "captures" | "captures/failed";
+interface Posted {
+  readonly route: Route;
+  readonly body: Record<string, unknown>;
+}
+
+const DEFAULT_JOB = {
+  retailerSlug: "newegg",
+  pagesAtOnce: 1,
+  listings: LISTINGS,
+};
+
+function check(
+  captures: unknown,
+  opts: Script & {
+    readonly job?: Record<string, unknown>;
+    readonly answer?: (posted: Posted) => Response | undefined;
+    readonly stop?: StopSwitch;
+    readonly clock?: FakeClock;
+    readonly noPictures?: boolean;
+  } = {},
+) {
+  const happened: string[] = [];
+  const posted: Posted[] = [];
+  const log: string[] = [];
+  const fetcher = new PictureFetcher(happened, opts);
+  const client = new ReadRunClient(
+    { baseUrl: "http://gateway.test", user: "u", password: "p" },
+    READ_RUN,
+    {
+      fetch: (input, init) => {
+        if (init?.method !== "POST") {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ ...DEFAULT_JOB, captures, ...opts.job }),
+            ),
+          );
+        }
+        const { body } = init;
+        if (typeof body !== "string" || typeof input !== "string") {
+          throw new Error("not a string body posted to a string address");
+        }
+        const at = `http://gateway.test/runtime/insights/reads/${READ_RUN}/`;
+        const route = input.slice(at.length);
+        if (
+          !input.startsWith(at) ||
+          (route !== "events" &&
+            route !== "captures" &&
+            route !== "captures/failed")
+        ) {
+          throw new Error(`posted to ${input}`);
+        }
+        const one: Posted = { route, body: record(JSON.parse(body)) };
+        posted.push(one);
+        happened.push(
+          route === "events" ? String(one.body["type"]) : `posted ${route}`,
+        );
+        return Promise.resolve(opts.answer?.(one) ?? new Response("{}"));
+      },
+      sleep: () => Promise.resolve(),
+      log: (line) => log.push(line),
+    },
+  );
+  const adapters: Record<string, ListingReader & CategoryReading> = {
+    newegg: neweggAdapter,
+    amazon: amazonAdapter,
+  };
+  let result: ReadRunResult | null = null;
+  const done = runReadJob({
+    client,
+    readerFor: (slug) => {
+      const reader = adapters[slug];
+      if (reader === undefined) throw new Error(slug);
+      return reader;
+    },
+    fetcher: opts.noPictures
+      ? {
+          liveRequestCount: 0,
+          pagesDelivered: 0,
+          fetch: (url) => fetcher.fetch(url),
+        }
+      : fetcher,
+    sleep: () => Promise.resolve(),
+    log: (line) => log.push(line),
+    ...(opts.stop === undefined ? {} : { stop: opts.stop }),
+    ...(opts.clock === undefined ? {} : { clock: opts.clock }),
+  }).then((r) => (result = r));
+  const of = (route: Route) =>
+    posted.filter((p) => p.route === route).map((p) => p.body);
+  return {
+    done,
+    happened,
+    fetcher,
+    log,
+    isDone: () => result !== null,
+    pictures: () => of("captures"),
+    failures: () => of("captures/failed"),
+    events: () => of("events"),
+  };
+}
+
+const shots = (...urls: string[]) => urls.map((url) => ({ url }));
+
+describe("a daily check takes its chosen screenshots", () => {
+  it("after every reading is reported and before it completes, each posted as it is taken", async () => {
+    const run = check(shots(MOUNT, OTHER));
+    await run.done;
+    expect(run.happened).toEqual([
+      "readings",
+      `asked ${MOUNT}`,
+      "posted captures",
+      `asked ${OTHER}`,
+      "posted captures",
+      "completed",
+    ]);
+  });
+
+  it("with one request each, the way the store's pages are fetched", async () => {
+    const run = check(shots(MOUNT, OTHER));
+    await run.done;
+    expect(run.fetcher.shots).toEqual(
+      [MOUNT, OTHER].map((url) => ({
+        url,
+        profile: neweggAdapter.fetchProfile,
+        attempts: 1,
+      })),
+    );
+  });
+
+  it("posts exactly the fields the route declares, and counts the requests", async () => {
+    const run = check(shots(OTHER));
+    await run.done;
+    const [picture] = run.pictures();
+    expect(Object.keys(picture ?? {}).sort()).toEqual([
+      "byte_size",
+      "captured_at",
+      "content_base64",
+      "format",
+      "runtime_version",
+      "sha256",
+      "source_url",
+    ]);
+    expect(picture).toMatchObject({
+      source_url: OTHER,
+      format: "png",
+      byte_size: PNG.length,
+      sha256: createHash("sha256").update(PNG).digest("hex"),
+      content_base64: Buffer.from(PNG).toString("base64"),
+    });
+    // Two pages read, one picture.
+    expect(run.events().at(-1)).toMatchObject({
+      type: "completed",
+      requests_spent: 3,
+    });
+  });
+
+  it("CONTROL: a check that chose none asks for none and ends as it always did", async () => {
+    const run = check(undefined);
+    await run.done;
+    expect(run.happened).toEqual(["readings", "completed"]);
+  });
+
+  it("never more pictures at once than the store's pages", async () => {
+    const many = Array.from({ length: 9 }, (_, i) => `${OTHER}${i}`);
+    const slow = (): Promise<Screenshot> =>
+      new Promise((resolve) =>
+        setImmediate(() => resolve({ bytes: PNG, attempts: 1 })),
+      );
+    for (const pagesAtOnce of [1, 3]) {
+      const run = check(shots(...many), {
+        picture: slow,
+        job: { pagesAtOnce },
+      });
+      await run.done;
+      expect(run.fetcher.shots).toHaveLength(9);
+      expect(run.fetcher.most).toBe(pagesAtOnce);
+    }
+  });
+
+  it("takes none on a replayed run, which has nothing to render them", async () => {
+    const run = check(shots(OTHER), { noPictures: true });
+    await run.done;
+    expect(run.happened).toEqual(["readings", "completed"]);
+  });
+});
+
+describe("a screenshot that could not be taken", () => {
+  it("is reported as a page that did not open, asked for once, and the rest go on", async () => {
+    const run = check(shots(OTHER, ANOTHER), {
+      picture: (url) =>
+        url === OTHER
+          ? Promise.reject(
+              new FetchFailed(url, new Error("status=502 bytes=0"), 502, 1),
+            )
+          : taken(),
+    });
+    await run.done;
+    const failures = run.failures();
+    expect(failures).toHaveLength(1);
+    expect(Object.keys(failures[0] ?? {}).sort()).toEqual([
+      "detail",
+      "reason",
+      "runtime_version",
+      "source_url",
+    ]);
+    expect(failures[0]).toMatchObject({
+      source_url: OTHER,
+      reason: "page_not_opened",
+    });
+    expect(failures[0]?.["detail"]).toContain("status=502");
+    expect(run.fetcher.shots.filter((s) => s.url === OTHER)).toHaveLength(1);
+    expect(run.pictures().map((p) => p["source_url"])).toEqual([ANOTHER]);
+    expect(run.events().at(-1)?.["type"]).toBe("completed");
+  });
+
+  it("is reported as not saved where the gateway refuses it, and the rest go on", async () => {
+    const run = check(shots(OTHER, ANOTHER), {
+      answer: ({ route, body }) =>
+        route === "captures" && body["source_url"] === OTHER
+          ? new Response("the size is not the bytes'", { status: 400 })
+          : undefined,
+    });
+    await run.done;
+    expect(run.failures()).toEqual([
+      expect.objectContaining({
+        source_url: OTHER,
+        reason: "not_saved",
+        detail: "the size is not the bytes'",
+      }),
+    ]);
+    expect(run.fetcher.shots).toHaveLength(2);
+    expect(run.events().at(-1)?.["type"]).toBe("completed");
+  });
+
+  for (const [what, status] of [
+    ["does not know the route", 404],
+    ["is not answering", 503],
+  ] as const) {
+    it(`ends the pictures, not the check, when the gateway ${what}`, async () => {
+      const run = check(shots(OTHER, ANOTHER, `${OTHER}1`), {
+        answer: ({ route }) =>
+          route === "events" ? undefined : new Response("no", { status }),
+      });
+      const result = await run.done;
+      expect(run.fetcher.shots).toHaveLength(1);
+      expect(run.failures()).toEqual([]);
+      expect(run.log.filter((l) => /no more screenshots/.test(l))).toHaveLength(
+        1,
+      );
+      expect(run.events().at(-1)?.["type"]).toBe("completed");
+      expect(result.undelivered).toBe(0);
+    });
+  }
+
+  it("says it once however many were under way", async () => {
+    const run = check(shots(OTHER, ANOTHER, `${OTHER}1`, `${OTHER}2`), {
+      job: { pagesAtOnce: 3 },
+      answer: ({ route }) =>
+        route === "events" ? undefined : new Response("no", { status: 404 }),
+    });
+    await run.done;
+    expect(run.fetcher.shots).toHaveLength(3);
+    expect(run.log.filter((l) => /no more screenshots/.test(l))).toHaveLength(
+      1,
+    );
+  });
+
+  it("ends the pictures too when it is a failure the gateway does not take", async () => {
+    const run = check(shots("https://www.newegg.com/p/pl?d=x", OTHER), {
+      answer: ({ route }) =>
+        route === "events" ? undefined : new Response("no", { status: 404 }),
+    });
+    await run.done;
+    expect(run.fetcher.shots).toEqual([]);
+    expect(run.events().at(-1)?.["type"]).toBe("completed");
+  });
+
+  it("is not told where our account was refused: the page was never answered", async () => {
+    const run = check(shots(OTHER, ANOTHER), {
+      picture: (url) => {
+        run.fetcher.accountRefused = true;
+        return Promise.reject(new FetchFailed(url, null, 401, 1));
+      },
+    });
+    await run.done;
+    expect(run.fetcher.shots).toHaveLength(1);
+    expect(run.failures()).toEqual([]);
+    expect(run.events().at(-1)?.["type"]).toBe("completed");
+  });
+});
+
+describe("no picture is taken before every reading is filed", () => {
+  it("takes none when the gateway refused a batch of readings", async () => {
+    const run = check(shots(OTHER), {
+      answer: ({ body }) =>
+        body["type"] === "readings"
+          ? new Response("bad shape", { status: 400 })
+          : undefined,
+    });
+    await run.done;
+    expect(run.fetcher.shots).toEqual([]);
+    expect(run.events().at(-1)?.["type"]).toBe("error");
+  });
+});
+
+/**
+ * 🔴 The proxy says nothing of where a page landed after a redirect, so the
+ * address itself and what the page said when it was read are the guard.
+ */
+describe("a picture is only ever of a product page in the store's US store", () => {
+  const ASIN = "B0BFGB2D2Z";
+  it.each([
+    [
+      "the store's own redirect",
+      `https://www.amazon.com/gp/redirect.html/dp/${ASIN}?location=https://elsewhere.example/`,
+    ],
+    ["another country's store", `https://www.amazon.co.uk/dp/${ASIN}`],
+    ["a look-alike host", `https://www.amazon.com.evil.example/dp/${ASIN}`],
+    ["a port", `https://www.amazon.com:8443/dp/${ASIN}`],
+    ["a user name", `https://www.amazon.com@evil.example/dp/${ASIN}`],
+    ["http", `http://www.amazon.com/dp/${ASIN}`],
+    ["a search", `https://www.amazon.com/s?k=${ASIN}`],
+    ["no address", "not an address"],
+  ])("%s is reported and never opened", async (_what, url) => {
+    const run = check(shots(url), {
+      job: {
+        retailerSlug: "amazon",
+        listings: [
+          { itemId: ASIN, url: `https://www.amazon.com/dp/${ASIN}?th=1` },
+        ],
+      },
+      pages: new Map([
+        [
+          `https://www.amazon.com/dp/${ASIN}?th=1`,
+          raw("amazon-pdp-gtin-labelled"),
+        ],
+      ]),
+    });
+    await run.done;
+    expect(run.fetcher.shots).toEqual([]);
+    expect(run.failures()).toEqual([
+      expect.objectContaining({
+        source_url: url,
+        reason: "page_not_opened",
+        detail: "not the address of a product page in the store's US store",
+      }),
+    ]);
+    expect(run.events().at(-1)?.["type"]).toBe("completed");
+  });
+
+  it.each([
+    ["another country's store", raw("newegg-pdp-new-zealand"), /NZL/],
+    ["a search page", raw("search-many-results"), /no product detail/],
+    ["another product's page", raw("pdp-barcode-14"), /another product's page/],
+  ])(
+    "a page this check read as %s is reported, with no picture of it",
+    async (_what, body, why) => {
+      const run = check(shots(MOUNT, WHEEL), {
+        pages: new Map([
+          [MOUNT, body],
+          [WHEEL, SAVED.get(WHEEL) ?? ""],
+        ]),
+      });
+      await run.done;
+      expect(run.fetcher.shots.map((s) => s.url)).toEqual([WHEEL]);
+      const [failure, ...rest] = run.failures();
+      expect(rest).toEqual([]);
+      expect(failure).toMatchObject({
+        source_url: MOUNT,
+        reason: "page_not_opened",
+      });
+      expect(failure?.["detail"]).toMatch(
+        /^did not open as a product page in the store's US store/,
+      );
+      expect(failure?.["detail"]).toMatch(why);
+    },
+  );
+
+  it("CONTROL: a product page whose price could not be read is pictured", async () => {
+    const wheel = SAVED.get(WHEEL) ?? "";
+    const priceless = wheel.replace(/"FinalPrice":[\d.]+/g, '"FinalPrice":0');
+    expect(priceless).not.toBe(wheel);
+    const run = check(shots(WHEEL), {
+      pages: new Map([...SAVED, [WHEEL, priceless]]),
+    });
+    await run.done;
+    expect(JSON.stringify(run.events()[0])).toContain("unreadable-offer: ");
+    expect(run.pictures().map((p) => p["source_url"])).toEqual([WHEEL]);
+  });
+
+  it("a page that has gone is reported, with no picture of it", async () => {
+    const run = check(shots(MOUNT), {
+      pages: new Map([[WHEEL, SAVED.get(WHEEL) ?? ""]]),
+    });
+    await run.done;
+    expect(run.fetcher.shots).toEqual([]);
+    expect(run.failures()).toHaveLength(1);
+  });
+});
+
+describe("a product page's address, at each store", () => {
+  it.each([
+    [amazonAdapter, "https://www.amazon.com/dp/B0BFGB2D2Z"],
+    [
+      amazonAdapter,
+      "https://www.amazon.com/MSI-B850/dp/B0DQX5K8ZT/ref=sr_1_1?th=1",
+    ],
+    [amazonAdapter, "https://www.amazon.com/gp/product/B0DQX5K8ZT"],
+    [amazonAdapter, "https://www.amazon.com/-/es/MSI-B850/dp/B0DQX5K8ZT"],
+    [neweggAdapter, "https://www.newegg.com/p/1W7-00T2-01021"],
+    [neweggAdapter, "https://www.newegg.com/msi-b850/p/N82E16813144700?Item=9"],
+    [
+      bestbuyAdapter,
+      "https://www.bestbuy.com/product/msi-b850/J3K7GQ1234/sku/6612345",
+    ],
+    [
+      bestbuyAdapter,
+      "https://www.bestbuy.com/site/msi-b850/6612345.p?skuId=6612345",
+    ],
+    [
+      bhAdapter,
+      "https://www.bhphotovideo.com/c/product/1866789-REG/msi_b850.html",
+    ],
+    [costcoAdapter, "https://www.costco.com/p/-/msi-b850/4000312345"],
+    [costcoAdapter, "https://www.costco.com/msi-b850.product.4000312345.html"],
+  ])("%# is one", (reader, url) => {
+    expect(isProductAddress(url, reader)).toBe(true);
+  });
+
+  it.each([
+    [amazonAdapter, "https://www.amazon.com/gp/redirect.html/dp/B0BFGB2D2Z"],
+    [amazonAdapter, "https://www.amazon.com/b?node=172500"],
+    [neweggAdapter, "https://www.newegg.com/p/pl?d=812348010547"],
+    [neweggAdapter, "https://www.newegg.com/global/uk-en/msi/p/N82E16813144"],
+    [bestbuyAdapter, "https://www.bestbuy.com/site/searchpage.jsp?st=msi"],
+    [bhAdapter, "https://www.bhphotovideo.com/c/search?q=msi"],
+    [costcoAdapter, "https://www.costco.com/motherboards.html"],
+  ])("%# is none", (reader, url) => {
+    expect(isProductAddress(url, reader)).toBe(false);
+  });
+
+  /** 🔴 A rule stricter than the stores would refuse a page we pair with. */
+  it("is what every listing on the saved search pages has", () => {
+    const listed = [
+      [neweggAdapter, "search-many-results"],
+      [amazonAdapter, "amazon-search-results"],
+      [bestbuyAdapter, "bestbuy-search-part-number"],
+      [bhAdapter, "bh-search-text-m310"],
+    ] as const;
+    for (const [reader, page] of listed) {
+      const found = reader.parseSearchResults(raw(page)) ?? [];
+      expect(found.length).toBeGreaterThan(0);
+      for (const { url } of found) {
+        expect([url, isProductAddress(url, reader)]).toEqual([url, true]);
+      }
+    }
+    const sitemap = gunzipSync(
+      readFileSync(
+        fileURLToPath(
+          new URL("./raw/costco-sitemap-p-mod-full.xml.gz", import.meta.url),
+        ),
+      ),
+    ).toString("utf8");
+    const products = parseSitemap(sitemap) ?? [];
+    expect(products.length).toBeGreaterThan(1000);
+    expect(
+      products.filter(({ url }) => !isProductAddress(url, costcoAdapter)),
+    ).toEqual([]);
+  });
+});
+
+describe("a check stopped while it takes pictures", () => {
+  it("takes no more, tells nothing of the rest, and completes: its readings are filed", async () => {
+    const clock = new FakeClock();
+    const stop = new StopSwitch(clock);
+    const run = check(shots(OTHER, ANOTHER), {
+      clock,
+      stop,
+      picture: () => {
+        stop.request();
+        return new Promise(() => undefined);
+      },
+    });
+    await stop.asked;
+    await settle();
+    await clock.advance(SHUTDOWN.inFlightMs - 1);
+    expect(run.isDone()).toBe(false);
+    await clock.advance(1);
+    const result = await run.done;
+    expect(run.fetcher.shots).toHaveLength(1);
+    expect(run.pictures()).toEqual([]);
+    expect(run.failures()).toEqual([]);
+    expect(run.happened.at(-1)).toBe("completed");
+    expect(result.stopped).toBe(false);
+  });
+
+  it("keeps the picture under way when it arrives in time, and asks for no other", async () => {
+    const clock = new FakeClock();
+    const stop = new StopSwitch(clock);
+    const run = check(shots(OTHER, ANOTHER), {
+      clock,
+      stop,
+      picture: () => {
+        stop.request();
+        return taken();
+      },
+    });
+    await run.done;
+    expect(run.pictures().map((p) => p["source_url"])).toEqual([OTHER]);
+    expect(run.fetcher.shots).toHaveLength(1);
+    expect(run.happened.at(-1)).toBe("completed");
+  });
+
+  it("posts nothing after it completed, even when the picture arrives late", async () => {
+    const clock = new FakeClock();
+    const stop = new StopSwitch(clock);
+    const run = check(shots(OTHER), {
+      clock,
+      stop,
+      picture: () => {
+        stop.request();
+        return new Promise((resolve) =>
+          clock.after(22_000, () => resolve({ bytes: PNG, attempts: 1 })),
+        );
+      },
+    });
+    await stop.asked;
+    await settle();
+    await clock.advance(SHUTDOWN.inFlightMs);
+    await run.done;
+    await clock.advance(5_000);
+    await settle();
+    expect(run.happened.at(-1)).toBe("completed");
+    expect(run.pictures()).toEqual([]);
+  });
+});
+
+describe("what a job says of its screenshots", () => {
+  const parse = (captures?: unknown) =>
+    parseReadJob(
+      { ...DEFAULT_JOB, ...(captures === undefined ? {} : { captures }) },
+      READ_RUN,
+    ).captures;
+
+  it("is none when it names none", () => {
+    expect(parse()).toEqual([]);
+    expect(parse(null)).toEqual([]);
+  });
+
+  it("never fails the read: what cannot be read is left out, a page named twice is taken once", () => {
+    expect(parse("all")).toEqual([]);
+    expect(
+      parse([null, {}, { url: 7 }, { url: "" }, ...shots(OTHER, MOUNT, OTHER)]),
+    ).toEqual([OTHER, MOUNT]);
+  });
+
+  it("is held to the most a check may have", () => {
+    const many = Array.from(
+      { length: MAX_SCREENSHOTS_PER_JOB + 5 },
+      (_, i) => `${OTHER}${i}`,
+    );
+    expect(MAX_SCREENSHOTS_PER_JOB).toBe(200);
+    expect(parse(shots(...many))).toEqual(many.slice(0, 200));
+  });
+});
+
+describe("one picture, one request", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  const failing = () => {
+    let sent = 0;
+    vi.stubGlobal("fetch", () => {
+      sent++;
+      return Promise.resolve(new Response("", { status: 502 }));
+    });
+    const fetcher = new LiveFetcher({
+      ...LIVE_DEFAULTS,
+      apiKey: "k",
+      zone: "z",
+      cacheDir: tmpdir(),
+      throttleDelayMs: 0,
+    });
+    return { fetcher, sent: () => sent };
+  };
+
+  it("is asked for once when once is what it was given, through the meter too", async () => {
+    for (const wrap of [
+      (f: LiveFetcher): Fetcher => f,
+      (f: LiveFetcher): Fetcher => new RequestMeter(f),
+    ]) {
+      const { fetcher, sent } = failing();
+      await expect(
+        wrap(fetcher).fetchScreenshot?.(OTHER, neweggAdapter.fetchProfile, 1),
+      ).rejects.toThrow(FetchFailed);
+      expect(sent()).toBe(1);
+    }
+  });
+
+  it("CONTROL: a look-up's evidence is still asked for three times", async () => {
+    const { fetcher, sent } = failing();
+    await expect(fetcher.fetchScreenshot(OTHER)).rejects.toThrow(FetchFailed);
+    expect(sent()).toBe(3);
+  });
+
+  it("a refusal of our account on that one request is noted", async () => {
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(new Response("", { status: 401 })),
+    );
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const fetcher = new LiveFetcher({
+      ...LIVE_DEFAULTS,
+      apiKey: "k",
+      zone: "z",
+      cacheDir: tmpdir(),
+    });
+    await expect(
+      fetcher.fetchScreenshot(OTHER, undefined, 1),
+    ).rejects.toThrow();
+    expect(fetcher.accountRefused).toBe(true);
+    vi.restoreAllMocks();
+  });
+});

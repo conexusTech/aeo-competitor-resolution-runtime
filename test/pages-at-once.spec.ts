@@ -26,6 +26,7 @@ import { runDispatchedJob } from "../src/queue-run.js";
 import { runReadJob, type ReadRunPort } from "../src/read-run.js";
 import { GatewayReporter } from "../src/reporting/reporter.js";
 import { RUN_DEFAULTS, runList } from "../src/run.js";
+import { NO_PICTURES } from "./no-pictures.js";
 
 /**
  * A competitor is never read more pages at once than its own limit.
@@ -106,6 +107,7 @@ function reader(limit: number): ListingReader & CategoryReading {
     categoryReader: null,
     slug: "fake",
     hosts: ["r.test"],
+    productPath: /^\/p\//,
     pacing: { pagesAtOnce: limit },
     fetchProfile: { country: null, timeoutMs: null },
     readListingPage: () => ({
@@ -280,6 +282,8 @@ describe("a resolution run is never read more pages at once than its limit", () 
 
 describe("a read run is never read more pages at once than its limit", () => {
   class Port implements ReadRunPort {
+    readonly postCapture = NO_PICTURES.postCapture;
+    readonly postCaptureFailed = NO_PICTURES.postCaptureFailed;
     constructor(private readonly job: ReadJob) {}
     fetchJob(): Promise<ReadJob> {
       return Promise.resolve(this.job);

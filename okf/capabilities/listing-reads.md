@@ -38,6 +38,11 @@ The job may also carry `pagesAtOnce`, the competitor's figure from the
 gateway's retailer registry. Absent or `null`, the reader's own applies.
 Either is held to at most 4.
 
+It may carry `captures`, `[{ "url": "…" }]`: up to 200 pages to take one screenshot
+of. A check's last batch has the whole check's, so a page may be none of the job's
+`listings`, and a job fetched again names none. Unlike every other field, one that
+cannot be read is left out rather than refused.
+
 **Out.** `POST /runtime/insights/reads/:readRunId/events`, Basic auth, the same
 status contract as a resolution run's callback. Three event types, each carrying
 `runtime_version` and `requests_spent` (what this container has bought so far,
@@ -49,6 +54,11 @@ organization or a list:
 | `readings` | `readings`: up to 250 |
 | `completed` | nothing more |
 | `error` | `message`, and `context: { "reason": "account_refused" }` when that is why |
+
+Each page of `captures` gives one more post, `source_url` exactly as the job gave it:
+`…/captures` with the picture (`format` `png`, `captured_at`, `byte_size`, `sha256`,
+`content_base64`), or `…/captures/failed` with `reason` `page_not_opened` or
+`not_saved`, and `detail`.
 
 **A reading** is one of three shapes, and `pageFound` tells them apart:
 
@@ -396,6 +406,36 @@ and T-9 (filing). The runtime is built against them.
 - AND a page that names neither is read as it always was
 
 **Checked by:** listing-reads-foreign-shop-is-a-failed-reading
+
+#### Scenario: A daily check takes its chosen screenshots last, one request each
+- GIVEN a read job that names pages to take a screenshot of, some of them read by an earlier batch
+- WHEN every reading is filed
+- THEN each page is asked for once, never again, no more at once than the store's pages, and its picture or its failure is posted as it happens
+- AND the check then completes, and says what the pictures cost
+- AND none is taken when a reading could not be filed, or on a replayed run
+
+**Checked by:** listing-reads-screenshots-last-and-once, listing-reads-screenshots-job-is-tolerant
+
+#### Scenario: A screenshot never fails a read
+- GIVEN a check taking its screenshots
+- WHEN one could not be opened, or the gateway refuses it
+- THEN that one is reported with its reason and the rest go on
+- AND a gateway answering 404, or still failing after the resends every report gets, ends the pictures, with one log line, and the check completes
+- AND a stop from the cluster, or our account being refused, ends them too: the pages not asked for are told of by nobody, so the next check chooses them again
+
+**Checked by:** listing-reads-screenshot-failure-is-told, listing-reads-screenshots-end-quietly
+
+#### Scenario: A page is pictured only as a product's in the store's US store
+- GIVEN a page to take a screenshot of
+- WHEN its address is not a product page's on the store's own US host, or this job read it and it was another country's store, no product page, gone, or another product's
+- THEN it is reported as not opened, and no picture is asked for
+- AND a product page whose price could not be read is pictured
+
+⚠️ The proxy does not say where a page landed after a redirect, and a picture cannot be
+asked. So the address and this job's own reading are the guard: a page an earlier batch
+read has its address checked and nothing more.
+
+**Checked by:** listing-reads-screenshot-only-of-a-product-page, listing-reads-product-addresses
 
 #### Scenario: Reading changes nothing about resolution
 - GIVEN the 53-row replay of the launch retailer

@@ -25,9 +25,10 @@
  * would quadruple its reads and its run time.
  *
  * ── What read mode does NOT do ────────────────────────────────────────
- * No search, no probe and no capture. A listing whose page has gone or no
- * longer agrees with its pairing is re-resolved by its own organization's run,
- * in the gateway's filing; nothing here decides that.
+ * No search and no probe. A listing whose page has gone or no longer agrees
+ * with its pairing is re-resolved by its own organization's run, in the
+ * gateway's filing; nothing here decides that. The screenshots a job names are
+ * taken last, by `takeDailyScreenshots`.
  *
  * ── A failure is a failure ────────────────────────────────────────────
  * 🔴 **A page that could not be fetched, or came back as something other than a
@@ -46,7 +47,11 @@
  */
 
 import { SYSTEM_CLOCK, type Clock } from "./clock.js";
-import { isOwnHostUrl } from "./own-hosts.js";
+import {
+  takeDailyScreenshots,
+  type ScreenshotPort,
+} from "./daily-screenshots.js";
+import { isOwnHostUrl, isProductAddress } from "./own-hosts.js";
 import {
   MAX_PAGES_AT_ONCE,
   pagesAtOnce,
@@ -65,6 +70,7 @@ import {
 } from "./category-walk.js";
 import {
   AccountRefused,
+  describeFailure,
   FetchFailed,
   isAccountRefusal,
   isThrottled,
@@ -248,7 +254,7 @@ export type ListingReading =
   PageReading | CategoryPageReading | GoneReading | FailedReading;
 
 /** What a read run tells the gateway, and what it asks it. */
-export interface ReadRunPort {
+export interface ReadRunPort extends ScreenshotPort {
   fetchJob(): Promise<ReadJob>;
   /**
    * @param requestsSpent Every attempt sent so far, a running total.
@@ -368,9 +374,7 @@ async function attemptListing(
     readAt = result.fetchedAt ?? now();
   } catch (error) {
     if (!(error instanceof FetchFailed)) throw error;
-    const cause =
-      error.cause instanceof Error ? ` (${error.cause.message})` : "";
-    const detail = `${error.message}${cause}`;
+    const detail = describeFailure(error);
     if (error.status !== null && GONE_STATUSES.has(error.status)) {
       return {
         reading: gone(listing, now(), detail),
@@ -446,6 +450,36 @@ function readBody(
     priceSource: PRICE_SOURCE.productPage,
     category: page.category,
   };
+}
+
+const NOT_IN_US_STORE =
+  "did not open as a product page in the store's US store";
+
+/**
+ * Why a page's screenshot is not taken, or `null` when it may be.
+ *
+ * 🔴 A picture cannot be checked for what it shows, and the proxy does not say
+ * where the page landed. So its address must be a product page's, and where
+ * this job read the page, the page must have been that listing's own.
+ */
+function screenshotRefusal(
+  url: string,
+  reader: ListingReader,
+  read: { readonly itemId: string; readonly reading: ListingReading } | null,
+): string | null {
+  if (!isProductAddress(url, reader)) {
+    return "not the address of a product page in the store's US store";
+  }
+  if (read === null) return null;
+  const { itemId, reading } = read;
+  if (reading.failure !== null) {
+    return reading.failure.startsWith(READ_FAILURE.unreadableOffer)
+      ? null
+      : `${NOT_IN_US_STORE} (${reading.failure})`;
+  }
+  return reading.pageItemId === itemId
+    ? null
+    : `${NOT_IN_US_STORE}: it opened as another product's page`;
 }
 
 /** A listing priced from its card. */
@@ -1153,6 +1187,33 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
       ];
       await deps.client.reportError(problems.join("; "), spent(), delivered());
     } else {
+      const listings = new Map(
+        [...job.listings, ...categories.flatMap((c) => c.listings)].map(
+          ({ url, itemId }) => [url, itemId],
+        ),
+      );
+      const madeOf = new Map(readings.map((r) => [r.itemId, r]));
+      await takeDailyScreenshots(job.captures ?? [], {
+        client: deps.client,
+        reader,
+        fetcher: deps.fetcher,
+        refusalOf: (url) => {
+          const itemId = listings.get(url);
+          const reading = itemId === undefined ? undefined : madeOf.get(itemId);
+          return screenshotRefusal(
+            url,
+            reader,
+            itemId === undefined || reading === undefined
+              ? null
+              : { itemId, reading },
+          );
+        },
+        pagesAtOnce: concurrency,
+        now,
+        stop,
+        clock,
+        log,
+      });
       await deps.client.reportCompleted(spent(), delivered());
     }
     return ended(false, false);

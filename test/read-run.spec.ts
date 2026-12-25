@@ -62,6 +62,7 @@ import {
   type ListingReading,
   type ReadRunPort,
 } from "../src/read-run.js";
+import { NO_PICTURES } from "./no-pictures.js";
 
 /**
  * Read mode: the runtime reads pages it already knows, once each.
@@ -226,6 +227,8 @@ interface Sent {
 }
 
 class RecordingPort implements ReadRunPort {
+  readonly postCapture = NO_PICTURES.postCapture;
+  readonly postCaptureFailed = NO_PICTURES.postCaptureFailed;
   readonly sent: Sent[] = [];
   answerReadings: (batch: number) => ReportOutcome = () => ({
     kind: "applied",
@@ -1443,6 +1446,8 @@ describe("the read run's gateway client", () => {
       pagesAtOnce: null,
       // Nor any category: the read is exactly what it was before them.
       categories: [],
+      // Nor any page to take a screenshot of.
+      captures: [],
     });
   });
 
