@@ -957,11 +957,11 @@ With the `client_` code and 401, 402 or 407: status 401, account refused, nothin
 
 **Do**
 
-Run 1,200 items at two requests each; answer every request after the fourth 401, then the same with 402 and with a refusal wrapped in a 200. Separately, refuse the account on the last of two items.
+Run 1,200 items at two requests each; answer every request after the fourth 401, then the same with 402 and with a refusal wrapped in a 200. Separately, refuse the account on the last of two items; and, of two items whose pictures are taken, answer the first picture one 401 and then the picture, and every request from there on 401.
 
 **Expect**
 
-Seven requests in all. The two proven items are filed, then `error`: "Our page-reading service refused our account, so this run stopped. What it had not reached was not tried." — no vendor name and no counts; `context` exactly `{ reason: "account_refused" }`, `requests_spent` 7 and `pages_delivered` 4. The run throws, so the container exits 1, and the log says "2 of 1200 item(s)". On the last item: one filed, then `error`. 🔴 Mutation: taking items after the refusal turns this red.
+Seven requests in all. The two proven items are filed, then `error`: "Our page-reading service refused our account, so this run stopped. What it had not reached was not tried." — no vendor name and no counts; `context` exactly `{ reason: "account_refused" }`, `requests_spent` 7 and `pages_delivered` 4. The run throws, so the container exits 1, and the log says "2 of 1200 item(s)". On the last item: one filed, then `error`. One 401 at a picture: both items filed, both pictures kept, `completed`. From there on: the first filed, then `error`, after five requests. 🔴 Mutations: taking items after the refusal, and one 401 at a picture ending the run, each redden a named test.
 
 ### Check: dispatch-refused-account-leaves-cut-off-items-untried
 

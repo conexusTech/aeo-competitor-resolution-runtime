@@ -430,7 +430,8 @@ and T-9 (filing). The runtime is built against them.
 #### Scenario: A daily check takes its chosen screenshots last, one request each
 - GIVEN a read job that names pages to take a screenshot of, some of them read by an earlier batch
 - WHEN every reading is filed
-- THEN each page is asked for once, never again, no more at once than the store's pages, and its picture or its failure is posted as it happens
+- THEN each page is asked for once, no more at once than the store's pages, and its picture or its failure is posted as it happens
+- AND only a refusal of our account is asked again, as often as for a page, so that one such answer does not end the check
 - AND the check then completes, and says what the pictures cost
 - AND none is taken when a reading could not be filed, or on a replayed run
 

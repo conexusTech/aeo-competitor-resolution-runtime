@@ -210,7 +210,7 @@ the trail, and no reason for a second try. The finding says so in `stoppedAtLimi
 Outside it are the vendor's repeats of one page (three attempts), the one second try of a
 failed item, which is a look-up of its own, Costco's index, once a run, and the page kept
 as evidence of a finding (`Capturer`), one request more where it is a picture. So an item
-costs at most 12 pages, 20 at Newegg, times those attempts, and that picture, asked for once.
+costs at most 12 pages, 20 at Newegg, times those attempts, and that picture, asked for once unless our account is refused.
 The second try buys no page again that the first read: `ProbeMemory` holds every page read for an
 item, and its listing counts as opened; one its page said is no longer sold stays ruled out.
 Other items of the run use it where it showed another

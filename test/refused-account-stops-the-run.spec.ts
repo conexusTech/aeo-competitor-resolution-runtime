@@ -331,12 +331,42 @@ describe("a resolution run whose account is refused", () => {
       job: { capture: { enabled: true, budget: 5, format: "png" } },
       answer: (url, n) => (n <= 2 ? healthy(url) : 401),
     });
-    // The search, the page, and its picture asked for once.
-    expect(sent).toHaveLength(3);
+    // The search, the page, and its picture three times.
+    expect(sent).toHaveLength(5);
     expect(captures).toEqual([]);
     expect(filed(events)).toEqual(["SKU-0"]);
     expect(types(events)).toEqual(["resolutions", "completed"]);
     expect(error).toBeNull();
+  });
+
+  it("🔴 one refusal of a picture, then the picture, costs the run nothing", async () => {
+    const png = () => new Response(Buffer.from("89504e470d0a1a0a00", "hex"));
+    const { error, events, captures } = await resolve({
+      items: 2,
+      item: { capture: true },
+      job: { capture: { enabled: true, budget: 5, format: "png" } },
+      // Each item: a search, a page, its picture. The first is asked for twice.
+      answer: (url, n) =>
+        n === 3 ? 401 : n === 4 || n === 7 ? png() : healthy(url),
+    });
+    expect(error).toBeNull();
+    expect(sent).toHaveLength(7);
+    expect(filed(events)).toEqual(["SKU-0", "SKU-1"]);
+    expect(types(events).at(-1)).toBe("completed");
+    expect(captures).toHaveLength(2);
+  });
+
+  it("🔴 three in a row for a picture end it, as for a page: what is proven is filed", async () => {
+    const { events } = await resolve({
+      items: 2,
+      item: { capture: true },
+      job: { capture: { enabled: true, budget: 5, format: "png" } },
+      answer: (url, n) => (n <= 2 ? healthy(url) : 401),
+    });
+    expect(sent).toHaveLength(5);
+    expect(filed(events)).toEqual(["SKU-0"]);
+    expect(types(events)).toEqual(["resolutions", "error"]);
+    expect(last(events)["message"]).toBe(STOPPED);
   });
 
   it("🔴 makes no end-of-run retry, and files no failure for an item still owed one", async () => {

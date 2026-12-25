@@ -1624,11 +1624,11 @@ The batch ends as any stopped read does, "told to stop … 1 of 1", and the run 
 
 **Do**
 
-Read two listings and take a picture of one of them and of a page the job does not list. Take nine at one and at three pages at once. Have the gateway refuse the readings. Run it on a replay. Have the live fetcher fail a picture asked for once.
+Read two listings and take a picture of one of them and of a page the job does not list. Take nine at one and at three pages at once. Have the gateway refuse the readings. Run it on a replay. Have the live fetcher fail a picture asked for once with a 502, and with an empty 200; answer it one 401 or 402 and then the picture, or a 502; and three of them.
 
 **Expect**
 
-Readings, then picture and post, picture and post, then `completed`, whose requests count the pictures. Each post holds exactly the route's fields, `source_url` as given and the bytes' own hash. Never more at once than the figure. None after refused readings, none on a replay. One request, through the meter too; a look-up's evidence still gets three. 🔴 Mutations: asking as often as a look-up does, more at once, an undeclared field, and the meter or the live fetcher forgetting the number each redden a named test.
+Readings, then picture and post, picture and post, then `completed`, whose requests count the pictures. Each post holds exactly the route's fields, `source_url` as given and the bytes' own hash. Never more at once than the figure. None after refused readings, none on a replay. One request for the first two, through the meter too, and three where it was given no number. After one refusal two requests, the account not refused; after three, refused. 🔴 Mutations: asking again whatever failed, never asking again, the first refusal noted, more at once, an undeclared field, and the meter or the live fetcher forgetting the number each redden a named test.
 
 ### Check: listing-reads-screenshots-job-is-tolerant
 

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { amazonAdapter } from "../src/adapters/amazon.js";
 import { bestbuyAdapter } from "../src/adapters/bestbuy.js";
@@ -1069,21 +1069,68 @@ describe("one picture, one request", () => {
     expect(sent()).toBe(3);
   });
 
-  it("a refusal of our account on that one request is noted", async () => {
-    vi.stubGlobal("fetch", () =>
-      Promise.resolve(new Response("", { status: 401 })),
-    );
-    vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const fetcher = new LiveFetcher({
-      ...LIVE_DEFAULTS,
-      apiKey: "k",
-      zone: "z",
-      cacheDir: tmpdir(),
+  describe("🔴 only a refusal of our account is asked again", () => {
+    /** Answers in turn, the last for good. */
+    const answering = async (...answers: readonly (number | "png")[]) => {
+      let sent = 0;
+      vi.stubGlobal("fetch", () => {
+        const answer = answers[Math.min(sent++, answers.length - 1)] ?? 502;
+        return Promise.resolve(
+          answer === "png"
+            ? new Response(Buffer.from([...PNG, 0]))
+            : new Response("", { status: answer }),
+        );
+      });
+      const fetcher = new LiveFetcher({
+        ...LIVE_DEFAULTS,
+        apiKey: "k",
+        zone: "z",
+        cacheDir: tmpdir(),
+        throttleDelayMs: 0,
+      });
+      const kept = await fetcher.fetchScreenshot(OTHER, undefined, 1).then(
+        () => true,
+        () => false,
+      );
+      return { kept, sent, refused: fetcher.accountRefused };
+    };
+    beforeEach(() => {
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
     });
-    await expect(
-      fetcher.fetchScreenshot(OTHER, undefined, 1),
-    ).rejects.toThrow();
-    expect(fetcher.accountRefused).toBe(true);
-    vi.restoreAllMocks();
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it.each([401, 402])(
+      "one %i, then the picture: it is kept, and the account is not refused",
+      async (status) => {
+        expect(await answering(status, "png")).toEqual({
+          kept: true,
+          sent: 2,
+          refused: false,
+        });
+      },
+    );
+
+    it.each([401, 402])(
+      "three %is in a row: the account is refused",
+      async (status) => {
+        expect(await answering(status)).toEqual({
+          kept: false,
+          sent: 3,
+          refused: true,
+        });
+      },
+    );
+
+    it("any other failure ends it there, first or after one", async () => {
+      expect(await answering(502)).toMatchObject({ sent: 1, refused: false });
+      expect(await answering(200)).toMatchObject({ sent: 1, refused: false });
+      expect(await answering(401, 502)).toEqual({
+        kept: false,
+        sent: 2,
+        refused: false,
+      });
+    });
   });
 });

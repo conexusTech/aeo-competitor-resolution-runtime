@@ -276,11 +276,12 @@ another address meanwhile.
 - THEN no other is asked for, one log line says why, and the rest are counted as left out
 - AND those three are told as not opened, and a picture already on its way is kept
 - AND each picture is asked for once, and given up on after its store's own limit, or 180 seconds where the store has none
+- AND only a refusal of our account is asked again, three times in all: one such answer never costs the run its findings
 
 ⚠️ A run is read by one container after another, about an hour each, and each starts the
 count again: a vendor that is down costs each at most three pictures, and three more that
 were under way with four pages at once. A chosen product's picture is asked for once each
-time it is looked up.
+time it is looked up, but for a refusal of our account.
 
 **Checked by:** capture-ends-when-no-picture-comes
 

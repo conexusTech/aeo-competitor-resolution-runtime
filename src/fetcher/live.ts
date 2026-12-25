@@ -296,6 +296,10 @@ export class LiveFetcher implements Fetcher {
    * a throttle with a 200 and a short JSON error, which is why the page path
    * tests body length — but a TRUNCATED png is long, so length would accept a
    * corrupt image. Four bytes settle it.
+   *
+   * 🔴 **A refusal of our account is asked again whatever `attempts` says**, as
+   * often as a page is: noted, it ends the run, and one picture's single
+   * answer must not.
    */
   async fetchScreenshot(
     url: string,
@@ -317,7 +321,12 @@ export class LiveFetcher implements Fetcher {
     let lastError: unknown = null;
     let status: number | null = null;
     let sent = 0;
-    for (let attempt = 0; attempt < attempts; attempt++) {
+    const most = this.options.attempts;
+    for (
+      let attempt = 0;
+      attempt < attempts || (attempt < most && isAccountRefusal(status));
+      attempt++
+    ) {
       if (attempt > 0) await sleep(this.options.throttleDelayMs * attempt);
       this.failIfRefused(url, sent);
       status = null;
@@ -344,7 +353,7 @@ export class LiveFetcher implements Fetcher {
         );
         const read = await boundedBytes(response);
         status = statusOf(response);
-        if (attempt === attempts - 1) {
+        if (attempt === most - 1) {
           this.noteLastAnswer(response, read);
         }
         if (read === null) {
