@@ -25,6 +25,7 @@ export type BudgetAnswer =
 
 export class CaptureBudget {
   private used = 0;
+  private closed = false;
 
   constructor(
     private readonly limit: number,
@@ -38,7 +39,7 @@ export class CaptureBudget {
    */
   request(): BudgetAnswer {
     if (!this.enabled) return { kind: "disabled" };
-    if (this.used >= this.limit) {
+    if (this.closed || this.used >= this.limit) {
       return { kind: "exhausted", limit: this.limit };
     }
     this.used += 1;
@@ -60,11 +61,21 @@ export class CaptureBudget {
     if (this.used > 0) this.used -= 1;
   }
 
+  /**
+   * No more this run: the organization's own limit is spent, whatever is left
+   * of this one. ⚠️ A flag, because a capture under way may still be refunded.
+   */
+  close(): void {
+    this.closed = true;
+  }
+
   get spent(): number {
     return this.used;
   }
 
   get remaining(): number {
-    return this.enabled ? Math.max(this.limit - this.used, 0) : 0;
+    return this.enabled && !this.closed
+      ? Math.max(this.limit - this.used, 0)
+      : 0;
   }
 }

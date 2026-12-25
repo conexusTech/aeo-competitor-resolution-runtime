@@ -768,3 +768,17 @@ Run three chosen items with a budget of 1, with a budget of 3, and with a budget
 **Expect**
 
 `captures_skipped` 2 on `completed`; 0 on `completed`; 1 on `yielded`. The refused one is over the budget, not failed, and is not told. 🔴 Mutations: the count left off either event, and the spent limit called a failure, each redden a named test.
+
+### Check: capture-spent-limit-buys-no-more
+
+**Requirement:** Once the organization's limit is spent, a run buys no more screenshots
+**Surface:** `Capturer.offer`, `CaptureBudget.close`
+**Automated:** `test/a-failed-screenshot-is-told.spec.ts`
+
+**Do**
+
+Offer four chosen pages with a budget of 10. Refuse the first picture with a 400 and every one after it with `INSIGHTS_CAPTURE_QUOTA_EXHAUSTED`.
+
+**Expect**
+
+Two pictures bought. Three counted as left out; the first told as not saved. 🔴 Mutations: the refusal not ending them, any refusal ending them, and the budget still saying it has some left each redden a named test.

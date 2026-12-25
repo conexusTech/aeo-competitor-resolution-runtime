@@ -202,6 +202,37 @@ describe("the capturer tells of a chosen screenshot that failed", () => {
     expect(capturer.leftOut).toBe(1);
   });
 
+  it("🔴 and buys no other: every picture after it would be refused too", async () => {
+    const bought: string[] = [];
+    const fetcher = {
+      ...shooting(),
+      fetchScreenshot: (url: string) => {
+        bought.push(url);
+        return Promise.resolve({ bytes: PNG, attempts: 1 });
+      },
+    };
+    let posted = 0;
+    const { capturer, told } = await build({
+      fetcher,
+      upload: () =>
+        Promise.resolve(
+          ++posted === 1
+            ? { kind: "refused", detail: "status 400: not this one" }
+            : {
+                kind: "refused",
+                detail: `status 429: {"code":"${CAPTURE_QUOTA_EXHAUSTED}"}`,
+              },
+        ),
+    });
+    for (const sku of ["A", "B", "C", "D"]) {
+      await capturer.offer(found(sku, `${PAGE}?Item=${sku}`));
+    }
+    expect(bought).toEqual([`${PAGE}?Item=A`, `${PAGE}?Item=B`]);
+    expect(capturer.leftOut).toBe(3);
+    expect(capturer.remaining).toBe(0);
+    expect(told.map((f) => f.clientSku)).toEqual(["A"]);
+  });
+
   it("🔴 an older gateway's 404 is logged once, and the next failure is still told", async () => {
     const gone: ReportOutcome = { kind: "run-gone", detail: "no such route" };
     const { capturer, told, log } = await build({

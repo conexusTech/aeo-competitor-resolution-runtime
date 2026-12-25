@@ -372,6 +372,11 @@ export class Capturer {
 
     if (outcome.kind !== "stored") {
       this.budget.refund();
+      // 🔴 The organization's own limit, spent since the job was built: a budget
+      // that ran out, not a screenshot that went wrong, and every picture bought
+      // after this one would be refused too.
+      const limitSpent = outcome.detail.includes(CAPTURE_QUOTA_EXHAUSTED);
+      if (limitSpent) this.budget.close();
       this.log(
         `capture failed for ${resolution.clientSku} (${url}): ` +
           `${outcome.detail}`,
@@ -379,11 +384,7 @@ export class Capturer {
       return this.remember({
         clientSku: resolution.clientSku,
         barcode: resolution.barcode,
-        // The organization's own limit, spent since the job was built: a
-        // budget that ran out, not a screenshot that went wrong.
-        state: outcome.detail.includes(CAPTURE_QUOTA_EXHAUSTED)
-          ? "skipped_quota"
-          : "failed",
+        state: limitSpent ? "skipped_quota" : "failed",
         sourceUrl: url,
         storageKey: null,
         byteSize: artifact.byteSize,

@@ -240,6 +240,14 @@ raise a budget that was never the reason.
 
 **Checked by:** capture-left-out-is-counted
 
+#### Scenario: Once the organization's limit is spent, a run buys no more screenshots
+- GIVEN a run with chosen items left, and the gateway refusing a picture because the organization's limit is spent
+- WHEN the next chosen item is offered
+- THEN no picture of it is asked for, and it is counted as left out
+- AND a picture refused for any other reason ends nothing
+
+**Checked by:** capture-spent-limit-buys-no-more
+
 ## What this capability does NOT claim
 
 🔑 **It produces an image, and the sentence here said the opposite until
