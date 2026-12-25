@@ -344,9 +344,14 @@ describe("a screenshot that could not be taken", () => {
     expect(run.events().at(-1)?.["type"]).toBe("completed");
   });
 
+  const ends = (log: readonly string[]): string[] =>
+    log.filter((line) => /no more screenshots/.test(line));
+
   for (const [what, status] of [
     ["does not know the route", 404],
     ["is not answering", 503],
+    ["does not know us", 401],
+    ["does not let us", 403],
   ] as const) {
     it(`ends the pictures, not the check, when the gateway ${what}`, async () => {
       const run = check(shots(OTHER, ANOTHER, `${OTHER}1`), {
@@ -356,13 +361,55 @@ describe("a screenshot that could not be taken", () => {
       const result = await run.done;
       expect(run.fetcher.shots).toHaveLength(1);
       expect(run.failures()).toEqual([]);
-      expect(run.log.filter((l) => /no more screenshots/.test(l))).toHaveLength(
-        1,
-      );
+      expect(ends(run.log)).toEqual([
+        expect.stringContaining(`status ${status}`),
+      ]);
       expect(run.events().at(-1)?.["type"]).toBe("completed");
       expect(result.undelivered).toBe(0);
     });
   }
+
+  it("🔴 ends the pictures when two in a row are refused as wrong, each told", async () => {
+    const run = check(shots(OTHER, ANOTHER, `${OTHER}1`, `${OTHER}2`), {
+      answer: ({ route }) =>
+        route === "captures" ? new Response("no", { status: 400 }) : undefined,
+    });
+    await run.done;
+    expect(run.fetcher.shots).toHaveLength(2);
+    expect(run.failures().map((f) => f["reason"])).toEqual([
+      "not_saved",
+      "not_saved",
+    ]);
+    expect(ends(run.log)).toEqual([expect.stringContaining("status 400")]);
+    expect(run.events().at(-1)?.["type"]).toBe("completed");
+  });
+
+  it("goes on where the one after a refused one is kept", async () => {
+    const run = check(shots(OTHER, ANOTHER, `${OTHER}1`, `${OTHER}2`), {
+      answer: ({ route, body }) =>
+        route === "captures" &&
+        [OTHER, `${OTHER}1`].includes(String(body["source_url"]))
+          ? new Response("no", { status: 400 })
+          : undefined,
+    });
+    await run.done;
+    expect(run.fetcher.shots).toHaveLength(4);
+    expect(ends(run.log)).toEqual([]);
+  });
+
+  it("🔴 ends the pictures when the gateway refuses to be told of a failure", async () => {
+    const run = check(shots(OTHER, ANOTHER), {
+      picture: (url) => Promise.reject(new FetchFailed(url, null, 502, 1)),
+      answer: ({ route }) =>
+        route === "captures/failed"
+          ? new Response("no", { status: 400 })
+          : undefined,
+    });
+    await run.done;
+    expect(run.fetcher.shots).toHaveLength(1);
+    expect(ends(run.log)).toEqual([expect.stringContaining("status 400")]);
+    expect(run.events().at(-1)?.["type"]).toBe("completed");
+  });
 
   it("says it once however many were under way", async () => {
     const run = check(shots(OTHER, ANOTHER, `${OTHER}1`, `${OTHER}2`), {
@@ -372,9 +419,7 @@ describe("a screenshot that could not be taken", () => {
     });
     await run.done;
     expect(run.fetcher.shots).toHaveLength(3);
-    expect(run.log.filter((l) => /no more screenshots/.test(l))).toHaveLength(
-      1,
-    );
+    expect(ends(run.log)).toHaveLength(1);
   });
 
   it("ends the pictures too when it is a failure the gateway does not take", async () => {

@@ -1619,11 +1619,11 @@ Fail one picture of two; have the gateway answer 400 to one of two.
 
 **Do**
 
-Answer the picture routes 404, then 503, at one page and at three at once. Refuse our account at a picture. Stop the container during a picture that arrives at once, late, or never.
+Answer the picture routes 401, 403, 404 and 503, at one page and at three at once. Refuse every picture with a 400; refuse the first and the third of four; refuse a failure report with a 400. Refuse our account at a picture. Stop the container during a picture that arrives at once, late, or never.
 
 **Expect**
 
-No picture asked for after the answer, one log line, `completed`. Nothing told of a page our account's refusal cut off. After a stop: the one under way is posted if it arrives in 20 seconds, no other is asked for, and nothing is posted after `completed`. 🔴 Mutations: going on after the answer, a line for each, the refusal told as the page's, the stop ignored and a late picture posted each redden a named test.
+No picture asked for after the answer, one log line with its status, `completed`. After two 400s in a row none either, and both are told `not_saved`; with a kept one between them all four are asked for. Nothing told of a page our account's refusal cut off. After a stop: the one under way is posted if it arrives in 20 seconds, no other is asked for, and nothing is posted after `completed`. 🔴 Mutations: going on after the answer, a 401 taken as that page's, the first 400 ending them, two apart ending them, a refused failure report passed over, a line for each, the refusal told as the page's, the stop ignored and a late picture posted each redden a named test.
 
 ### Check: listing-reads-screenshot-only-of-a-product-page
 

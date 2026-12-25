@@ -55,20 +55,25 @@ export async function takeDailyScreenshots(
   let failed = 0;
   /** Set when the gateway takes no more, or the check is over. */
   let over = false;
+  /** Pictures refused as wrong (400), one after another. */
+  let wrongInARow = 0;
   const mayGoOn = (): boolean =>
     !over && deps.stop.askedAt === null && fetcher.accountRefused !== true;
 
-  /** The gateway's answer: whether it took what it was sent. */
-  const heard = (outcome: ReportOutcome): boolean => {
-    if (outcome.kind === "applied") return true;
-    if (outcome.kind !== "refused" && !over) {
-      over = true;
-      log(
-        `no more screenshots in this check: the gateway did not take one ` +
-          `(${outcome.kind}: ${outcome.detail})`,
-      );
-    }
-    return false;
+  /** An answer every other picture would get too: said once. */
+  const end = (answer: Exclude<ReportOutcome, { kind: "applied" }>): void => {
+    if (over) return;
+    over = true;
+    const status =
+      answer.kind === "refused"
+        ? `status ${answer.status}: `
+        : answer.kind === "run-gone"
+          ? "status 404: "
+          : "";
+    log(
+      `no more screenshots in this check: the gateway did not take one ` +
+        `(${status}${answer.detail})`,
+    );
   };
 
   const tell = async (
@@ -77,7 +82,12 @@ export async function takeDailyScreenshots(
     detail: string,
   ): Promise<void> => {
     failed++;
-    heard(await client.postCaptureFailed({ sourceUrl, reason, detail }));
+    const answer = await client.postCaptureFailed({
+      sourceUrl,
+      reason,
+      detail,
+    });
+    if (answer.kind !== "applied") end(answer);
   };
 
   const picture = async (url: string): Promise<void> => {
@@ -94,7 +104,7 @@ export async function takeDailyScreenshots(
       return;
     }
     if (over) return;
-    const outcome = await client.postCapture(
+    const answer = await client.postCapture(
       artifactFrom({
         sourceUrl: url,
         body: bytes,
@@ -102,10 +112,18 @@ export async function takeDailyScreenshots(
         now: deps.now,
       }),
     );
-    if (heard(outcome)) taken++;
-    else if (outcome.kind === "refused") {
-      await tell(url, "not_saved", outcome.detail);
+    if (answer.kind === "applied") {
+      taken++;
+      wrongInARow = 0;
+      return;
     }
+    if (answer.kind !== "refused" || [401, 403].includes(answer.status)) {
+      return end(answer);
+    }
+    // 🔴 One refused as wrong may be that page's; two in a row are ours.
+    wrongInARow = answer.status === 400 ? wrongInARow + 1 : 0;
+    if (wrongInARow === 2) end(answer);
+    await tell(url, "not_saved", answer.detail);
   };
 
   const worker = async (): Promise<void> => {
