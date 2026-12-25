@@ -1,28 +1,75 @@
-/** The names a credential goes by. A bare `key` only as a word: not "monkey". */
-const NAMED =
-  /(authorization|password|pwd|secret|signature|token|credentials?|(?:api|access|secret|private|auth)[-_ ]?key|(?<![a-z])key)(\\*["']?\s*[:=]\s*\\*["']?)(?:(?:bearer|basic)\s+)?[^\s"',;&<>]+/gi;
-
-const BARE = /\b(bearer|basic)\s+[\w+/=.~-]{16,}/gi;
-
-/**
- * An address's password, `user:…@host`, its `:` and `@` percent-encoded or not
- * and whatever it holds. ⚠️ Bounded, so a long text is read once.
- */
-const IN_AN_ADDRESS = /(:(?!\/\/)|%3A(?!%2F%2F))[^\s"'<>]{1,200}(@|%40)/gi;
-
 /**
  * `text` with any credential in it replaced, found by the form it is written
- * in: a named one (`token=…`, `Authorization: Bearer …`), a bare bearer or
- * basic value, and the password of a proxy address (`user:…@host`).
+ * in, percent-encoded or not: the password of an address (`user:…@host`), a
+ * named one (`token=…`, `"password":"…"`), and a bare bearer or basic value.
  *
  * 🔴 **For every word of an error that leaves this container.** A message is
  * whatever the thrower quoted; Node quotes a whole `Authorization` header it
- * refuses to send.
+ * refuses to send. ⚠️ A page can have a say in those words too, so each rule
+ * reads a long text once.
  */
 export function withoutCredentials(text: string): string {
   // The address first: a password holding "token:" is no longer one after it.
   return text
-    .replace(IN_AN_ADDRESS, "$1[redacted]$2")
-    .replace(NAMED, "$1$2[redacted]")
-    .replace(BARE, "$1 [redacted]");
+    .replace(/\S+/g, (word) => withoutLogin(word, AFTER_A_SCHEME))
+    .replace(/[^\s"'<>]+/g, (word) => withoutLogin(word, AFTER_A_COLON))
+    .replace(PHRASE, "$1$2$<quote>[redacted]")
+    .replace(
+      WORD,
+      (whole: string, name?: string, is?: string, quote?: string) =>
+        name === undefined ? whole : `${name}${is}${quote ?? ""}[redacted]`,
+    )
+    .replace(BEARER, "$1[redacted]")
+    .replace(BASIC, "$1[redacted]");
 }
+
+/** Where a password begins: whatever it holds, quotes included, up to the `@`. */
+const AFTER_A_SCHEME = /(?:\/\/|%2F%2F)[^\s/:@]{0,100}?(?::|%3A)/i;
+const AFTER_A_COLON = /:(?!\/\/)|%3A(?!%2F%2F)/i;
+
+function withoutLogin(word: string, begins: RegExp): string {
+  const at = Math.max(word.lastIndexOf("@"), word.lastIndexOf("%40"));
+  const found = at === -1 ? null : begins.exec(word.slice(0, at));
+  return found === null
+    ? word
+    : `${word.slice(0, found.index)}${found[0]}[redacted]${word.slice(at)}`;
+}
+
+/** Between a name and its value. */
+const IS = String.raw`((?:\\*["']|%22)?\s*(?:[:=]|%3[AD])\s*(?:%22)?)`;
+/** To the quote that closes it: an escaped one, or one inside a word, does not. */
+const QUOTED = String.raw`(?<quote>\\*["'])[\s\S]*?(?=(?<!\\)\k<quote>(?!\w)|$)`;
+/** An object or a list, whose strings may hold a bracket. */
+const NESTED = String.raw`[{[](?:"(?:\\.|[^"\\])*"?|[^{}[\]"])*[}\]]?`;
+const GAP = String.raw`(?:\s|%20|\+)+`;
+/** Not the end of a word: a credential may begin with one. */
+const GOES_ON = String.raw`[\w+/=~%-]|\.\w`;
+
+/** Names whose value may hold spaces and commas: unquoted, the line goes. */
+const PHRASE = new RegExp(
+  String.raw`(authorization|passw(?:or)?d|passphrase|pwd|(?<![a-z])p(?:ass|w)|secret)${IS}(?:${QUOTED}|${NESTED}|[^;&\r\n]+)`,
+  "gi",
+);
+
+/**
+ * Names whose value is one word. A bare `key` only as a word: not "monkey".
+ * What a parser says of a page is kept: "missing key: productPrice",
+ * "Unexpected token : in JSON".
+ */
+const WORD = new RegExp(
+  String.raw`\b(?:missing|unexpected)\s+(?:key|token)\s*[:=]\s*["']?[a-z_$][a-z_$.]{0,40}(?!\s*[:=]|${GOES_ON})` +
+    String.raw`|(signature|token|credentials?|(?:api|access|secret|private|auth)[-_ ]?key|(?<![a-z])key)${IS}` +
+    String.raw`(?:${QUOTED}|${NESTED}|(?:(?:bearer|basic)${GAP}|[^\s"',;&<>]*[:=]\s+)?(?:(?!%2[26])[^\s"',;&<>])+)`,
+  "gi",
+);
+
+/** After a bare scheme, unless it is a word written about one. */
+const BEARER = new RegExp(
+  String.raw`\b(bearer${GAP})(?!(?:realm|scope|error)=|(?:auth(?:entication|orization)?|tokens?|keys?|credentials?|scheme|header|is|was|and|or|not)(?!${GOES_ON}))[\w+/=.~%-]+`,
+  "gi",
+);
+/** "Basic" is an ordinary word: what follows it is one too if letters alone. */
+const BASIC = new RegExp(
+  String.raw`\b((?:[Bb]asic|BASIC)${GAP})(?![A-Za-z][a-z]{0,14}(?!${GOES_ON}))[\w+/=.~%-]+`,
+  "g",
+);

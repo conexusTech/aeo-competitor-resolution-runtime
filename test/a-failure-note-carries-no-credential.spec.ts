@@ -222,13 +222,107 @@ describe("the forms a credential is written in", () => {
     ["key", `zone_key=${PASSWORD}&url=x`],
     ["access key", `accessKey: "${PASSWORD}"`],
     ["credentials", `credentials: ${PASSWORD}`],
+    ["pass", `pass=${PASSWORD}`],
+    ["passwd", `zone_passwd: ${PASSWORD}`],
+    ["passphrase", `passphrase=${PASSWORD}`],
+    ["pw", `{"pw":"${PASSWORD}"}`],
+    ["an encoded equals sign", `token%3D${PASSWORD}%26url%3Dx`],
+    ["encoded JSON", `%7B%22token%22%3A%22${PASSWORD}%22%7D`],
+    ["an encoded space after its scheme", `Bearer%20${KEY}`],
+    ["an encoded header", `Authorization%3A%20Bearer%20${PASSWORD}`],
+    ["a scheme of another name", `Authorization: Token ${PASSWORD}`],
+    [
+      "a header with parts",
+      `Authorization: Digest username="z", response="${PASSWORD}"`,
+    ],
+    [
+      "credentials of two parts",
+      `{"credentials":{"user":"z","pass":"${PASSWORD}"}}`,
+    ],
+    [
+      "credentials whose names are unknown",
+      `{"credentials":{"zone":"z","word":"a}b;${PASSWORD}"},"to":1}`,
+    ],
+    ["after a space", `password=first ${PASSWORD}`],
+    ["after a comma", `password: first, ${PASSWORD}`],
+    ["after a comma, quoted", `{"password":"a \\"b\\", & ; <${PASSWORD}"}`],
+    ["after an apostrophe, quoted", `{ password: 'it's ${PASSWORD}' }`],
+    [
+      "after a comma, in JSON inside JSON",
+      `"{\\"pwd\\":\\"a, ${PASSWORD}\\"}"`,
+    ],
+    ["an unclosed quote", `password="first; ${PASSWORD}`],
+    [
+      "over 200 characters",
+      `http://z:${"p".repeat(300)}${PASSWORD}@proxy.example`,
+    ],
+    [
+      "over 200 characters, no scheme",
+      `z:${"p".repeat(300)}${PASSWORD}@proxy.example`,
+    ],
+    ["an @ in an address", `http://z:a@${PASSWORD}@proxy.example`],
+    ["a quote in an address", `http://z:a"b${PASSWORD}@proxy.example`],
+    ["an apostrophe in an address", `http://z:a'${PASSWORD}@proxy.example`],
+    ["a < in an address", `http://z:${PASSWORD}<b@proxy.example`],
+    [
+      "a quote in an encoded address",
+      `http%3A%2F%2Fz%3A${PASSWORD}"b%40proxy.example`,
+    ],
+    ["a bare key for want of one", `missing key: ${KEY}`],
+    ["a named one for want of one", `missing key: token: ${PASSWORD}`],
+    ["one with a dot for want of one", `missing token: abc.${KEY}`],
+    ["one that begins with a word", `Bearer key-${KEY}`],
+    ["one that begins with a word and a dot", `Bearer token.${KEY}`],
+    ["a basic one that begins with a word", `Basic abc.${KEY}`],
   ])("%s", (_, text) => {
     const safe = withoutCredentials(text);
     expect(safe).not.toContain(PASSWORD);
+    expect(safe).not.toContain(KEY);
     expect(safe).toContain("[redacted]");
   });
 
   it.each([
+    ["Bearer s3cret", "Bearer [redacted]"],
+    ["bearer abcdef refused", "bearer [redacted] refused"],
+    ["Basic dTpw", "Basic [redacted]"],
+    ["Basic%20dTpw refused", "Basic%20[redacted] refused"],
+  ])("a short bare one: %s", (text, safe) => {
+    expect(withoutCredentials(text)).toBe(safe);
+  });
+
+  it.each([
+    [
+      `token=${KEY} refused by the zone`,
+      "token=[redacted] refused by the zone",
+    ],
+    [
+      `token%3D${KEY}%26url%3Dx refused`,
+      "token%3D[redacted]%26url%3Dx refused",
+    ],
+    [
+      `{"password":"a, b","zone":"z1"}`,
+      `{"password":"[redacted]","zone":"z1"}`,
+    ],
+    [
+      `{"url":"https://h/p","proxy":"http://z:${PASSWORD}@h:1","n":"x"}`,
+      `{"url":"https://h/p","proxy":"http://z:[redacted]@h:1","n":"x"}`,
+    ],
+    [
+      `password=a b; status 407; pass=a&url=x`,
+      "password=[redacted]; status 407; pass=[redacted]&url=x",
+    ],
+  ])("keeps the words around it: %s", (text, safe) => {
+    expect(withoutCredentials(text)).toBe(safe);
+  });
+
+  it.each([
+    "missing key: productPrice",
+    `the page's JSON is missing key: "offers.price"`,
+    "Unexpected token : in JSON at position 5",
+    "a compass: north, bypass=1, 3 tests pass",
+    "Bearer token expired; a bearer credential is required",
+    `WWW-Authenticate: Bearer realm="zone"`,
+    "Basic authentication is required; the Basic plan.",
     `Unexpected token '<', "<!DOCTYPE "... is not valid JSON`,
     "status=401 bytes=0",
     "monkey: banana; the keyword is x; our credentials were refused",
@@ -241,8 +335,25 @@ describe("the forms a credential is written in", () => {
 
   it("reads a long text once, however it is made", () => {
     const started = Date.now();
-    for (const piece of [":a", "%3Aa", "token=", "key", "bearer "]) {
+    for (const piece of [
+      ":a",
+      "%3Aa",
+      "//a:",
+      "%2F%2Fa",
+      "token=",
+      "key",
+      "bearer ",
+      "bearer%20",
+      'password="',
+      "password ",
+      "credentials:{",
+      'credentials:{"',
+      "missing key: ",
+      "missing ",
+    ]) {
       withoutCredentials(piece.repeat(100_000));
+      withoutCredentials(`@${piece.repeat(100_000)}`);
+      withoutCredentials(`${piece.repeat(100_000)}@`);
     }
     expect(Date.now() - started).toBeLessThan(3_000);
   });
