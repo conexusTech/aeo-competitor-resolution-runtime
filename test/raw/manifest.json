@@ -1226,6 +1226,102 @@
         "distilled": "Distilled by scripts/distil-category.mjs: only the fields the adapter reads are kept, with the country and the currency of the shop the page says it is, and every parser was proven to give identical output on the raw capture and on this file. Every session value the raw page carried is gone by construction, and test/category-reads.spec.ts checks that none remains."
       },
       "gzBytes": 740
+    },
+    {
+      "name": "newegg-search-presonus-eris",
+      "why": "PreSonus's Eris 3.5BT, second for the words two stores' names share; its brand is \"Presonus\" and its model \"Eris 3.5BT\"",
+      "facts": {
+        "url": "https://www.newegg.com/p/pl?d=PreSonus%20ERIS%203.5BT",
+        "barcode": "673454011818",
+        "capturedOn": "2026-12-25",
+        "capturedThrough": "the vendor, country us, by the lead's session (diagnosis of newegg-misses-found-by-a-short-name)",
+        "distilled": "Distilled by scripts/distil-category.mjs: only the fields the adapter reads are kept, with the country and the currency of the shop the page says it is, and every parser was proven to give identical output on the raw capture and on this file. Every session value the raw page carried is gone by construction, and test/category-reads.spec.ts checks that none remains."
+      },
+      "gzBytes": 647
+    },
+    {
+      "name": "newegg-pdp-presonus-eris",
+      "why": "the product page that proves it: Newegg publishes the barcode",
+      "facts": {
+        "itemId": "19S-00SJ-00012",
+        "barcode": "673454011818",
+        "capturedOn": "2026-12-25",
+        "capturedThrough": "the vendor, country us, by the lead's session (diagnosis of newegg-misses-found-by-a-short-name)",
+        "distilled": "Distilled by scripts/distil-category.mjs: only the fields the adapter reads are kept, with the country and the currency of the shop the page says it is, and every parser was proven to give identical output on the raw capture and on this file. Every session value the raw page carried is gone by construction, and test/category-reads.spec.ts checks that none remains."
+      },
+      "gzBytes": 735
+    },
+    {
+      "name": "newegg-search-razer-kitty",
+      "why": "Razer's Kraken Kitty V2, whose card names \"Generic Brand\" and its seller's own code as the model",
+      "facts": {
+        "url": "https://www.newegg.com/p/pl?d=Razer%20Kraken%20Kitty%20V2%20USB%20Wired%20Headset",
+        "barcode": "840272904138",
+        "capturedOn": "2026-12-25",
+        "capturedThrough": "the vendor, country us, by the lead's session (diagnosis of newegg-misses-found-by-a-short-name)",
+        "distilled": "Distilled by scripts/distil-category.mjs: only the fields the adapter reads are kept, with the country and the currency of the shop the page says it is, and every parser was proven to give identical output on the raw capture and on this file. Every session value the raw page carried is gone by construction, and test/category-reads.spec.ts checks that none remains."
+      },
+      "gzBytes": 749
+    },
+    {
+      "name": "newegg-pdp-razer-kitty",
+      "why": "its product page, which publishes an empty barcode",
+      "facts": {
+        "itemId": "3EE-00B5-004F4",
+        "barcode": "840272904138",
+        "capturedOn": "2026-12-25",
+        "capturedThrough": "the vendor, country us, by the lead's session (diagnosis of newegg-misses-found-by-a-short-name)",
+        "distilled": "Distilled by scripts/distil-category.mjs: only the fields the adapter reads are kept, with the country and the currency of the shop the page says it is, and every parser was proven to give identical output on the raw capture and on this file. Every session value the raw page carried is gone by construction, and test/category-reads.spec.ts checks that none remains."
+      },
+      "gzBytes": 783
+    },
+    {
+      "name": "newegg-search-adam-h200",
+      "why": "Adam Audio's H200, first of 36 for the name another store uses, its model the client's part number",
+      "facts": {
+        "url": "https://www.newegg.com/p/pl?d=Adam%20Professional%20Audio%20H200%20Over-Ear%20Closed-Back%20Headphones",
+        "barcode": "4260113135235",
+        "capturedOn": "2026-12-25",
+        "capturedThrough": "the vendor, country us, by the lead's session (diagnosis of newegg-misses-found-by-a-short-name)",
+        "distilled": "Distilled by scripts/distil-category.mjs: only the fields the adapter reads are kept, with the country and the currency of the shop the page says it is, and every parser was proven to give identical output on the raw capture and on this file. Every session value the raw page carried is gone by construction, and test/category-reads.spec.ts checks that none remains."
+      },
+      "gzBytes": 4296
+    },
+    {
+      "name": "newegg-pdp-adam-h200",
+      "why": "its product page, which publishes an empty barcode",
+      "facts": {
+        "itemId": "0TH-054H-00002",
+        "barcode": "4260113135235",
+        "capturedOn": "2026-12-25",
+        "capturedThrough": "the vendor, country us, by the lead's session (diagnosis of newegg-misses-found-by-a-short-name)",
+        "distilled": "Distilled by scripts/distil-category.mjs: only the fields the adapter reads are kept, with the country and the currency of the shop the page says it is, and every parser was proven to give identical output on the raw capture and on this file. Every session value the raw page carried is gone by construction, and test/category-reads.spec.ts checks that none remains."
+      },
+      "gzBytes": 695
+    },
+    {
+      "name": "newegg-search-saramonic-blink",
+      "why": "Saramonic's Blink 500 Pro X B2, sold as LORDWORLD under the seller's own model: only its title spells the part number",
+      "facts": {
+        "url": "https://www.newegg.com/p/pl?d=Saramonic%20BLINK500PROXB2",
+        "barcode": "6974700651210",
+        "capturedOn": "2026-12-25",
+        "capturedThrough": "the vendor, country us, by the lead's session (diagnosis of newegg-misses-found-by-a-short-name)",
+        "distilled": "Distilled by scripts/distil-category.mjs: only the fields the adapter reads are kept, with the country and the currency of the shop the page says it is, and every parser was proven to give identical output on the raw capture and on this file. Every session value the raw page carried is gone by construction, and test/category-reads.spec.ts checks that none remains."
+      },
+      "gzBytes": 2334
+    },
+    {
+      "name": "newegg-pdp-saramonic-blink",
+      "why": "its product page, which publishes an empty barcode",
+      "facts": {
+        "itemId": "1V9-06YW-000B2",
+        "barcode": "6974700651210",
+        "capturedOn": "2026-12-24",
+        "capturedThrough": "the vendor, country us, by the lead's session (diagnosis of newegg-misses-found-by-a-short-name)",
+        "distilled": "Distilled by scripts/distil-category.mjs: only the fields the adapter reads are kept, with the country and the currency of the shop the page says it is, and every parser was proven to give identical output on the raw capture and on this file. Every session value the raw page carried is gone by construction, and test/category-reads.spec.ts checks that none remains."
+      },
+      "gzBytes": 766
     }
   ]
 }

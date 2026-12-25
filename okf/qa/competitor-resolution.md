@@ -3372,7 +3372,7 @@ reddens both unread cases; dropping the model test reddens "keeps its place over
 
 **Requirement:** A title that spells the client's own part number goes to a person
 **Surface:** `spellsPartNumber` (`src/ranking.ts`), `orLookAlike` in `resolveItem`
-**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "a title that spells the client's own part number, whatever its spaces", "a spare part whose title states the product's own part number"
+**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "a title that spells the client's own part number, whatever its spaces", "a spare part whose title states the product's own part number"; `test/newegg-names-another-brand-or-none.spec.ts`
 
 **Do**
 
@@ -3399,7 +3399,7 @@ brand, or letting a look-alike come first each redden a named test.
 
 **Requirement:** A listing under no brand that holds the whole name another store proved goes to a person
 **Surface:** `unbrandedWords` (`src/ranking.ts`), `orLookAlike` in `resolveItem`
-**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "a listing under no brand, holding the whole name another store proved"
+**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "a listing under no brand, holding the whole name another store proved"; `test/newegg-names-another-brand-or-none.spec.ts`
 
 **Do**
 
@@ -3416,7 +3416,10 @@ known only from the client, four words, none with a digit, another part number, 
 second-hand one, one beyond the 512 characters read, or another barcode. One of Razer's own comes
 first, read or not, and the pink one before the black, which is still offered alone. Razer's own
 listing with the part number in its title, under a seller's valid barcode, stays the proposal
-beside it. 🔴 Mutations: dropping any of those conditions, its place after the others and after an
+beside it. On Newegg's real pages of 2026-12-25 (PreSonus, Razer, Adam and Saramonic, the last four
+products it was wrongly said not to carry) the first is proven and the other three go to a person,
+Razer's card naming "Generic Brand" and its page an empty barcode; `914a636` finds none of the
+four. 🔴 Mutations: dropping any of those conditions, its place after the others and after an
 unconfirmed one, its page or the known name's colour each redden a named test.
 
 ---
