@@ -159,14 +159,12 @@ function retailer(
   querySupport: QuerySupport,
   results: Readonly<Record<string, readonly ParsedCandidate[]>>,
   pages: Readonly<Record<string, ParsedProduct>>,
-  maxProbes: number,
 ): RetailerAdapter {
   return {
     slug: "fake",
     querySupport,
     pacing: { pagesAtOnce: 1 },
     fetchProfile: { country: null, timeoutMs: null },
-    maxProbes,
     productIndex: null,
     hosts: ["r.test"],
     buildSearchUrl: searchUrl,
@@ -208,7 +206,7 @@ const DISAGREEING = {
 
 describe("the best candidate's page was read", () => {
   it("CONTROL: its barcode disagrees → unconfirmed on it, as before", async () => {
-    const adapter = retailer(SEARCH, { [QUERY]: [BEST, TG83] }, DISAGREEING, 3);
+    const adapter = retailer(SEARCH, { [QUERY]: [BEST, TG83] }, DISAGREEING);
     const fetcher = new Scripted({
       [BEST.url]: [page(BEST.url)],
       [TG83.url]: [page(TG83.url)],
@@ -225,7 +223,7 @@ describe("the best candidate's page was never read", () => {
   it("🔴 is a failure — never proposed — when no read listing clears the floor", async () => {
     // The live TPE-S44 case: the best unread, the TPE-TG83 read and
     // disagreeing, with no part-number evidence of its own.
-    const adapter = retailer(SEARCH, { [QUERY]: [BEST, TG83] }, DISAGREEING, 3);
+    const adapter = retailer(SEARCH, { [QUERY]: [BEST, TG83] }, DISAGREEING);
     const fetcher = new Scripted({
       [BEST.url]: [FAIL],
       [TG83.url]: [page(TG83.url)],
@@ -241,7 +239,7 @@ describe("the best candidate's page was never read", () => {
   });
 
   it("🔴 is a failure for a page that parsed to nothing, as for one that failed", async () => {
-    const adapter = retailer(SEARCH, { [QUERY]: [BEST] }, DISAGREEING, 3);
+    const adapter = retailer(SEARCH, { [QUERY]: [BEST] }, DISAGREEING);
     const fetcher = new Scripted({ [BEST.url]: ["notaproduct"] });
     const r = await resolveItem(REQUEST, adapter, fetcher, OPTIONS);
     expect(r.outcome).toBe("not-found");
@@ -255,12 +253,7 @@ describe("the best candidate's page was never read", () => {
     adapter: RetailerAdapter;
     fetcher: Scripted;
   } => ({
-    adapter: retailer(
-      SEARCH,
-      { [QUERY]: [BEST, SIBLING, TG83] },
-      DISAGREEING,
-      3,
-    ),
+    adapter: retailer(SEARCH, { [QUERY]: [BEST, SIBLING, TG83] }, DISAGREEING),
     fetcher: new Scripted({
       [BEST.url]: [FAIL],
       [SIBLING.url]: [siblingRead ? page(SIBLING.url) : FAIL],
@@ -322,7 +315,6 @@ describe("the best candidate's page was never read", () => {
       SEARCH,
       { [QUERY]: [BEST, SIBLING, TG83] },
       DISAGREEING,
-      3,
     );
     const fetcher = new Scripted({
       [BEST.url]: [page(BEST.url)],
@@ -342,12 +334,9 @@ describe("the best candidate's page was never read", () => {
     expect(r.match?.itemId).toBe("BEST");
   });
 
-  it.each([
-    [false, "so the item is left for the run's retry rather than proposed"],
-    [true, "and no listing that was read clears the evidence floor"],
-  ])(
-    "🔴 is never said to be unread where nobody asked for it (last attempt: %s)",
-    async (lastAttempt, then) => {
+  it.each([false, true])(
+    "🔴 is no failure where the limit left it unopened: it goes to a person (last attempt: %s)",
+    async (lastAttempt) => {
       // Three listings no longer sold take the item's three pages.
       const gone = ["G1", "G2", "G3"].map((itemId) => ({
         ...BEST,
@@ -355,7 +344,7 @@ describe("the best candidate's page was never read", () => {
         url: `https://r.test/${itemId}`,
       }));
       const adapter: RetailerAdapter = {
-        ...retailer(SEARCH, { [QUERY]: [...gone, BEST] }, DISAGREEING, 3),
+        ...retailer(SEARCH, { [QUERY]: [...gone, BEST] }, DISAGREEING),
         isNoLongerSoldPage: (html) => html === "gone",
       };
       const fetcher = new Scripted(
@@ -371,12 +360,13 @@ describe("the best candidate's page was never read", () => {
         lastAttempt,
       );
       expect(fetcher.timesAsked(BEST.url)).toBe(0);
-      expect(r).toMatchObject({ outcome: "not-found", probesUnanswered: 0 });
-      expect(r.failure).toContain(
-        "the best candidate's page was never opened: the item's 3 product " +
-          `pages went to other listings, ${then}`,
-      );
-      expect(r.failure).not.toMatch(/could not be read/);
+      expect(r).toMatchObject({
+        outcome: "unconfirmed",
+        failure: null,
+        match: { itemId: "BEST", retailerBarcode: null },
+        probesUnanswered: 0,
+        stoppedAtLimit: true,
+      });
     },
   );
 
@@ -385,7 +375,6 @@ describe("the best candidate's page was never read", () => {
       SEARCH,
       { [QUERY]: [BEST, TG83] },
       { ...DISAGREEING, [BEST.url]: product(TRENDNET_UPC) },
-      3,
     );
     const fetcher = new Scripted({
       [BEST.url]: [FAIL, page(BEST.url)],
@@ -398,8 +387,12 @@ describe("the best candidate's page was never read", () => {
     expect(r.probes).toBe(3);
   });
 
-  it("is not read again past the item's probes, and is still a failure", async () => {
-    const adapter = retailer(SEARCH, { [QUERY]: [BEST, TG83] }, DISAGREEING, 1);
+  it("is not read again past the look-up's pages, and is still a failure", async () => {
+    const adapter = retailer(
+      SEARCH,
+      { [QUERY]: [BEST, SIBLING, TG83] },
+      DISAGREEING,
+    );
     const fetcher = new Scripted({ [BEST.url]: [FAIL, page(BEST.url)] });
     const r = await resolveItem(REQUEST, adapter, fetcher, OPTIONS);
     expect(fetcher.timesAsked(BEST.url)).toBe(1);
@@ -425,7 +418,6 @@ describe("the best candidate's page was never read", () => {
         "Kensington K72337US": [kensington],
       },
       { [kensington.url]: product("085896723370") },
-      3,
     );
     const fetcher = new Scripted({
       [kensington.url]: [FAIL, page(kensington.url)],
@@ -469,7 +461,6 @@ describe("a run retries the failure after the rest of its list", () => {
       SEARCH,
       { [QUERY]: [BEST, SIBLING, TG83] },
       DISAGREEING,
-      3,
     );
     const fetcher = new Scripted({
       [BEST.url]: [FAIL],
@@ -491,7 +482,6 @@ describe("a run retries the failure after the rest of its list", () => {
       SEARCH,
       { [QUERY]: [BEST, SIBLING, TG83] },
       DISAGREEING,
-      3,
     );
     const fetcher = new Scripted({
       [BEST.url]: [FAIL, page(BEST.url)],
@@ -512,7 +502,6 @@ describe("a run retries the failure after the rest of its list", () => {
         SEARCH,
         { [QUERY]: [BEST] },
         { [BEST.url]: product(TRENDNET_UPC) },
-        3,
       );
       // Unread on both of the first pass's attempts; read in the retry.
       const fetcher = new Scripted({
@@ -547,7 +536,7 @@ describe("a run retries the failure after the rest of its list", () => {
  */
 describe("the evidence's retailer barcode", () => {
   it("🔴 an unconfirmed best carries the barcode its page published", async () => {
-    const adapter = retailer(SEARCH, { [QUERY]: [BEST, TG83] }, DISAGREEING, 3);
+    const adapter = retailer(SEARCH, { [QUERY]: [BEST, TG83] }, DISAGREEING);
     const fetcher = new Scripted({
       [BEST.url]: [page(BEST.url)],
       [TG83.url]: [page(TG83.url)],
@@ -568,7 +557,6 @@ describe("the evidence's retailer barcode", () => {
           additionalBarcodes: ["710931777777"],
         },
       },
-      3,
     );
     const fetcher = new Scripted({ [BEST.url]: [page(BEST.url)] });
     const r = await resolveItem(REQUEST, adapter, fetcher, OPTIONS);
@@ -581,7 +569,6 @@ describe("the evidence's retailer barcode", () => {
       SEARCH,
       { [QUERY]: [BEST, SIBLING, TG83] },
       DISAGREEING,
-      3,
     );
     const fetcher = new Scripted({
       [BEST.url]: [FAIL],
@@ -609,7 +596,6 @@ describe("the evidence's retailer barcode", () => {
       SEARCH,
       { [QUERY]: [BEST, TG83] },
       { ...DISAGREEING, [BEST.url]: product(null) },
-      3,
     );
     const fetcher = new Scripted({
       [BEST.url]: [page(BEST.url)],

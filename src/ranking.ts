@@ -450,19 +450,18 @@ export function rankCandidates(
 
 /**
  * Does the pool already hold something conclusive enough that further searching
- * can only add noise? With no `barcode`, only a model that is a part number is.
+ * can only add noise?
  */
 export function hasConclusiveCandidate(
   candidates: readonly ParsedCandidate[],
   partNumbers: readonly string[],
-  barcode: string | null,
+  barcode: string,
 ): boolean {
   const upper = partNumbers.map((p) => p.toUpperCase());
   return candidates.some((candidate) => {
     const model = (candidate.model ?? "").toUpperCase();
     if (model !== "" && upper.includes(model)) return true;
     return (
-      barcode !== null &&
       scoreCandidate({
         candidate,
         partNumbers: [],
@@ -835,6 +834,8 @@ export function lookAlikeWords(input: ItemAndListing): number {
 
 /** The brand of a listing that names none. */
 const NO_BRAND = /^(?:GENERIC(?:BRAND)?|UNBRANDED)?$/;
+export const isNoBrand = (brand: string | null | undefined): boolean =>
+  NO_BRAND.test(lettersAndDigits(brand ?? ""));
 /** The fewest telling words that make another store's name one product's. */
 const WHOLE_NAME_WORDS = 5;
 
@@ -849,7 +850,7 @@ const WHOLE_NAME_WORDS = 5;
 export function unbrandedWords(input: ItemAndListing): number {
   const { candidate, brand } = input;
   const cut = (text: string) => text.slice(0, EVIDENCE_LIMITS.title);
-  if (!NO_BRAND.test(lettersAndDigits(candidate.brand ?? ""))) return 0;
+  if (!isNoBrand(candidate.brand)) return 0;
   if (contradicts(input) || isAccessory(input)) return 0;
   const known = cut(input.names[1] ?? "");
   const { telling, found } = tellingWords(known, cut(candidate.title), brand);

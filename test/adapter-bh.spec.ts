@@ -193,13 +193,12 @@ describe("the configuration", () => {
     expect(canQuery(bhAdapter.querySupport, query ?? "")).toBe(true);
   });
 
-  it("reads 4 pages at once, from the us, waits 150 s an attempt, probes 3", () => {
+  it("reads 4 pages at once, from the us, waits 150 s an attempt", () => {
     expect(bhAdapter.pacing).toEqual({ pagesAtOnce: 4 });
     expect(bhAdapter.fetchProfile).toEqual({
       country: "us",
       timeoutMs: 150_000,
     });
-    expect(bhAdapter.maxProbes).toBe(3);
   });
 
   it("searches the website, and reads only its own host", () => {
@@ -560,12 +559,8 @@ describe("resolving at B&H", () => {
     const pages: Record<string, string> = {
       [CATALOGUE_URL]: catalogue("CF-08LB", "Kingwin"),
     };
-    const asked = [
-      "812348010548",
-      "CF-08LB",
-      "Kingwin CF-08LB",
-      "Kingwin 01054",
-    ];
+    // The client's catalogue page is the third of its three searches.
+    const asked = ["812348010548", "CF-08LB"];
     for (const q of asked) pages[searchUrl(q)] = NO_RESULTS;
     const resolution = await resolveItem(
       { barcode: "812348010548", clientSku: "SKU-1" },
@@ -584,7 +579,6 @@ describe("resolving at B&H", () => {
       [CATALOGUE_URL]: catalogue("29538", "Allsop"),
       [searchUrl("035286295383")]: NO_RESULTS,
       [searchUrl("29538")]: OTHER_BRAND_29538,
-      [searchUrl("Allsop 29538")]: NO_RESULTS,
     });
     const resolution = await resolveItem(
       { barcode: "035286295383", clientSku: "SKU-1" },
@@ -597,12 +591,8 @@ describe("resolving at B&H", () => {
     expect(resolution.match).toBeNull();
     expect(resolution.probes).toBe(0);
     expect(fetcher.asked).not.toContain(C2G_URL);
-    // As the investigation asked them: the bare MFR # first, then the brand.
-    expect(resolution.queriesTried).toEqual([
-      "035286295383",
-      "29538",
-      "Allsop 29538",
-    ]);
+    // As the investigation asked them: the bare MFR # first.
+    expect(resolution.queriesTried).toEqual(["035286295383", "29538"]);
   });
 
   it("🔴 the discontinued Z623 is unverifiable, for a person, with its reason", async () => {

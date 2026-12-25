@@ -123,7 +123,6 @@ function retailer(
     querySupport: support(partNumberNeedsBrand),
     pacing: { pagesAtOnce: 3 },
     fetchProfile: { country: null, timeoutMs: null },
-    maxProbes: 3,
     productIndex: null,
     hosts: ["r.test"],
     buildSearchUrl: searchUrl,

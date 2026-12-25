@@ -11,13 +11,7 @@ import {
 } from "../src/adapters/bh.js";
 import type { RetailerAdapter } from "../src/adapters/types.js";
 import { ReplayFetcher, type Corpus } from "../src/fetcher/replay.js";
-import {
-  NotInCorpus,
-  type Fetcher,
-  type FetchProfile,
-  type FetchResult,
-} from "../src/fetcher/types.js";
-import { manufacturerItemRef } from "../src/identity/from-barcode.js";
+import { NotInCorpus } from "../src/fetcher/types.js";
 import {
   DEFAULT_OPTIONS,
   resolveItem,
@@ -43,29 +37,8 @@ import investigation from "./fixtures/bh-investigation-20.json" with { type: "js
  *
  * For the other 12 the pipeline must know the item's part number and brand to
  * search by them. The investigation read both off Micro Center's own product
- * pages — but those publish them as page data, not as the `schema.org/Product`
- * node that is the only client-catalogue format this runtime reads. So this
- * replay serves the investigation's own part number and brand for each row as
- * exactly that node, at a catalogue url of its own: **the identity the
- * investigation had, in the format the runtime reads**, and nothing else. It
- * is synthetic and says so; every B&H page is real.
- *
- * ⚠️ **Production does not run with a client catalogue** today: it identifies
- * an item from a search engine's results. The launch corpus holds those pages
- * for these 20 barcodes, and they name other part numbers for several rows
- * (`SABRENT-20-INTERNAL-` and brand "Quote" for the Sabrent reader), so a
- * production run would ask B&H searches this corpus does not hold. That is a
- * fact about identity, measured elsewhere, not about B&H.
- *
- * ── The one named reason a row stops short ──────────────────────────────
- *
- * After the investigation's searches, the runtime also asks the barcode's
- * manufacturer item reference with the brand (`Kingwin 01054`), which the
- * investigation never asked and so was never captured. A row that stops there
- * — having asked exactly the investigation's searches before it, every one
- * answered with no candidate — carries that reason. Any other disagreement
- * fails. No verification can hide behind it: all three are rows the
- * investigation found B&H does not carry.
+ * pages; this replay sends them as the client's own, as a production job
+ * carries them, and every B&H page is real.
  */
 
 const CORPUS = (): Corpus =>
@@ -93,28 +66,6 @@ interface InvestigatedRow {
 
 const rows: readonly InvestigatedRow[] = investigation.rows;
 
-/** Why a row may stop short of its outcome. The only one. */
-const ITEM_REF_NOT_CAPTURED =
-  "after the investigation's own searches, all answered with no candidate, " +
-  "the runtime asks the barcode's item reference with the brand, which the " +
-  "investigation never asked";
-
-/** The identity the investigation had, as the node the runtime reads. */
-const CATALOGUE = "https://catalogue.test/item/{sku}";
-const catalogueUrl = (row: InvestigatedRow): string =>
-  CATALOGUE.replace("{sku}", row.microCenterSku);
-const catalogueCorpus = (): Corpus => ({
-  entries: rows.map((row) => ({
-    url: catalogueUrl(row),
-    body: `<script type="application/ld+json">${JSON.stringify({
-      "@type": "Product",
-      sku: row.microCenterSku,
-      mpn: row.mpn,
-      brand: { "@type": "Brand", name: row.brand },
-    })}</script>`,
-  })),
-});
-
 /** B&H's stock status as the runtime states it. */
 const STOCK: Readonly<Record<string, boolean | null>> = {
   IN_STOCK: true,
@@ -122,79 +73,38 @@ const STOCK: Readonly<Record<string, boolean | null>> = {
   NO_LONGER_AVAILABLE: false,
 };
 
-/** Routes catalogue pages to one replay and B&H's to the other, and records. */
-class Watched implements Fetcher {
-  readonly asked: string[] = [];
-  constructor(
-    private readonly bh: ReplayFetcher,
-    private readonly catalogue: ReplayFetcher,
-  ) {}
-  get liveRequestCount(): number {
-    return this.bh.liveRequestCount + this.catalogue.liveRequestCount;
-  }
-  get pagesDelivered(): number {
-    return this.bh.pagesDelivered + this.catalogue.pagesDelivered;
-  }
-  fetch(url: string, profile?: FetchProfile): Promise<FetchResult> {
-    this.asked.push(url);
-    const host = new URL(url).hostname;
-    return (host === "catalogue.test" ? this.catalogue : this.bh).fetch(
-      url,
-      profile,
-    );
-  }
-}
-
-type Replayed =
-  | {
-      readonly kind: "resolved";
-      readonly resolution: Resolution;
-      readonly asked: readonly string[];
-    }
-  | {
-      readonly kind: "stopped";
-      readonly missing: string;
-      readonly asked: readonly string[];
-    };
-
 interface Replay {
-  readonly byRow: Map<string, Replayed>;
+  readonly byRow: Map<string, Resolution | null>;
   readonly bh: ReplayFetcher;
-  readonly catalogue: ReplayFetcher;
 }
 
+/** Every row's finding, `null` where it asked for a page nobody captured. */
 async function replay(adapter: RetailerAdapter): Promise<Replay> {
   const bh = new ReplayFetcher(CORPUS());
-  const catalogue = new ReplayFetcher(catalogueCorpus());
-  const byRow = new Map<string, Replayed>();
+  const byRow = new Map<string, Resolution | null>();
   for (const row of rows) {
-    // One watcher per row, so each row's requests are its own.
-    const fetcher = new Watched(bh, catalogue);
     try {
-      const resolution = await resolveItem(
-        { barcode: row.upc, clientSku: row.microCenterSku },
-        adapter,
-        fetcher,
-        { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: CATALOGUE },
+      byRow.set(
+        row.upc,
+        await resolveItem(
+          {
+            barcode: row.upc,
+            clientSku: row.microCenterSku,
+            partNumber: row.mpn,
+            brand: row.brand,
+          },
+          adapter,
+          bh,
+          { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: null },
+        ),
       );
-      byRow.set(row.upc, {
-        kind: "resolved",
-        resolution,
-        asked: fetcher.asked,
-      });
     } catch (error) {
       if (!(error instanceof NotInCorpus)) throw error;
-      byRow.set(row.upc, {
-        kind: "stopped",
-        missing: error.url,
-        asked: fetcher.asked,
-      });
+      byRow.set(row.upc, null);
     }
   }
-  return { byRow, bh, catalogue };
+  return { byRow, bh };
 }
-
-const search = (q: string): string => bhAdapter.buildSearchUrl(q);
 
 /** The body the corpus holds for a url. */
 const bodyAt = (url: string): string => {
@@ -205,24 +115,18 @@ const bodyAt = (url: string): string => {
 
 /**
  * How a row's replay disagrees with the investigation, or `null` where it
- * agrees — or stops for the one named reason, which `namedReason` reports.
+ * agrees.
  */
 function disagreement(
   row: InvestigatedRow,
-  r: Replayed | undefined,
+  res: Resolution | null | undefined,
 ): string | null {
-  if (r === undefined) return "not replayed";
+  if (res === undefined || res === null) return "not replayed";
   const same = (a: unknown, b: unknown, what: string): string | null =>
     JSON.stringify(a) === JSON.stringify(b)
       ? null
       : `${what}: ${JSON.stringify(a)}, investigated ${JSON.stringify(b)}`;
 
-  if (r.kind === "stopped") {
-    return namedReason(row, r) === null
-      ? `stopped on ${r.missing}, for no named reason`
-      : null;
-  }
-  const { resolution: res } = r;
   const checks: (string | null)[] = [
     same(res.failure, null, "failure"),
     same(res.queriesTried, row.queries, "queries"),
@@ -239,7 +143,6 @@ function disagreement(
       same(res.match?.unverifiableReason, null, "unverifiable reason"),
       // Nothing bought to identify the item: one search, one product page.
       same(res.identity, null, "identity"),
-      same(r.asked, [search(row.upc), res.match?.url], "pages asked"),
     );
   } else if (row.status === "mpn-exact-discontinued") {
     const url = res.match?.url;
@@ -267,24 +170,6 @@ function disagreement(
   return found.length === 0 ? null : found.join("; ");
 }
 
-/** The named reason a stopped row carries, or `null` when it carries none. */
-function namedReason(
-  row: InvestigatedRow,
-  r: Extract<Replayed, { kind: "stopped" }>,
-): string | null {
-  const itemRef = manufacturerItemRef(row.upc);
-  if (itemRef === null || row.status !== "not-found") return null;
-  const query = `${row.brand} ${itemRef}`;
-  if (row.queries.includes(query) || r.missing !== search(query)) return null;
-  // Exactly the investigation's searches before it, with the identity lookup
-  // after the barcode, and nothing else.
-  const [first, ...rest] = row.queries.map(search);
-  const expected = [first, catalogueUrl(row), ...rest, r.missing];
-  return JSON.stringify(r.asked) === JSON.stringify(expected)
-    ? ITEM_REF_NOT_CAPTURED
-    : null;
-}
-
 describe("the investigation's ground truth", () => {
   it("is 20 rows: 8 verified by UPC, 3 discontinued, 9 not found", () => {
     expect(rows).toHaveLength(20);
@@ -305,7 +190,7 @@ describe("20 B&H rows, replayed offline", () => {
 
   it("🔴 verifies at least 8, as the investigation did", () => {
     const verified = [...run.byRow.values()].filter(
-      (r) => r.kind === "resolved" && r.resolution.outcome === "verified",
+      (r) => r?.outcome === "verified",
     );
     console.log(
       `B&H 20 rows: verified ${verified.length} vs the investigation's 8`,
@@ -319,17 +204,11 @@ describe("20 B&H rows, replayed offline", () => {
     });
   }
 
-  it(`stops short only for the named reason — ${ITEM_REF_NOT_CAPTURED}`, () => {
+  it("🔴 a miss says so where its three searches left one to ask", () => {
+    // The barcode's item reference with the brand, where the part number is not it.
     const stopped = rows.filter(
-      (row) => run.byRow.get(row.upc)?.kind === "stopped",
+      (row) => run.byRow.get(row.upc)?.stoppedAtLimit === true,
     );
-    for (const row of stopped) {
-      const r = run.byRow.get(row.upc);
-      if (r?.kind !== "stopped") continue;
-      expect(namedReason(row, r), row.upc).toBe(ITEM_REF_NOT_CAPTURED);
-      // Never a row the investigation verified or found discontinued.
-      expect(row.status).toBe("not-found");
-    }
     expect(stopped.map((row) => `${row.brand} ${row.mpn}`)).toEqual([
       "SteelSeries 63005",
       "Kingwin CF-08LB",
@@ -348,16 +227,13 @@ describe("20 B&H rows, replayed offline", () => {
     ]);
     for (const row of discontinued) {
       const r = run.byRow.get(row.upc);
-      expect(r?.kind).toBe("resolved");
-      if (r?.kind !== "resolved") continue;
       // Never verified, and never the miss the gateway files as not carried.
-      expect(r.resolution.outcome).toBe("unverifiable");
-      expect(r.resolution.failure).toBeNull();
-      const url = r.resolution.match?.url ?? "";
+      expect(r).toMatchObject({ outcome: "unverifiable", failure: null });
+      const url = r?.match?.url ?? "";
       expect(noBarcodeReason(bodyAt(url))).toBe(
         "discontinued at B&H, no UPC published",
       );
-      expect(r.resolution.match?.unverifiableReason).toBe(
+      expect(r?.match?.unverifiableReason).toBe(
         "discontinued at B&H, no UPC published",
       );
     }
@@ -365,12 +241,9 @@ describe("20 B&H rows, replayed offline", () => {
 
   it("never claims verified without a barcode that agrees", () => {
     for (const r of run.byRow.values()) {
-      if (r.kind !== "resolved" || r.resolution.outcome !== "verified")
-        continue;
-      const barcode = r.resolution.match?.retailerBarcode ?? "";
-      expect(barcode.replace(/^0+/, "")).toBe(
-        r.resolution.barcode.replace(/^0+/, ""),
-      );
+      if (r?.outcome !== "verified") continue;
+      const barcode = r.match?.retailerBarcode ?? "";
+      expect(barcode.replace(/^0+/, "")).toBe(r.barcode.replace(/^0+/, ""));
     }
   });
 
@@ -378,13 +251,10 @@ describe("20 B&H rows, replayed offline", () => {
     expect(run.byRow.size).toBe(20);
     expect(run.bh.entryCount).toBe(52);
     expect(run.bh.unusedEntryCount).toBe(0);
-    // The 8 rows the barcode found needed no identity at all.
-    expect(run.catalogue.unusedEntryCount).toBe(8);
   });
 
   it("spends nothing", () => {
     expect(run.bh.liveRequestCount).toBe(0);
-    expect(run.catalogue.liveRequestCount).toBe(0);
   });
 });
 
@@ -399,7 +269,7 @@ describe("CONTROL: with barcode search switched off", () => {
     );
     expect(disagreeing).toHaveLength(20);
     const verified = [...off.byRow.values()].filter(
-      (r) => r.kind === "resolved" && r.resolution.outcome === "verified",
+      (r) => r?.outcome === "verified",
     );
     expect(verified).toHaveLength(0);
   });

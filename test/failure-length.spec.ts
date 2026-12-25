@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { NEWEGG_PER_LOOK_UP } from "../src/adapters/newegg.js";
 import type {
   ParsedCandidate,
   RetailerAdapter,
@@ -37,9 +38,8 @@ const adapter: RetailerAdapter = {
     partNumberNeedsBrand: false,
     partNumberPunctuationMatters: false,
   },
-  pacing: { pagesAtOnce: 3 },
+  pacing: { pagesAtOnce: 3, perLookUp: NEWEGG_PER_LOOK_UP },
   fetchProfile: { country: null, timeoutMs: null },
-  maxProbes: null,
   productIndex: null,
   hosts: ["retailer.test"],
   buildSearchUrl: (q) => `https://retailer.test/s?q=${encodeURIComponent(q)}`,

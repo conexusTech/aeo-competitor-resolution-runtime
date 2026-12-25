@@ -25,7 +25,6 @@ import {
 } from "../src/resolve.js";
 import investigation from "./fixtures/costco-investigation-20.json" with { type: "json" };
 import measured from "./fixtures/measured-run-53.json" with { type: "json" };
-import baseline from "./fixtures/newegg-53-outcomes-before-unanswered-probes.json" with { type: "json" };
 import { neweggCorpus } from "./replay-drivers.js";
 
 /**
@@ -185,7 +184,6 @@ function searchedAdapter(
     },
     pacing: { pagesAtOnce: 3 },
     fetchProfile: { country: null, timeoutMs: null },
-    maxProbes: null,
     productIndex: null,
     hosts: ["retailer.test"],
     buildSearchUrl: (q) => `https://retailer.test/s?q=${encodeURIComponent(q)}`,
@@ -318,18 +316,7 @@ describe("🔴 Newegg's real adapter, every product page failing", () => {
   }, 120_000);
 });
 
-// ── The 53 real Newegg rows: unchanged wherever every probe answered ────
-
-interface Before {
-  readonly barcode: string;
-  readonly outcome: Resolution["outcome"] | null;
-  readonly failure: string | null;
-  readonly probes: number | null;
-  readonly matchItemId: string | null;
-}
-
 describe("🔴 the 53-row Newegg replay", () => {
-  const before = baseline as readonly Before[];
   const after = new Map<string, Resolution | null>();
 
   beforeAll(async () => {
@@ -351,64 +338,6 @@ describe("🔴 the 53-row Newegg replay", () => {
       }
     }
   }, 120_000);
-
-  it("is compared against every row's outcome from before the rule", () => {
-    expect(before).toHaveLength(53);
-    expect(before.filter((b) => b.outcome !== null).length).toBeGreaterThan(30);
-  });
-
-  /**
-   * ⚠️ **Rows this comparison no longer holds, each with its reason.** Keyed
-   * by barcode, the only key these rows carry (their client SKU is empty).
-   *
-   * - `812348012993` — `insights-derived-identity-invents-a-brand`. Its old
-   *   `unverifiable` rested on `Powered 01299`, a query built on a brand read
-   *   off one listing's title; that query's wrong answer ended the search.
-   *   With no brand the plan reaches the inferred phrase, a page the corpus
-   *   never recorded, so the replay stops there. Answered with an empty
-   *   results page (an experiment run off-corpus, not committed), the row
-   *   proposes the same listing, `2WM-04B7-00001`.
-   */
-  const CORPUS_GAPS = new Set(["812348012993"]);
-
-  it("exempts exactly one row, so the exemption cannot grow silently", () => {
-    expect(CORPUS_GAPS.size).toBe(1);
-    for (const barcode of CORPUS_GAPS) {
-      expect(before.some((b) => b.barcode === barcode)).toBe(true);
-      // Exempt because it now stops at a corpus gap, and only while it does.
-      expect(after.get(barcode), barcode).toBeNull();
-    }
-  });
-
-  it("🔴 every row whose probes all answered has exactly the outcome, failure and listing it had", () => {
-    let compared = 0;
-    for (const b of before) {
-      if (CORPUS_GAPS.has(b.barcode)) continue;
-      const r = after.get(b.barcode);
-      if (b.outcome === null) {
-        expect(r, b.barcode).toBeNull();
-        continue;
-      }
-      expect(r, b.barcode).not.toBeNull();
-      if (r === null || r === undefined || r.probesUnanswered > 0) continue;
-      compared++;
-      expect(
-        {
-          outcome: r.outcome,
-          failure: r.failure,
-          probes: r.probes,
-          matchItemId: r.match?.itemId ?? null,
-        },
-        b.barcode,
-      ).toEqual({
-        outcome: b.outcome,
-        failure: b.failure,
-        probes: b.probes,
-        matchItemId: b.matchItemId,
-      });
-    }
-    expect(compared).toBeGreaterThan(30);
-  });
 
   it("🔴 a row with an unread product page never ends a clean miss", () => {
     for (const r of after.values()) {

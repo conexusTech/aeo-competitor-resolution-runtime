@@ -524,7 +524,8 @@
      "candidateCount": 4
     }
    ],
-   "requests": 0
+   "requests": 0,
+   "stoppedAtLimit": true
   },
   "asked": [
    "https://catalogue.test/item/744334",
@@ -564,7 +565,8 @@
      "candidateCount": 4
     }
    ],
-   "requests": 0
+   "requests": 0,
+   "stoppedAtLimit": true
   },
   "asked": [
    "https://catalogue.test/item/772269",

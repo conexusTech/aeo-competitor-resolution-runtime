@@ -175,7 +175,6 @@ function retailer(support: QuerySupport): RetailerAdapter {
     querySupport: support,
     pacing: { pagesAtOnce: 3 },
     fetchProfile: { country: null, timeoutMs: null },
-    maxProbes: null,
     productIndex: null,
     hosts: ["r.test"],
     buildSearchUrl: SEARCH,
@@ -404,12 +403,10 @@ describe("resolveItem asks the barcode first", () => {
       [SEARCH("Kingwin CF-08LB")]: "RESULTS A,B",
       "https://r.test/p/B": `UPC ${BARCODE}`,
     });
-    const r = await resolveItem(
-      request,
-      retailer(SEARCHABLE),
-      fetcher,
-      OPTIONS,
-    );
+    const r = await resolveItem(request, retailer(SEARCHABLE), fetcher, {
+      ...OPTIONS,
+      clientCatalogueUrlTemplate: null,
+    });
 
     expect(r.outcome).toBe("verified");
     expect(r.match?.itemId).toBe("B");
@@ -424,10 +421,8 @@ describe("resolveItem asks the barcode first", () => {
     expect(a?.retailerBarcode).toBe("036000291452");
   });
 
-  // 🔴 Reversed by review finding 5: counted against the item's budget, a
-  // barcode answered with look-alikes left the part-number search nothing
-  // to open. See `barcode-stage-allowance.spec.ts`.
-  it("the barcode stage spends its own two probes, never the item's", async () => {
+  // See `barcode-stage-allowance.spec.ts`.
+  it("the barcode stage spends two of the look-up's three pages at most", async () => {
     const fetcher = new Scripted({
       [SEARCH(BARCODE)]: "RESULTS B,C,D",
       "https://r.test/p/B": "UPC 036000291452",
@@ -440,11 +435,10 @@ describe("resolveItem asks the barcode first", () => {
     });
     const r = await resolveItem(request, retailer(SEARCHABLE), fetcher, {
       ...OPTIONS,
-      maxProbes: 3,
+      clientCatalogueUrlTemplate: null,
     });
-    // B and C in the barcode stage; D and E from the item's own three.
-    expect(r.probes).toBe(4);
-    expect(fetcher.asked).toContain("https://r.test/p/D");
-    expect(fetcher.asked).toContain("https://r.test/p/E");
+    // B and C in the barcode stage; the third for the best of what is left.
+    expect(r).toMatchObject({ probes: 3, stoppedAtLimit: true });
+    expect(fetcher.asked.at(-1)).toBe("https://r.test/p/D");
   });
 });

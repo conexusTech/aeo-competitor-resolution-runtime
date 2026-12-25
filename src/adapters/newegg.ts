@@ -24,6 +24,7 @@ import type {
   QuerySupport,
   RetailerAdapter,
 } from "./types.js";
+import type { PerLookUp } from "../look-up-limit.js";
 import { isNotNew } from "../ranking.js";
 import { safeImageUrl } from "./types.js";
 
@@ -62,27 +63,7 @@ const QUERY_SUPPORT: QuerySupport = {
 
 interface InitialState {
   readonly Products?: unknown;
-  readonly ResultMessage?: unknown;
 }
-
-/**
- * What makes the same search another address, asked in this order.
- *
- * 🔴 **Newegg holds its answer per address** (2026-12-25): one repeats what it
- * said, and a harmless parameter gets a fresh answer. 18 of 20 searches that
- * were strict zeros three times in 24 minutes found products at one of these,
- * after 1 to 7 asks. The shorter pages first: a page of 36 is what a search
- * answers with anyway.
- */
-const OTHER_ADDRESSES = [
-  "&isdeptsrh=1",
-  "&PageSize=36",
-  "&isdeptsrh=1&PageSize=36",
-  "&PageSize=60",
-  "&isdeptsrh=1&PageSize=60",
-  "&PageSize=96",
-  "&isdeptsrh=1&PageSize=96",
-];
 
 /** The embedded state, or `null` when the page carries none we can read. */
 export const extractInitialState = (html: string): InitialState | null =>
@@ -161,7 +142,10 @@ function statesSecondHand(item: Record<string, unknown> | null): boolean {
  * the retailer's ordinary "nothing matched" into an error on 58% of searches.
  *
  * 🔴 **`null` only when the page carries no embedded state at all** — a block
- * page, an error page, a truncated body — or it is another country's shop.
+ * page, an error page, a truncated body — or it is another country's shop, or
+ * its home page, which Newegg can answer a search with (2026-12-25): a state
+ * holding other things and no `Products`, where a search that found nothing
+ * says `null`. An empty state is the committed corpus's, cut to what is parsed.
  * Every one of the 211 search pages in the committed 53-row corpus carries the
  * state, so this changes no measured outcome; what it changes is that a page
  * that is not a results page can no longer be read as "the retailer does not
@@ -171,6 +155,7 @@ export function parseSearchResults(html: string): ParsedCandidate[] | null {
   const state = extractInitialState(html);
   if (state === null || foreignShop(html) !== null) return null;
   const products = state.Products;
+  if (products === undefined && Object.keys(state).length > 0) return null;
   if (!Array.isArray(products)) return [];
 
   const out: ParsedCandidate[] = [];
@@ -263,22 +248,6 @@ export function parseSearchResults(html: string): ParsedCandidate[] | null {
 
   return out;
 }
-
-/**
- * Whether a page lists nothing and is not the full search's (`MultiSearch`):
- * the strict search's, or no search's at all, as its home page is.
- */
-export function isStrictEmpty(html: string): boolean {
-  const state = extractInitialState(html);
-  if (state === null || foreignShop(html) !== null) return false;
-  // A state holding nothing is the committed corpus's, cut to what is parsed.
-  if (Object.keys(state).length === 0) return false;
-  if (Array.isArray(state.Products) && state.Products.length > 0) return false;
-  return asRecord(state.ResultMessage)?.["RecallType"] !== "MultiSearch";
-}
-
-const searchUrl = (query: string): string =>
-  `https://www.newegg.com/p/pl?d=${encodeURIComponent(query)}`;
 
 /** The product a page is of, in its embedded state; only a product page's. */
 const itemDetail = (html: string): Record<string, unknown> | null =>
@@ -662,25 +631,25 @@ export const neweggCategoryReader: CategoryReader = {
   readCategoryPage,
 };
 
+/**
+ * Not `PER_LOOK_UP`: it answers no barcode, and three and three keep 91 of the 127
+ * products proven of 300, five and five 116 (the lead, 2026-12-25).
+ */
+export const NEWEGG_PER_LOOK_UP: PerLookUp = { searches: 5, pages: 5 };
+
 export const neweggAdapter: RetailerAdapter & ListingReader & CategoryReading =
   {
     slug: "newegg",
     querySupport: QUERY_SUPPORT,
     // Three, as before the registry carried a figure (the lead, 2026-11-10).
-    pacing: { pagesAtOnce: 3 },
+    pacing: { pagesAtOnce: 3, perLookUp: NEWEGG_PER_LOOK_UP },
     // From the US, or another country's shop can answer: see `foreignShop`. The
     // wait is the vendor's own.
     fetchProfile: { country: "us", timeoutMs: null },
-    // The run's default, as before the limit was per competitor.
-    maxProbes: null,
     // It answers a search, so its candidates come from searching.
     productIndex: null,
-    buildSearchUrl: searchUrl,
-    strictSearch: {
-      isStrictEmpty,
-      otherSearchUrls: (query) =>
-        OTHER_ADDRESSES.map((address) => searchUrl(query) + address),
-    },
+    buildSearchUrl: (query) =>
+      `https://www.newegg.com/p/pl?d=${encodeURIComponent(query)}`,
     parseSearchResults,
     parseProductPage,
     hosts: ["newegg.com", "www.newegg.com"],

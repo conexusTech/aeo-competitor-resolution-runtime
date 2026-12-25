@@ -20,6 +20,7 @@
  */
 
 import type { FetchProfile } from "../fetcher/types.js";
+import type { PerLookUp } from "../look-up-limit.js";
 
 /**
  * Why a page is not priced in dollars, from the currency codes it states for
@@ -394,6 +395,11 @@ export interface QuerySupport {
  */
 export interface Pacing {
   readonly pagesAtOnce: number;
+  /**
+   * What one look-up of one product may ask here, where it is not the
+   * `PER_LOOK_UP` of every store. A constant of the build, never the job's.
+   */
+  readonly perLookUp?: PerLookUp;
 }
 
 /**
@@ -545,13 +551,6 @@ export interface RetailerAdapter {
   readonly fetchProfile: FetchProfile;
 
   /**
-   * Ceiling on product-page probes per item at this retailer, or `null` for
-   * the run's default (`ResolveOptions.maxProbes`). Required, so the next
-   * adapter states its answer.
-   */
-  readonly maxProbes: number | null;
-
-  /**
    * Where this retailer lists what it sells, for a retailer that cannot be
    * searched — or `null` for one that can.
    *
@@ -563,20 +562,6 @@ export interface RetailerAdapter {
 
   /** Where to send a search for `query`. Pure. */
   buildSearchUrl(query: string): string;
-
-  /**
-   * For a retailer that can answer a search from a narrower one than its full
-   * one, and find nothing. Absent = a page of no results is its answer.
-   *
-   * 🔴 **Measured at Newegg** (2026-12-25): 101 of 236 empty answers from its
-   * strict search held products when the same words were asked again.
-   */
-  readonly strictSearch?: {
-    /** Whether a results page lists nothing and is not the full search's. Pure. */
-    isStrictEmpty(html: string): boolean;
-    /** The same search's other addresses, in the order to ask them. Pure. */
-    otherSearchUrls(query: string): readonly string[];
-  };
 
   /**
    * Whether a results page answered with look-alikes only, which

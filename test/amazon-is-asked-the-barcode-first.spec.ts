@@ -17,7 +17,9 @@ import {
   type FetchResult,
 } from "../src/fetcher/types.js";
 import {
+  createProbeMemory,
   DEFAULT_OPTIONS,
+  type ProbeMemory,
   resolveItem,
   type ResolveRequest,
 } from "../src/resolve.js";
@@ -275,6 +277,8 @@ describe("a product Amazon's barcode search finds only as renewed", () => {
   const resolve = async (
     searches: Readonly<Record<string, string>>,
     barcodes: Readonly<Record<string, string>>,
+    memory?: ProbeMemory,
+    lastAttempt = false,
   ) => {
     const fetcher = new Pages((url) => {
       for (const [q, body] of Object.entries(searches))
@@ -283,7 +287,15 @@ describe("a product Amazon's barcode search finds only as renewed", () => {
         ? product(barcodes[url.split("/dp/")[1] ?? ""] ?? null)
         : undefined;
     });
-    const r = await resolveItem(CPU, amazonAdapter, fetcher, OPTIONS);
+    const r = await resolveItem(
+      CPU,
+      amazonAdapter,
+      fetcher,
+      OPTIONS,
+      memory,
+      undefined,
+      lastAttempt,
+    );
     return { r, asked: fetcher.asked };
   };
   const PROVEN_RENEWED = {
@@ -353,7 +365,7 @@ describe("a product Amazon's barcode search finds only as renewed", () => {
   ])(
     "🔴 never takes the place of the new listing a part-number search finds, %s",
     async (_, searches) => {
-      const { r } = await resolve(
+      const asking = [
         {
           [CPU.barcode]: priced([...UNRELATED, RENEWED]),
           ...Object.fromEntries(
@@ -361,13 +373,37 @@ describe("a product Amazon's barcode search finds only as renewed", () => {
           ),
         },
         { [RENEWED[0]]: CPU.barcode, B0RIGHT001: CPU.barcode },
+      ] as const;
+      // The barcode's own results took the three pages, so a second try is owed.
+      const memory = createProbeMemory();
+      const first = await resolve(...asking, memory);
+      expect(first.r).toMatchObject({ outcome: "not-found", match: null });
+      expect(first.r.failure).toMatch(
+        /^only a second-hand listing's barcode agrees, .* not opened$/,
       );
-      expect(r.match).toMatchObject({
-        itemId: "B0RIGHT001",
-        priceCents: 33999,
+      // It remembers the renewed one, whose page goes to the new one.
+      const { r } = await resolve(...asking, memory, true);
+      expect(r).toMatchObject({
+        outcome: "verified",
+        failure: null,
+        match: { itemId: "B0RIGHT001", priceCents: 33999 },
       });
     },
   );
+
+  it("🔴 and stands on the second try, where the new listing is another product", async () => {
+    const asking = [
+      {
+        [CPU.barcode]: priced([...UNRELATED, RENEWED]),
+        "Intel BX80768265KF": priced([["B0OTHER001", "Processor, 20 Cores"]]),
+      },
+      { [RENEWED[0]]: CPU.barcode },
+    ] as const;
+    const memory = createProbeMemory();
+    expect((await resolve(...asking, memory)).r.failure).not.toBeNull();
+    const { r } = await resolve(...asking, memory, true);
+    expect(r).toMatchObject(PROVEN_RENEWED);
+  });
 });
 
 describe("a retailer that marks or drops its look-alikes itself", () => {

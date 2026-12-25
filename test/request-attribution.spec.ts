@@ -46,7 +46,6 @@ function adapter(): RetailerAdapter {
     },
     pacing: { pagesAtOnce: 3 },
     fetchProfile: { country: null, timeoutMs: null },
-    maxProbes: null,
     productIndex: null,
     hosts: ["r.test"],
     buildSearchUrl: (q) => `https://r.test/s?q=${encodeURIComponent(q)}`,

@@ -29,13 +29,10 @@ import {
  * request COUNTS are measured; the money is not. A figure derived from it is an
  * estimate and must never be presented to a client as a price.
  *
- * 🔴 **These are MEANS, not ceilings, and one caller labelled them
- * "worst-case" until 2026-09-11.** A live 3-row run spent 16 requests against
- * an estimate of 14. 🔑 **A miss costs more than a hit** — a verified row
- * stops when a candidate is proven, a not-found row exhausts every query
- * variant first — so a list with a worse hit rate than the spike's 53 rows
- * costs more per row than this predicts. Anything rendering these must not
- * call the result a maximum.
+ * 🔴 **These are MEANS, not ceilings.** A miss costs more than a hit: a verified
+ * row stops when a candidate is proven, a not-found row asks all it may. So a
+ * list with a worse hit rate than the spike's 53 rows costs more per row than
+ * this predicts. The ceiling is in `main.ts`.
  */
 export const COST = {
   /**
@@ -55,31 +52,15 @@ export const COST = {
    */
   requestsPerItemWithPartNumber: 2,
   /**
-   * Without one: a search-engine lookup, the retailer searches, and the probes.
+   * Without one: a search-engine lookup, the retailer searches, and the pages,
+   * each kind held to what one look-up may buy (`look-up-limit.ts`).
    *
-   * 🔴 **This was 4.70 until 2026-09-11 and it was 42% low, because it
-   * assumed ONE retailer search per row.** The old note read "one Google
-   * resolve + one Newegg search + 2.70 product-page probes" — 1 + 1 + 2.70. But
-   * the same 53-row fixture records **2.98 queries per row**, not one: a row
-   * whose first query misses tries the next variant, up to
-   * `MAX_QUERY_ATTEMPTS`.
-   *
-   * 🔑 **Corrected arithmetic over the same committed data:**
-   * 1 lookup + 2.98 queries + 2.70 probes = **6.68**, rounded to 6.7.
-   *
-   * 🔑 **Three independent measurements agree and the old constant was the
-   * outlier:**
-   * - 6.68 — `test/fixtures/measured-run-53.json`, pinned by a check below
-   * - 6.4 — the handover spike's OWN run log over its first 50 rows
-   *   (322 requests, $0.32), in that repo at
-   *   `recon/captures/newegg-upc/full-run.log`
-   * - 6.2 — a live 10-row queue run on 2026-09-11
-   *
-   * ⚠️ **Rounded UP rather than down.** 6.7 slightly overstates 6.68, and for
-   * a figure shown to a client before they authorise spend that is the safer
-   * direction: a run that comes in under its estimate is a good surprise.
+   * 🔑 Recomputed from the 53 rows by a check (`test/cost-estimate.spec.ts`):
+   * **3.49 searches + 2.00 product pages = 5.49**. Before the limit it was 6.7.
+   * The rows are Newegg's, whose limit is the largest, so every other store
+   * costs less than this says.
    */
-  requestsPerItemDerivedIdentity: 6.7,
+  requestsPerItemDerivedIdentity: 5.49,
   usdPer1000Requests: 1,
 } as const;
 
@@ -148,16 +129,15 @@ export interface RunOptions extends ResolveOptions {
    * held-back items are this container's own, already paid for once, and
    * leaving them unfiled hands them to the next container — first in line,
    * re-bought by every container after it. Whatever this says no to is filed
-   * with its first attempt's result: a failure with its reason, or a finding
-   * held for this pass (`Resolution.heldForRetry`), never a miss.
+   * with its first attempt's result: a failure with its reason, never a miss.
    */
   readonly shouldRetry?: (() => boolean) | undefined;
 
   /**
-   * Told of each item whose first attempt failed, or found what a better
-   * listing would replace, and is held back for the retry pass. Every one is
-   * later filed through `onResolved` — unless the caller stops waiting first or
-   * the vendor refuses our account, and this is how it can say how many.
+   * Told of each item whose first attempt failed and is held back for the
+   * retry pass. Every one is later filed through `onResolved` — unless the
+   * caller stops waiting first or the vendor refuses our account, and this is
+   * how it can say how many.
    */
   readonly onHeldBack?: ((item: ResolveRequest) => void) | undefined;
 }
@@ -203,8 +183,6 @@ export async function readJournal(
 export interface SearchTally {
   readonly unfetched: number;
   readonly notAResultsPage: number;
-  /** See `Resolution.searchesStrictOnly`. */
-  readonly strictOnly: number;
   /** Items with at least one unanswered search. */
   readonly items: number;
 }
@@ -220,25 +198,19 @@ export interface SearchTally {
 export function tallySearches(results: readonly Resolution[]): SearchTally {
   let unfetched = 0;
   let notAResultsPage = 0;
-  let strictOnly = 0;
   let items = 0;
   for (const r of results) {
     unfetched += r.searchesUnfetched;
     notAResultsPage += r.searchesNotResultsPage;
-    const strict = r.searchesStrictOnly ?? 0;
-    strictOnly += strict;
-    if (r.searchesUnfetched + r.searchesNotResultsPage + strict > 0) items++;
+    if (r.searchesUnfetched + r.searchesNotResultsPage > 0) items++;
   }
-  return { unfetched, notAResultsPage, strictOnly, items };
+  return { unfetched, notAResultsPage, items };
 }
 
 export function describeSearchTally(tally: SearchTally): string {
   return (
     `searches unanswered: ${tally.unfetched} could not be fetched, ` +
     `${tally.notAResultsPage} came back as not a results page, ` +
-    (tally.strictOnly === 0
-      ? ""
-      : `${tally.strictOnly} never reached the retailer's full search, `) +
     `across ${tally.items} item(s)`
   );
 }
@@ -422,36 +394,15 @@ export async function runList(
         };
       }
 
-      // 🔴 Unless the retry proves the item, what the first attempt found stands
-      // where it is a proof, where the retry failed, found nothing or was cut
-      // short by our refused account, and where it stated a part number (no
-      // reason given) and the retry has only a look-alike by name (a reason).
-      const first = carried.get(item.barcode);
-      const firstStands =
-        first?.failure === null &&
-        resolution.outcome !== "verified" &&
-        (first.outcome === "verified" ||
-          resolution.outcome === "not-found" ||
-          meter.accountRefused ||
-          (first.match?.unverifiableReason === null &&
-            resolution.match?.unverifiableReason !== null));
-
       // 🔴 The refused account cut THIS item's look-up short, so whatever it
       // came to is not what a whole one would have said: neither journalled
       // nor filed, and still untried. Only a barcode proof stands on its own.
-      if (
-        meter.accountRefused &&
-        resolution.outcome !== "verified" &&
-        !firstStands
-      )
-        continue;
+      if (meter.accountRefused && resolution.outcome !== "verified") continue;
 
       // ⚠️ One retry per item, and only for a pipeline that could not
-      // complete, or a finding held for it — never for a clean miss, which is
-      // a finding.
-      const { heldForRetry, ...attempt } = resolution;
-      if ((attempt.failure !== null || heldForRetry === true) && !isRetry) {
-        deferred.push({ item, first: attempt });
+      // complete — never for a clean miss, which is a finding.
+      if (resolution.failure !== null && !isRetry) {
+        deferred.push({ item, first: resolution });
         options.onHeldBack?.(item);
         continue;
       }
@@ -459,18 +410,15 @@ export async function runList(
       // A retried item is charged for both attempts, because both were paid —
       // and keeps both attempts' unanswered searches, because both happened
       // in this run and the run reports them.
+      const first = carried.get(item.barcode);
       if (first !== undefined) {
-        const strictOnly =
-          (resolution.searchesStrictOnly ?? 0) +
-          (first.searchesStrictOnly ?? 0);
         resolution = {
-          ...(firstStands ? first : resolution),
+          ...resolution,
           requests: resolution.requests + first.requests,
           searchesUnfetched:
             resolution.searchesUnfetched + first.searchesUnfetched,
           searchesNotResultsPage:
             resolution.searchesNotResultsPage + first.searchesNotResultsPage,
-          ...(strictOnly > 0 && { searchesStrictOnly: strictOnly }),
           probesUnanswered:
             resolution.probesUnanswered + first.probesUnanswered,
         };
@@ -496,8 +444,7 @@ export async function runList(
   // ⚠️ Every held-back item is settled after this pass — `isRetry` stops it
   // being deferred a second time, so the queue cannot grow. The exception is
   // a refused account: no container follows an `error`, so an item still owed
-  // its retry is left untried rather than filed as a failure. A finding held
-  // for the retry is no failure, and is filed.
+  // its retry is left untried rather than filed as a failure.
   //
   // 🔴 **And one the pass does not reach is filed with its first attempt.**
   // `shouldRetry` can say no — a cap past a spent budget, a stop, a run the
@@ -505,8 +452,7 @@ export async function runList(
   // Unfiled is unfinished, and the gateway serves unfinished items first: a
   // budget yield handed every persistent failure to the next container, which
   // bought it again before any new work, leg after leg. The first attempt is
-  // what a failed retry would have filed too: a failure with its reason, or
-  // the finding it held.
+  // what a failed retry would have filed too: a failure with its reason.
   if (deferred.length > 0) {
     const held = deferred.splice(0, deferred.length);
     for (const d of held) carried.set(d.item.barcode, d.first);
@@ -519,7 +465,7 @@ export async function runList(
       true,
     );
     for (const d of held) {
-      if (fetcher.accountRefused && d.first.failure !== null) continue;
+      if (fetcher.accountRefused) break;
       if (!done.has(d.item.barcode)) await settle(d.first);
     }
   }

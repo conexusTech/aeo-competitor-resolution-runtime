@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { costcoAdapter } from "../src/adapters/costco.js";
+import { NEWEGG_PER_LOOK_UP } from "../src/adapters/newegg.js";
 import type {
   ParsedCandidate,
   ParsedProduct,
@@ -124,16 +125,20 @@ function retailer(
   results: Readonly<Record<string, readonly ParsedCandidate[]>>,
   pages: Readonly<Record<string, ParsedProduct>>,
   extra: Readonly<Record<string, string>> = {},
-  maxProbes = 3,
 ): { adapter: RetailerAdapter; fetcher: Pages } {
   const byUrl: Record<string, string> = { ...extra };
   for (const url of Object.keys(pages)) byUrl[url] = `page:${url}`;
   const adapter: RetailerAdapter = {
     slug: "fake",
     querySupport,
-    pacing: { pagesAtOnce: 3 },
+    pacing: {
+      pagesAtOnce: 3,
+      // As Newegg, the store that answers no barcode.
+      ...(!querySupport.barcodeIsSearchable && {
+        perLookUp: NEWEGG_PER_LOOK_UP,
+      }),
+    },
     fetchProfile: { country: null, timeoutMs: null },
-    maxProbes,
     productIndex: null,
     hosts: ["r.test"],
     buildSearchUrl: searchUrl,
@@ -438,7 +443,7 @@ describe("Kensington K72337US: the client's part number is asked first", () => {
     });
   });
 
-  it("still asks the derived forms, after the client's, where the client's finds nothing", async () => {
+  it("asks no derived form before the client's own, which take all three searches", async () => {
     const { adapter, fetcher } = retailer(BARCODE_FIRST, {}, {});
     const r = await resolveItem(
       {
@@ -451,10 +456,12 @@ describe("Kensington K72337US: the client's part number is asked first", () => {
       fetcher,
       OPTIONS,
     );
-    const client = r.queriesTried.indexOf("Kensington K72337US");
-    const derived = r.queriesTried.indexOf("Kensington 72337");
-    expect(client).toBe(1);
-    expect(derived).toBeGreaterThan(client);
+    expect(r.queriesTried).toEqual([
+      KENSINGTON_UPC,
+      "Kensington K72337US",
+      "K72337US",
+    ]);
+    expect(r.stoppedAtLimit).toBe(true);
   });
 
   it("CONTROL: without it, the run guesses KMW72337 exactly as the live run did", async () => {

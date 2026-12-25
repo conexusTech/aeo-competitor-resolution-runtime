@@ -818,7 +818,8 @@ npx vitest run test/run.spec.ts -t "prices"
 
 The with-part-number path prices at `100 × requestsPerItemWithPartNumber` and
 the derived path at `100 × requestsPerItemDerivedIdentity`, with the second
-dearer than the first. The real 8,926-row list prices **between $59 and $61**.
+dearer than the first. The real 8,926-row list prices **between $48 and $50**,
+at Newegg's five searches and five pages a look-up, the largest limit any store has.
 
 🔴 **This section carried the literals `200` and `470` and the range `$41–$43`
 until 2026-09-12, and every one of them was stale.** The derived-identity
@@ -1883,19 +1884,19 @@ client-catalogue page and no search-engine lookup asked, and `identity` is
 
 **Requirement:** A competitor that answers a barcode search is asked the barcode first
 **Surface:** `resolveItem`'s barcode stage
-**Automated:** `test/barcode-stage-allowance.spec.ts` — "never opens a result the retailer marked as a look-alike of the barcode", "opens at most two of the barcode's results, and leaves the item its whole budget", "is two probes"
+**Automated:** `test/barcode-stage-allowance.spec.ts` — "never opens a result the retailer marked as a look-alike of the barcode", "opens at most two of the barcode's results, and leaves the item's own best a page", "is one page fewer than the look-up has"
 
 **Do**
 
 ```bash
-npx vitest run test/barcode-stage-allowance.spec.ts -t "look-alike of the barcode|opens at most two|is two probes"
+npx vitest run test/barcode-stage-allowance.spec.ts -t "look-alike of the barcode|opens at most two|is one page fewer"
 ```
 
 **Expect**
 
 Three pass. A barcode result the competitor marks as only partly matching is
-never opened, and the barcode stage opens at most two results from its own
-allowance, leaving the item every probe of its own. Measured at B&H: a barcode
+never opened, and the barcode stage opens at most two results, leaving the item a
+page of the look-up's three. Measured at B&H: a barcode
 it matches nothing of comes back as 28 screen kits marked partial.
 
 ---
@@ -1904,12 +1905,12 @@ it matches nothing of comes back as 28 screen kits marked partial.
 
 **Requirement:** A competitor that answers a barcode search is asked the barcode first
 **Surface:** `resolveItem`, `planQueries`
-**Automated:** `test/barcode-first.spec.ts` — "a miss carries its pool and probes into the normal path, buying nothing twice", "the barcode takes none of the plan's six slots (review finding 11)", "the barcode stage spends its own two probes, never the item's"
+**Automated:** `test/barcode-first.spec.ts` — "a miss carries its pool and probes into the normal path, buying nothing twice", "the barcode takes none of the plan's six slots (review finding 11)", "the barcode stage spends two of the look-up's three pages at most"
 
 **Do**
 
 ```bash
-npx vitest run test/barcode-first.spec.ts -t "carries its pool and probes|takes none of the plan's six slots|spends its own two probes"
+npx vitest run test/barcode-first.spec.ts -t "carries its pool and probes|takes none of the plan's six slots|spends two of the look-up"
 ```
 
 **Expect**
@@ -2079,12 +2080,12 @@ mistyped registry row cannot turn a run into a burst.
 
 **Requirement:** A product page that is not one is not a listing without a barcode
 **Surface:** `resolveItem`'s probe loop, each adapter's `parseProductPage`
-**Automated:** `test/product-page-not-a-product.spec.ts` — "is not a listing that publishes no barcode", "is recorded as nothing learned, never as an absent barcode", "teaches the run's memory nothing", "still spends the probe it cost"; `test/adapter-bh.spec.ts` — "a replacement page is a probe nobody answered, not a listing without a barcode"
+**Automated:** `test/product-page-not-a-product.spec.ts` — "is not a listing that publishes no barcode", "is recorded as nothing learned, never as an absent barcode", "teaches the run's memory nothing", "still spends the page it cost"; `test/adapter-bh.spec.ts` — "a replacement page is a probe nobody answered, not a listing without a barcode"
 
 **Do**
 
 ```bash
-npx vitest run test/product-page-not-a-product.spec.ts test/adapter-bh.spec.ts -t "is not a listing that publishes no barcode|nothing learned|teaches the run's memory nothing|still spends the probe|replacement page is a probe nobody answered"
+npx vitest run test/product-page-not-a-product.spec.ts test/adapter-bh.spec.ts -t "is not a listing that publishes no barcode|nothing learned|teaches the run's memory nothing|still spends the page|replacement page is a probe nobody answered"
 ```
 
 **Expect**
@@ -2395,21 +2396,21 @@ read and its barcode disagreeing, is `unconfirmed` on it as before.
 ### Check: resolution-unopened-best-is-not-called-unread
 
 **Requirement:** A product page that could not be read is a failure, never "not carried", and the best candidate is never proposed unread
-**Surface:** `resolveItem`'s failure text
-**Automated:** `test/unread-best-candidate.spec.ts` — "is never said to be unread where nobody asked for it"
+**Surface:** what `resolveItem` sends to a person as `unconfirmed`
+**Automated:** `test/unread-best-candidate.spec.ts` — "is no failure where the limit left it unopened: it goes to a person"
 
 **Do**
 
 ```bash
-npx vitest run test/unread-best-candidate.spec.ts -t "nobody asked for it"
+npx vitest run test/unread-best-candidate.spec.ts -t "the limit left it unopened"
 ```
 
 **Expect**
 
-Two pass. Three listings no longer sold take the item's three pages, and the fourth is
-the best left. The failure says its page was never opened, because the item's 3 product
-pages went to other listings, and nowhere says a page could not be read. 🔴 Mutation:
-one text for both reddens it.
+Two pass, on the first try and on the last. Three listings no longer sold take the
+look-up's three pages, and the fourth is the best left. It goes to a person as
+unconfirmed, its barcode `null`, with no failure and `probesUnanswered` 0: a page nobody
+asked for is not a page nobody could read. 🔴 Mutation: treating it as unread reddens it.
 
 ---
 
@@ -2730,48 +2731,47 @@ remembering a used page without its barcodes, each redden a named test.
 ### Check: resolution-sold-only-second-hand-is-found
 
 **Requirement:** A product sold only as refurbished is found behind new listings that are not it
-**Surface:** `resolveItem`'s barcode stage and `setAside`; the ceiling `src/main.ts` states
-**Automated:** `test/amazon-is-asked-the-barcode-first.spec.ts` — "a product Amazon's barcode search finds only as renewed"; `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts` — "a second-hand listing behind two new ones that disagree is opened, and proven with no price"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 27 pages main.ts states"
+**Surface:** `resolveItem`'s barcode stage, `setAside` and `secondHandFailure`
+**Automated:** `test/amazon-is-asked-the-barcode-first.spec.ts` — "a product Amazon's barcode search finds only as renewed"; `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts` — "a second-hand listing behind two new ones that disagree is opened, and proven with no price"
 
 **Do**
 
 ```bash
-npx vitest run test/amazon-is-asked-the-barcode-first.spec.ts test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts test/run.spec.ts -t "finds only as renewed|behind two new ones|true ceiling"
+npx vitest run test/amazon-is-asked-the-barcode-first.spec.ts test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts -t "finds only as renewed|behind two new ones"
 ```
 
 **Expect**
 
-Eight pass. Behind two unrelated new listings the renewed one is proven with no
+All pass. Behind two unrelated new listings the renewed one is proven with no
 price for one search and three pages, and nothing else is asked. Behind 48, two of
-them and one renewed listing are opened, then the searches run; a new listing they
-find is proven at $339.99, and with none found the renewed one is proven with no
-price. An item can cost 27 pages, one of them this one. 🔴 Mutations: no page past
-the two files it as not carried; keeping the 48 as candidates once the renewed one
-agreed loses the $339.99.
+them and one renewed listing take the three pages, then the searches run. Where they
+find a new listing the item fails, saying its page was not opened, and the second try
+opens it: it is proven at $339.99, and where it is another product, or none is found,
+the renewed one is proven with no price. 🔴 Mutations: no page after the two files it as
+not carried; keeping the 48 as candidates once the renewed one agreed, or proving it on
+the first try, loses the $339.99.
 
 ---
 
-### Check: resolution-used-listing-past-the-items-pages
+### Check: resolution-used-listing-after-the-new-ones
 
-**Requirement:** A product sold only used is found however many new listings are found with it
-**Surface:** `resolveItem`'s probe loop; the ceiling `src/main.ts` states
-**Automated:** `test/second-hand-is-read-by-its-condition.spec.ts` — "behind more new listings than the item has pages"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 27 pages main.ts states"
+**Requirement:** A product sold only used is found behind new listings that leave it a page
+**Surface:** `resolveItem`'s probe loop
+**Automated:** `test/second-hand-is-read-by-its-condition.spec.ts` — "behind other new listings"
 
 **Do**
 
 ```bash
-npx vitest run test/second-hand-is-read-by-its-condition.spec.ts test/run.spec.ts -t "behind more new listings|true ceiling"
+npx vitest run test/second-hand-is-read-by-its-condition.spec.ts -t "behind other new listings"
 ```
 
 **Expect**
 
-Three pass. `GV-R907XGAMINGOCICE-16GD` is answered with one used card and nine new
-ones of other products: eight new pages are opened, then the used one, and the item is
-proven on it with no price and no stock. Before, it failed on every run. Three used
-ones that do not agree cost one page past the eight; with seven new ones the used one
-is the eighth, and none is opened past it. An item can cost 27 pages, one of them this
-one. 🔴 Mutations: no page past the eight, one for every used listing, and one more
-where one was opened within the eight each redden a named test.
+Two pass. `GV-R907XGAMINGOCICE-16GD` is answered at Newegg with one used card and new ones of
+other products. Behind four, the used one is the fifth page and the item is proven on it with
+no price and no stock. Behind nine, five new pages are opened and no used one: the item is not
+proven, and the finding carries `stoppedAtLimit`. Of three used ones that do not agree, those
+the pages reach are opened. 🔴 Mutation: opening the used ones first reddens it.
 
 ---
 
@@ -2842,8 +2842,9 @@ npx vitest run test/a-best-buy-look-alike-answer-is-asked-again.spec.ts
 **Expect**
 
 All pass, over Best Buy's captured pages, the real fetcher and its disk cache. Look-alikes
-once or twice and then results prove the M310, asked two or three times. Look-alikes every
-time are asked three times, reported as 0 listings, and end as not carried with no failure.
+and then results prove the M310, asked twice. Look-alikes both times are reported as 0
+listings and end as a miss with no failure, and with the barcode those are the look-up's
+three searches: the part number without its brand is not asked, and the finding says so.
 The barcode, a part number that is the barcode in another width, the name, the derived
 number and another store's part number are asked once,
 and so is a part number answered with an empty page. 🔴 Mutations: reading the stored page
@@ -3198,9 +3199,9 @@ npx vitest run test/known-at-another-store.spec.ts -t "Costco"
 **Expect**
 
 All pass, over a captured file of Costco's product list. `MBA E26 13/M5/16/1TB SV` finds
-nothing, and the MacBook Air is proven by the known name. `AIRPODS PRO 3` opens its
-three pages as before, with two more ahead of them, and is proven by the known name
-where none of its three is the product. One name for both is looked up once.
+nothing, and the MacBook Air is proven by the known name. `AIRPODS PRO 3` opens two
+pages for the known name and then the first of the three its own name opens alone. One
+name for both is looked up once.
 🔴 Mutations: not looking the known name up, and using it as the client's, each
 redden a named test.
 
@@ -3454,8 +3455,8 @@ Satechi mouse, under `482819823528`, go to a person, the last with the reason th
 shows only the seller's own code and no barcode in the evidence. A model the title states,
 another product's barcode, one of each, two in one field, Newegg's own listing and one with
 no seller known stay not carried, and so do the listings at Amazon, Best Buy and B&H. A field
-of words goes to a person as a page that publishes no barcode. The one page more is still
-opened for a listing nothing is said against: it proves the item, fails it where unread, and
+of words goes to a person as a page that publishes no barcode. The one page more, where the
+look-up has one left, goes to a listing nothing is said against: it proves the item, fails it where unread, and
 ruled out leaves the seller's. Beside a seller's listing, one with the client's part number
 whose page went unread is asked again by the run and proves the item; one whose model is that
 part number keeps its place under another product's barcode, and one whose title holds it
@@ -3591,23 +3592,26 @@ named test.
 
 **Requirement:** One page more is opened for a listing that looks like the product
 **Surface:** `orLookAlike` in `resolveItem`
-**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "the one page more"; the ceiling in `test/run.spec.ts`
+**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "the one page more"; `test/keeps-to-the-request-limit.spec.ts` — "the best listing it never opened goes to a person, its barcode unknown"; `test/newegg-names-another-brand-or-none.spec.ts`
 
 **Do**
 
 ```bash
 npx vitest run test/look-alike-goes-to-a-person.spec.ts -t "the one page more"
+npx vitest run test/keeps-to-the-request-limit.spec.ts test/newegg-names-another-brand-or-none.spec.ts
 ```
 
 **Expect**
 
-All pass. With an item's two pages spent on other products, one more is opened, never two:
-`probes` is 3 and `requests` equals what was fetched. Its barcode proves the item; unread,
-the item fails; no longer sold, it is a clean miss; behind an unconfirmed listing, either
-leaves that listing as it was. One stating the client's part number is filed as that. A
-listing the run already read another barcode on is never the one. An item's ceiling is 27
-pages, 28 at a store that answers no barcode, each search answered at once. 🔴 Mutations: opening every look-alike reddens "is one, never two"; not asking what
-the run already read reddens "is never a listing this run read another barcode on".
+All pass. One is opened, never two, and `requests` equals what was fetched. Its barcode
+proves the item; unread, the item fails; no longer sold, it is a clean miss; behind an
+unconfirmed listing, either leaves that listing as it was. One stating the client's part
+number is filed as that. A listing the run already read another barcode on is never the
+one. Where the item's own listings took the look-up's three pages it is not opened, and
+the best of them goes to a person. At Newegg, Saramonic's listing is the sixth page: its
+title spells the part number, so it goes to a person unopened, its barcode `null`. 🔴
+Mutations: opening every look-alike reddens "is one, never two"; not asking what the run
+already read reddens "is never a listing this run read another barcode on".
 
 ---
 
@@ -3656,23 +3660,22 @@ beginning `4` would pass the check above and lose real European barcodes.
 
 **Requirement:** What another store proved decides what is asked, never what is proven
 **Surface:** `knownQueries` and `askApart` in `resolveItem`
-**Automated:** `test/known-at-another-store.spec.ts` — "what another store proved is asked apart from the client's own words"; `test/run.spec.ts` — "the true ceiling for one try at an item is the 27 pages main.ts states"
+**Automated:** `test/known-at-another-store.spec.ts` — "what another store proved is asked apart from the client's own words"
 
 **Do**
 
 ```bash
-npx vitest run test/known-at-another-store.spec.ts -t "asked apart from" && npx vitest run test/run.spec.ts -t "true ceiling"
+npx vitest run test/known-at-another-store.spec.ts -t "asked apart from"
 ```
 
 **Expect**
 
 All pass. The order is the barcode, each known part number, at most two pages, then
-every search and page the item had without them; `100-100001973WOF` finds the listing
+the client's own searches and pages, as many as the look-up has left; `100-100001973WOF` finds the listing
 the client's cut `100-100001973WO` does not, in two requests. One the client's row
 says already, the barcode as 14 digits, or `1` is not asked, `MGZ-NDSG-N07M-R2` is
-asked beside `MGZNDSGN07MR2`, and one query is never paid for twice. An item can cost
-27 pages at a store that answers a barcode, four of them these. 🔴 Mutations: dropping any one of those rules
-reddens a named test.
+asked beside `MGZNDSGN07MR2`, and one query is never paid for twice.
+🔴 Mutations: dropping any one of those rules reddens a named test.
 
 ---
 
@@ -3741,12 +3744,11 @@ npx vitest run test/known-at-another-store.spec.ts -t "and the client's own path
 
 **Expect**
 
-Three pass. Five listings stating the client's part number, two of them opened already
-for another store's, cost five pages with three an item: none twice, and the fifth is
-proven. A listing whose page said it is used is offered beside the proven one with no
-price and no stock, though its card shows both. 🔴 Mutations: buying the page again,
-counting it against the item's three, and judging it by its card each redden a named
-test.
+All pass. Of four listings stating the client's part number, two were opened already
+for another store's: neither is bought twice, and the look-up's third page proves the
+third. A listing whose page said it is used is offered beside the proven one with no
+price and no stock, though its card shows both. 🔴 Mutations: buying the page again, and
+judging it by its card, each redden a named test.
 
 ---
 
@@ -3956,12 +3958,12 @@ what opens it.
 
 **Requirement:** A miss is asked by the name another store uses
 **Surface:** `shortName`, `sharedName`, `listingsNamed`, and `nameQueries` and `askApart` in `resolveItem`
-**Automated:** `test/known-at-another-store.spec.ts` — "a miss is asked by the name another store uses, where a store answers no barcode", "and then by the words that name shares with the client's own"; `test/run.spec.ts` — "the true ceiling is the 135 pages main.ts states, at Newegg"
+**Automated:** `test/known-at-another-store.spec.ts` — "a miss is asked by the name another store uses, where a store answers no barcode", "and then by the words that name shares with the client's own"
 
 **Do**
 
 ```bash
-npx vitest run test/known-at-another-store.spec.ts -t "asked by the name another store uses|the words that name shares" && npx vitest run test/run.spec.ts -t "true ceiling"
+npx vitest run test/known-at-another-store.spec.ts -t "asked by the name another store uses|the words that name shares"
 ```
 
 **Expect**
@@ -3980,9 +3982,9 @@ PreSonus's Eris 3.5BT, not among the 36 listed for that name, is found by "PreSo
 3.5BT" and proven. That second question is asked only where the first proved nothing, never
 where the store was asked it, and never where the names share one word with no digit, or only
 a colour or "USB". It is the client's brand, then up to four words in the name's order, and
-has three pages of its own, however many the name's search opened. Unanswered, it is what the
-name's own search is. An item can cost 32 pages with every search answered at once, eight of
-them these.
+may open three pages, of those the look-up has left. Unanswered, it is what the name's own
+search is. Both are searches like any other: the name is not asked once the look-up has made
+Newegg's five, and the finding then says that it stopped at its limit.
 
 🔴 Mutations: removing the page limit, the failure on a search nobody answered, the
 second-try rule, the part-number test or the skip of a listing already read; asking the
@@ -3992,7 +3994,8 @@ words, each redden a named test.
 
 ⚠️ **Known limit:** measured on 43 products Newegg sells, either question lists 36, and their
 pages prove 30 of them, against 25 by the name alone and 27 with three pages for both
-(2026-12-25).
+(2026-12-25). That was with no limit on the look-up. Within five searches, the name was asked
+of 48 of 179 saved products: the questions before it take the five.
 
 ---
 
@@ -4000,12 +4003,12 @@ pages prove 30 of them, against 25 by the name alone and 27 with three pages for
 
 **Requirement:** A store that answers barcodes, or lists its products, is asked nothing more
 **Surface:** `nameQueries` in `resolveItem`
-**Automated:** `test/known-at-another-store.spec.ts` — "which answers barcodes, is asked exactly what it was", "the known name's two pages take none of the client's three", "is looked up once where both names are one"
+**Automated:** `test/known-at-another-store.spec.ts` — "which answers barcodes, is asked exactly what it was", "the known name has two of the three pages, and the client's what is left", "is looked up once where both names are one"
 
 **Do**
 
 ```bash
-npx vitest run test/known-at-another-store.spec.ts -t "asked exactly what it was|take none of the client|looked up once"
+npx vitest run test/known-at-another-store.spec.ts -t "asked exactly what it was|two of the three pages|looked up once"
 ```
 
 **Expect**
@@ -4072,94 +4075,141 @@ All pass. The spelled-out form is asked only after the name as written answered 
 
 ---
 
-### Check: resolution-strict-empty-asked-another-way
+### Check: resolution-limit-holds
 
-**Requirement:** A search Newegg answers with nothing from its strict search is asked another way
-**Surface:** `isStrictEmpty` and `strictSearch` in the Newegg adapter, and `ask` in `resolveItem`
-**Automated:** `test/a-strict-empty-is-asked-another-way.spec.ts` — "which of Newegg's searches answered", "a strict empty is asked at another address"; `test/run.spec.ts` — "the true ceiling is the 135 pages main.ts states, at Newegg"
+**Requirement:** One look-up of a product keeps to its store's limit of requests
+**Surface:** `LookUpLimit` in `src/look-up-limit.ts`, through which `resolveItem` buys every page
+**Automated:** `test/keeps-to-the-request-limit.spec.ts` — "one look-up keeps to its limit, whatever is left to ask"
 
 **Do**
 
 ```bash
-npx vitest run test/a-strict-empty-is-asked-another-way.spec.ts && npx vitest run test/run.spec.ts -t "true ceiling"
+npx vitest run test/keeps-to-the-request-limit.spec.ts -t "keeps to its limit"
 ```
 
 **Expect**
 
-All pass. A product listed at the fourth address is proven after four searches, each
-charged to the item. The full search's nothing is a clean miss after one request, and the
-strict search's products are an answer after one. An address that fails or is a block page
-is passed over; a first address nobody answered is left to the retry, as before. An
-answer from any search but `MultiSearch`, and Newegg's own home page, count as strict.
-Amazon, Best Buy, B&H and Costco have no other address, and their replays are
-unchanged. 🔴 Mutations: reading a strict empty as an answer, or the last address's as
-one, each redden a named test.
-
-⚠️ **Not covered:** a page whose state holds nothing at all is read as an answered
-search, because that is how the committed 53-row corpus was cut down. None was seen
-live in about 1,200 pages.
+All pass, counted at the fetcher and not in the plan. At each of the five stores an item with
+more to ask and more to open than it may makes exactly three searches and opens exactly three
+pages, five and five at Newegg, Costco's list apart. The client's catalogue page and the
+search-engine look-up are among the searches. What was not asked is no failed search, no unread
+page and not on the trail. A failed item's second try has the same limit again, so an item costs
+12 pages at most, 20 at Newegg. 🔴 Mutations: one page more, one search more, and a page bought
+outside the limit each redden a named test.
 
 ---
 
-### Check: resolution-newegg-asks-its-whole-plan
+### Check: resolution-limit-keeps-proven
 
-**Requirement:** Every search planned at Newegg is asked until a listing is the item's brand and part number
-**Surface:** the plan's loop in `resolveItem`, and `hasConclusiveCandidate`
-**Automated:** `test/a-strict-empty-is-asked-another-way.spec.ts` — "the whole plan is asked until a listing is the item's part number"; `test/run.spec.ts` — "the true ceiling is the 135 pages main.ts states, at Newegg"
+**Requirement:** One look-up of a product keeps to its store's limit of requests
+**Surface:** `resolveItem`, over the committed replays
+**Automated:** `test/exit-criterion-53-rows.spec.ts`, `test/exit-criterion-bestbuy-20-rows.spec.ts`, `test/exit-criterion-bh-20-rows.spec.ts`, `test/exit-criterion-costco-20-rows.spec.ts`, `test/replays-unchanged.spec.ts`
 
 **Do**
 
 ```bash
-npx vitest run test/a-strict-empty-is-asked-another-way.spec.ts -t "the whole plan is asked"
+npx vitest run test/exit-criterion-53-rows.spec.ts test/exit-criterion-bestbuy-20-rows.spec.ts test/exit-criterion-bh-20-rows.spec.ts test/exit-criterion-costco-20-rows.spec.ts test/replays-unchanged.spec.ts
 ```
 
 **Expect**
 
-All pass. After two searches answered with 36 or 70 other products each, and after one
-holding another product whose model has four of the barcode's digits, the number taken from
-the barcode and the client's name are still asked, and whichever finds the product proves
-it. A miss is clean with all four on its trail. A listing of the client's brand whose model
-is the part number ends the plan after one. Another maker's with that number does not, nor
-one the client gave no brand for, or a dash: the name is asked and proves the item. The same
-store without other addresses still ends it past 60 listings, or at such a model, whoever
-makes it. An item can still cost 135 pages: that figure never counted on any stop.
-🔴 Mutations: either stop back at Newegg, or either gone elsewhere; the brand not checked,
-or a missing one taken as agreeing, each redden a named test.
+All pass. Every row proven without the limit is proven with it, on the same listing: 19 at
+Newegg's 53 rows, and Best Buy's, B&H's and Costco's.
 
-⚠️ **Not covered:** Amazon, B&H, Best Buy and Costco still end the plan at both, the
-client's name unasked. Everywhere, the plan holds six searches: a client who gives no part
-number can have the name cut from it by the numbers search results suggest.
+⚠️ Measured once more on pages saved on 2026-12-25 and not committed: 905 products at five
+stores, counted at the fetcher. No look-up passed its store's limit, no product was proven by
+another listing, and no proven one said it had stopped. Of the 300 products production holds a
+store, by the searches and pages each proof needed:
+
+| Store | Limit | Proven, of those proven now | Requests for the 300 | Stopped at the limit |
+|---|---|---|---|---|
+| Best Buy | 3 and 3 | 144 of 150 | 984 | 144 |
+| B&H | 3 and 3 | 117 of 117 | 817 | 150 |
+| Amazon | 3 and 3 | 179 of 183 | 1,053 | 120 |
+| Costco | 3 and 3 | 1 of 1 | 202 | 18 |
+| Newegg | 5 and 5 | 116 of 127 | 1,498 | 113 |
+
+At four and four Newegg keeps 110 for 1,294 requests, and at three and three 91 for 1,047.
 
 ---
 
-### Check: resolution-strict-empty-is-never-not-carried
+### Check: resolution-limit-says-so
 
-**Requirement:** A search Newegg's full search never answered is never "not carried"
-**Surface:** `ask`, `missFailure`, `reviewFailure` and `untilRetry` in `resolveItem`, and `runList`'s retry
-**Automated:** `test/a-strict-empty-is-asked-another-way.spec.ts` — "answered by the strict search alone, nothing is known", "a search only the strict one answered costs nothing in hand"
+**Requirement:** A finding says that the limit ended its look-up
+**Surface:** `stoppedAtLimit` on the resolution sent to the gateway
+**Automated:** `test/keeps-to-the-request-limit.spec.ts` — "a finding says that the limit ended its look-up", "a finding with neither is sent as it always was, field for field"
 
 **Do**
 
 ```bash
-npx vitest run test/a-strict-empty-is-asked-another-way.spec.ts -t "nothing is known|nothing in hand"
+npx vitest run test/keeps-to-the-request-limit.spec.ts -t "the limit ended its look-up|with neither"
 ```
 
 **Expect**
 
-All pass, through the real fetcher and its disk cache. An item answered strictly at every
-address is asked at all eight twice, no more, and fails saying its search came back
-"empty, never from its full search"; the search is reported with no count, never 0, and totalled on the run's
-summary line. Answered on the second try, it is proven: the first try's page was not
-stored. A proof, or a listing stating the part number, stands at the first try. A
-look-alike, a listing stating another store's part number and a second-hand copy, however
-found, are held for the second: filed where it is never reached, fails, is refused with our
-account (whatever it had found by then) or finds nothing, and replaced by a new listing it
-proves. A look-alike also gives way to a listing stating the client's part number, under no
-barcode or another one; a proof does not, nor a listing stating another store's part number
-to a look-alike. Held back for any other reason, the same items are failures, as before.
-🔴 Mutations: each condition of `firstStands` taken away, a stop or a refusal dropping what
-was held, each redden a named test. The part number
-without its cut end and the name spelled out are still asked after such an answer.
+All pass. An item with a question or a listing left when the limit was reached carries
+`stoppedAtLimit: true`. One whose plan ended by itself carries no such field, nor does a proven
+one, though more was left to open; its fields are the fifteen it always had. 🔴 Mutations: setting it on a proven finding, or whenever the
+last search was made, each redden a named test.
+
+---
+
+### Check: resolution-says-brands-were-not-compared
+
+**Requirement:** A finding for a person says that the brands were not compared
+**Surface:** `brandNotCompared` on the resolution sent to the gateway
+**Automated:** `test/keeps-to-the-request-limit.spec.ts` — "a finding says that the brands were not compared"
+
+**Do**
+
+```bash
+npx vitest run test/keeps-to-the-request-limit.spec.ts -t "the brands were not compared"
+```
+
+**Expect**
+
+All pass. A listing for a person carries `brandNotCompared: true` where the client gave no brand
+or the listing states none. Where both do, and on a proven finding or a miss, there is no such
+field.
+
+---
+
+### Check: resolution-newegg-asks-once
+
+**Requirement:** Newegg is asked each question once
+**Surface:** `ask` in `resolveItem`, and Newegg's `parseSearchResults`
+**Automated:** `test/keeps-to-the-request-limit.spec.ts` — "Newegg is asked each question once"
+
+**Do**
+
+```bash
+npx vitest run test/keeps-to-the-request-limit.spec.ts -t "Newegg is asked each question once"
+```
+
+**Expect**
+
+Two pass. "0 items" from Newegg's strict search costs one request, is reported as 0 listings and
+leaves a miss with no failure. Its home page is no answer: the item fails, for the run's second
+try.
+
+---
+
+### Check: resolution-stem-any-case
+
+**Requirement:** A part number is also searched without its region code, whatever its letter case
+**Surface:** `partNumberStem`, `planQueries`
+**Automated:** `test/identity-from-search-results.spec.ts` — "partNumberStem"; `test/query-plan.spec.ts` — "adds one search for the stem of", "adds a regional stem as an extra candidate, never a replacement"
+
+**Do**
+
+```bash
+npx vitest run test/identity-from-search-results.spec.ts test/query-plan.spec.ts -t "partNumberStem|stem"
+```
+
+**Expect**
+
+All pass. `K72337WW` and `k72337ww` each plan one search more, `Kensington K72337`. `ABC-12GWW`
+and `BLACKUS` have no stem. 🔴 Mutation: matching upper case only reddens both files.
 
 ---
 

@@ -75,6 +75,26 @@ describe("planQueries", () => {
     );
   });
 
+  it.each(["K72337WW", "k72337ww"])(
+    "adds one search for the stem of %s, whatever its case",
+    (partNumber) => {
+      const plan = planQueries(
+        {
+          barcode: "085896723370",
+          brand: "Kensington",
+          partNumbers: [partNumber],
+          phrase: null,
+          productName: null,
+          clientPartNumber: partNumber,
+        },
+        LAUNCH,
+      );
+      expect(plan.filter((q) => /K72337$/i.test(q))).toEqual([
+        "Kensington K72337",
+      ]);
+    },
+  );
+
   it("🔴 never plans a query the retailer is known to refuse", () => {
     // The barcode itself, and anything else numeric past the measured limit.
     // Spending a request to rediscover a known refusal is pure waste.

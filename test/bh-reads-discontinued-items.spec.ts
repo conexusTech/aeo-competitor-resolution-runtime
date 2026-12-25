@@ -353,7 +353,6 @@ describe("a probe answered by a page saying the listing is no longer sold", () =
       },
       pacing: { pagesAtOnce: 3 },
       fetchProfile: { country: null, timeoutMs: null },
-      maxProbes: 3,
       productIndex: null,
       hosts: ["r.test"],
       buildSearchUrl: (q) => `https://r.test/s?q=${encodeURIComponent(q)}`,

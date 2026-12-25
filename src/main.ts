@@ -108,61 +108,15 @@ const runDir = (): string =>
   process.env["RESOLUTION_RUN_DIR"] ?? RUN_DEFAULTS.runDir;
 
 /**
- * 🔴 **This said "worst-case" and the number is a MEAN.**
- * `requestsPerItemDerivedIdentity` is the average over the spike's 53 rows,
- * so a run can exceed it.
+ * What the run is likely to cost, before it buys anything.
  *
- * ⚠️ **The number is deliberately not repeated here.** This comment said
- * "is 4.7" and went stale the moment the constant was corrected to 6.7 —
- * a third copy of a fact that already exists as the constant and in
- * `test/run.spec.ts`. Read `COST.requestsPerItemDerivedIdentity`.
+ * 🔴 **A MEAN, not a ceiling** (`COST`, `run.ts`): a miss costs more than a hit,
+ * because a product is done as soon as a listing is proven.
  *
- * 🔴 **And the measurement this comment used to cite has DISSOLVED.** It
- * read: a live 3-row run spent 16 requests against an estimate of 14, over
- * by 14%. Against the corrected 6.7/row that same run is **below** an
- * estimate of 20.1, and a later 10-row queue run measured 6.2/row, also
- * below — both live runs to date came in under the corrected estimate.
- *
- * 🔑 **The claim survives because it rests on STRUCTURE rather than on that
- * coincidence**, which is the correction `test/run.spec.ts` already made and
- * this comment had not. A miss costs more than a hit: a verified row stops
- * as soon as a candidate is proven, while a not-found row spends a
- * search-engine lookup, every query variant and its whole probe budget. So a
- * list with a worse hit rate than the spike's costs MORE per row than this
- * predicts, whatever the constant happens to be.
- *
- * ⚠️ **The true ceiling is 135 pages for one try at an item**, far above the mean.
- * A store that answers a barcode can cost 27:
- *
- * - 4 where the retailer answers a barcode: its search, then
- *   `BARCODE_STAGE_PROBES` (2) pages, and one second-hand listing's;
- * - 2 to identify the item: the client's catalogue page and one search-engine
- *   lookup;
- * - 4 for what other stores state: `MAX_KNOWN_PART_NUMBERS` (2) searches, and
- *   `APART_PAGES` (2) pages;
- * - 7 searches: `MAX_QUERY_ATTEMPTS` (6), and the client's name spelled out;
- * - 10 product pages: `maxProbes` (8, or 3 at Best Buy, B&H and Costco), and past
- *   them one second-hand listing's and one that looks like the item by its name.
- *
- * Best Buy can ask the client's part number, with the brand and without, twice
- * more each (`RetailerAdapter.isLookAlikesOnly`); with five product pages fewer
- * it stays under 27.
- *
- * A store that answers none can cost 32. It spends none of the first four, and
- * up to three instead on a part number the client's file cut short, asked
- * without its end, and up to eight on the name another store uses: that search,
- * the one by the words it shares with the client's, and `NAME_PAGES` (3) each.
- * An item with a part number to cut needs neither the search-engine lookup nor
- * its name spelled out, two fewer.
- *
- * 🔴 Newegg can cost 135: five more, three searches for part numbers without
- * their punctuation and `APART_PAGES` pages; and each of its 14 searches can be
- * asked at seven more addresses (`RetailerAdapter.strictSearch`).
- *
- * An item that fails is tried once more after the run, so 270; and each page
- * is up to `LIVE_DEFAULTS.attempts` (3) requests, so 810. Pricing against that
- * would overstate every ordinary run, so the label is corrected rather than
- * the arithmetic.
+ * The true ceiling is what one try at an item may buy, `PER_LOOK_UP`: 6 pages,
+ * and 10 at Newegg (`NEWEGG_PER_LOOK_UP`); twice that for an item that fails and
+ * is tried once more after the run. Each page is up to `LIVE_DEFAULTS.attempts`
+ * (3) requests, so 36, and 60 at Newegg.
  */
 function announce(itemCount: number, adapter: RetailerAdapter): void {
   const { requests, usd } = estimateRun(itemCount, 0);

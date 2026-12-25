@@ -117,48 +117,35 @@ async function run(
 
 describe("look-alikes for the client's own part number are asked again", () => {
   it("🔴 at the same address, never from the stored page, and the product is proven", async () => {
-    for (const before of [[LOOK_ALIKES], [LOOK_ALIKES, LOOK_ALIKES]]) {
-      const { r, asked } = await run({ [BRANDED]: [...before, RESULTS] });
-      expect(r).toMatchObject({ outcome: "verified", failure: null });
-      expect(asked).toEqual([
-        M310.barcode,
-        ...before.map(() => BRANDED),
-        BRANDED,
-        "a product page",
-      ]);
-      rmSync(dir, { recursive: true, force: true });
-    }
+    const { r, asked } = await run({ [BRANDED]: [LOOK_ALIKES, RESULTS] });
+    expect(r).toMatchObject({ outcome: "verified", failure: null });
+    expect(asked).toEqual([M310.barcode, BRANDED, BRANDED, "a product page"]);
   });
 
-  it("🔴 three times and no more: then it is Best Buy's nothing, a clean miss", async () => {
+  it("🔴 once more and no more: then it is Best Buy's nothing, a clean miss", async () => {
     const { r, times } = await run({});
     expect(r).toMatchObject({
       outcome: "not-found",
       failure: null,
       searchesUnfetched: 0,
       searchesNotResultsPage: 0,
+      stoppedAtLimit: true,
     });
-    expect([times(BRANDED), times(M310.partNumber)]).toEqual([3, 3]);
+    // Each ask is one of the look-up's three searches, the barcode's the first.
+    expect([times(BRANDED), times(M310.partNumber)]).toEqual([2, 0]);
     expect(r?.queryTrail.map((q) => q.candidateCount)).toEqual(
       r?.queryTrail.map(() => 0),
     );
   });
 
   it("its barcode, its name and what is not its own part number are asked once", async () => {
-    const { r, times } = await run({}, { knownPartNumbers: ["910-001917"] });
-    for (const { query } of r?.queryTrail ?? [])
-      expect([query, times(query)]).toEqual([
-        query,
-        query.endsWith(M310.partNumber) ? 3 : 1,
-      ]);
-    expect(r?.queriesTried).toEqual(
-      expect.arrayContaining([
-        M310.barcode,
-        M310.productName,
-        "910-001917",
-        "Logitech 06623",
-      ]),
-    );
+    const known = await run({}, { knownPartNumbers: ["910-001917"] });
+    expect(known.asked).toEqual([M310.barcode, "910-001917", BRANDED]);
+    rmSync(dir, { recursive: true, force: true });
+    const none = await run({}, { partNumber: null, brand: null });
+    expect(none.r?.queriesTried).toContain(M310.productName);
+    for (const query of none.r?.queriesTried ?? [])
+      expect([query, none.times(query)]).toEqual([query, 1]);
   });
 
   it("🔴 so is a part number that is the barcode in another width", async () => {
@@ -170,13 +157,8 @@ describe("look-alikes for the client's own part number are asked again", () => {
   });
 
   it("an ask nobody answered is passed over, and is no failure", async () => {
-    const refused = [null, null, null]; // one ask, tried three times
-    const found = await run({ [BRANDED]: [LOOK_ALIKES, ...refused, RESULTS] });
-    expect(found.r).toMatchObject({ outcome: "verified", failure: null });
-
-    rmSync(dir, { recursive: true, force: true });
-    const none = await run({ [BRANDED]: [LOOK_ALIKES, null] });
-    expect(none.r).toMatchObject({
+    const { r } = await run({ [BRANDED]: [LOOK_ALIKES, null] });
+    expect(r).toMatchObject({
       outcome: "not-found",
       failure: null,
       searchesUnfetched: 0,

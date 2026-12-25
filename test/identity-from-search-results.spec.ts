@@ -105,9 +105,16 @@ describe("partNumberStem", () => {
     expect(partNumberStem("K72337US")).toBe("K72337");
   });
 
+  it("strips it in whatever letter case the list has it", () => {
+    expect(partNumberStem("k72337ww")).toBe("K72337");
+  });
+
   it("returns null when there is no suffix to strip", () => {
     expect(partNumberStem("CF-08LB")).toBeNull();
     expect(partNumberStem("30184")).toBeNull();
+    // A letter before it: the end of a model's name, not a region.
+    expect(partNumberStem("ABC-12GWW")).toBeNull();
+    expect(partNumberStem("BLACKUS")).toBeNull();
   });
 
   it("refuses to strip down to something too short to search", () => {

@@ -210,32 +210,9 @@ export async function replay(name: ReplayName): Promise<ReplayedRow[]> {
   }
 }
 
-/**
- * Newegg's 53 rows as recorded. ⚠️ A search a resolved row's record holds and
- * nobody recorded a page for is answered as nothing, by the page this corpus
- * holds for a search that listed nothing: these rows name no brand, so nothing
- * ends their plan early any more. Any other search still stops its row.
- */
-export function neweggCorpus(): Corpus {
-  const { entries } = corpus("./corpus/launch-retailer-53.json.gz");
-  const recorded = new Set(entries.map((entry) => entry.url));
-  const rows = JSON.parse(
-    readFileSync(recordPath("newegg-53"), "utf8"),
-  ) as ReplayedRow[];
-  const missing = rows
-    .filter((row) => row.kind === "resolved")
-    .flatMap((row) => row.asked)
-    .filter((url) => url.includes("/p/pl?d=") && !recorded.has(url));
-  return {
-    entries: [
-      ...entries,
-      ...[...new Set(missing)].map((url) => ({
-        url,
-        body: "<script>window.__initialState__ = {};</script>",
-      })),
-    ],
-  };
-}
+/** Newegg's 53 rows as recorded. */
+export const neweggCorpus = (): Corpus =>
+  corpus("./corpus/launch-retailer-53.json.gz");
 
 /** Costco's real sitemap index, its product sitemap and the probed pages. */
 export function costcoCorpus(): Corpus {

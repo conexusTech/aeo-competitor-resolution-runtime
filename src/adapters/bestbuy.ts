@@ -593,8 +593,6 @@ export const bestbuyAdapter: RetailerAdapter & ListingReader & CategoryReading =
     // A delivered page took one to three minutes, and about a third of attempts
     // failed inside the vendor; 150 s per attempt is what the investigation ran.
     fetchProfile: { country: "us", timeoutMs: 150_000 },
-    // The investigation probed at most three product pages per row.
-    maxProbes: 3,
     // It answers a search, so its candidates come from searching.
     productIndex: null,
     buildSearchUrl: (query) =>

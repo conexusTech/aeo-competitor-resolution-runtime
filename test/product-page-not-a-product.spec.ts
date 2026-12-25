@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { amazonAdapter } from "../src/adapters/amazon.js";
-import { neweggAdapter } from "../src/adapters/newegg.js";
 import type {
   ParsedCandidate,
   ParsedProduct,
   RetailerAdapter,
 } from "../src/adapters/types.js";
 import type { Fetcher, FetchResult } from "../src/fetcher/types.js";
+import { PER_LOOK_UP } from "../src/look-up-limit.js";
 import {
   createProbeMemory,
   DEFAULT_OPTIONS,
@@ -15,8 +14,7 @@ import {
 } from "../src/resolve.js";
 
 /**
- * A product page that is not one is not a listing without a barcode; and each
- * competitor may set its own probe ceiling.
+ * A product page that is not one is not a listing without a barcode.
  *
  * 🔴 **`parseProductPage` returning `null` is an unanswered probe.** A product
  * shell, a replacement page or a page with no product payload says nothing
@@ -56,7 +54,6 @@ const NO_BARCODE: ParsedProduct = {
 function retailer(
   ids: readonly string[],
   page: (html: string) => ParsedProduct | null,
-  maxProbes: number | null = null,
 ): RetailerAdapter {
   return {
     slug: "fake",
@@ -68,7 +65,6 @@ function retailer(
     },
     pacing: { pagesAtOnce: 3 },
     fetchProfile: { country: null, timeoutMs: null },
-    maxProbes,
     productIndex: null,
     hosts: ["r.test"],
     buildSearchUrl: (q) => `https://r.test/s?q=${encodeURIComponent(q)}`,
@@ -155,47 +151,14 @@ describe("a product page that is not one", () => {
     expect(memory.get("A")).toBeUndefined();
   });
 
-  it("still spends the probe it cost", async () => {
+  it("still spends the page it cost", async () => {
     const fetcher = new AnyPage();
     const r = await resolveItem(
       request,
-      retailer(["A", "B", "C"], () => null),
-      fetcher,
-      { ...DEFAULT_OPTIONS, maxProbes: 2 },
-    );
-    expect(r.probes).toBe(2);
-    expect(probesOf(fetcher.asked)).toHaveLength(2);
-  });
-});
-
-describe("a competitor's own probe ceiling", () => {
-  const six = ["A", "B", "C", "D", "E", "F"];
-
-  it("caps the probes at the adapter's figure", async () => {
-    const fetcher = new AnyPage();
-    const r = await resolveItem(
-      request,
-      retailer(six, () => ({ ...NO_BARCODE, barcode: "036000291452" }), 3),
+      retailer(["A", "B", "C", "D"], () => null),
       fetcher,
     );
-    expect(r.probes).toBe(3);
-    expect(probesOf(fetcher.asked)).toHaveLength(3);
-  });
-
-  it("CONTROL: null means the run's default", async () => {
-    const fetcher = new AnyPage();
-    const r = await resolveItem(
-      request,
-      retailer(six, () => ({ ...NO_BARCODE, barcode: "036000291452" }), null),
-      fetcher,
-      { ...DEFAULT_OPTIONS, maxProbes: 5 },
-    );
-    expect(r.probes).toBe(5);
-  });
-
-  it("is null for Newegg and Amazon, so the run default of 8 still applies", () => {
-    expect(neweggAdapter.maxProbes).toBeNull();
-    expect(amazonAdapter.maxProbes).toBeNull();
-    expect(DEFAULT_OPTIONS.maxProbes).toBe(8);
+    expect(r.probes).toBe(PER_LOOK_UP.pages);
+    expect(probesOf(fetcher.asked)).toHaveLength(PER_LOOK_UP.pages);
   });
 });

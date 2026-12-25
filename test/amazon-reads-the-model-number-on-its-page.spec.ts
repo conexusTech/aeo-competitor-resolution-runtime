@@ -15,6 +15,7 @@ import {
   type Fetcher,
   type FetchResult,
 } from "../src/fetcher/types.js";
+import { PER_LOOK_UP } from "../src/look-up-limit.js";
 import {
   isPreOwned,
   looksLikePartNumber,
@@ -235,7 +236,7 @@ describe("Apple MH304LL/A on Amazon: its page states the model and no barcode", 
     expect(stated.fetcher.asked).toEqual(control.fetcher.asked);
     expect(stated.r.requests).toBe(control.r.requests);
     expect(stated.r.probes).toBe(control.r.probes);
-    expect(stated.r.probes).toBeLessThanOrEqual(DEFAULT_OPTIONS.maxProbes);
+    expect(stated.r.probes).toBeLessThanOrEqual(PER_LOOK_UP.pages);
   });
 
   it("CONTROL: a page whose barcode agrees verifies, as it always did", async () => {
@@ -306,12 +307,21 @@ describe("Amazon's renewed listing is never proposed on its page's word", () => 
   });
 
   it("🔴 a renewed listing whose page states MH304LL/A and no barcode is not proposed", async () => {
-    // Only the renewed listing's page is had; the new one's is not.
+    // Beside the new one alone, whose page is not had: a page is left for it.
+    const adapter: RetailerAdapter = {
+      ...amazonAdapter,
+      parseSearchResults: (html) =>
+        amazonAdapter
+          .parseSearchResults(html)
+          ?.filter(({ itemId }) =>
+            [IPAD_ASIN, RENEWED_ASIN].includes(itemId),
+          ) ?? null,
+    };
     const fetcher = new Replay({
       [amazonAdapter.buildSearchUrl("Apple MH304LL/A")]: SEARCH_IPAD,
       [RENEWED_URL]: PAGE_IPAD,
     });
-    const r = await resolveItem(IPAD, amazonAdapter, fetcher, OPTIONS);
+    const r = await resolveItem(IPAD, adapter, fetcher, OPTIONS);
     // Not vacuous: its page was read.
     expect(fetcher.asked).toContain(RENEWED_URL);
     expect(r.outcome).toBe("not-found");
@@ -443,7 +453,6 @@ describe("which listing a page's model proposes (SYNTHETIC retailer)", () => {
       },
       pacing: { pagesAtOnce: 1 },
       fetchProfile: { country: null, timeoutMs: null },
-      maxProbes: 8,
       productIndex: null,
       hosts: ["r.test"],
       buildSearchUrl: (q) => `https://r.test/s?q=${encodeURIComponent(q)}`,

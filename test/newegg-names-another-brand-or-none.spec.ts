@@ -17,6 +17,9 @@ import manifest from "./raw/manifest.json" with { type: "json" };
  * 🔴 **Four products Newegg sells were filed as not carried** (2026-12-25): it
  * names their brand another way or none, and three publish no barcode.
  *
+ * ⚠️ Since a look-up is held to five searches and five pages there (the lead,
+ * 2026-12-25), one is not found again, and one goes to a person unopened.
+ *
  * ⚠️ Newegg's real answers, distilled. SYNTHETIC: `NOTHING`, its answer to every
  * other search, and `ANOTHER`, every other listing's page.
  */
@@ -46,6 +49,11 @@ interface Case {
   readonly outcome: string;
   readonly reason: string | null;
 }
+
+/** Its search is the sixth. How such a listing is judged: `look-alike-goes-to-a-person`. */
+const NOT_ASKED = "594838";
+/** Its page is the sixth, after five listings of other products. */
+const NOT_OPENED = "513598";
 
 const CASES: readonly Case[] = [
   {
@@ -85,9 +93,8 @@ const CASES: readonly Case[] = [
       sellerName: "Plush Joyhip",
     },
     pageBarcode: null,
-    outcome: "unverifiable",
-    reason:
-      "matched by another store's name only, under no brand: the page publishes no barcode",
+    outcome: "not-found",
+    reason: null,
   },
   {
     item: {
@@ -122,9 +129,8 @@ const CASES: readonly Case[] = [
       sellerName: "TechDen",
     },
     pageBarcode: null,
-    outcome: "unverifiable",
-    reason:
-      "matched by part number under another brand: the page publishes no barcode",
+    outcome: "unconfirmed",
+    reason: null,
   },
 ];
 
@@ -147,7 +153,7 @@ describe("a product Newegg sells under another brand's name, or none", () => {
   );
 
   it.each(CASES)(
-    "🔑 is found: $item.clientSku, $outcome",
+    "🔑 is found, where its search and its page are among the item's five: $item.clientSku, $outcome",
     async ({ item, query, fixture, itemId, outcome, reason, pageBarcode }) => {
       const search = neweggAdapter.buildSearchUrl(query);
       const asked: string[] = [];
@@ -174,15 +180,21 @@ describe("a product Newegg sells under another brand's name, or none", () => {
         DEFAULT_OPTIONS,
         createProbeMemory(),
       );
-      expect(asked).toContain(search);
+      const isAsked = item.clientSku !== NOT_ASKED;
+      const isOpened = isAsked && item.clientSku !== NOT_OPENED;
+      expect(asked.includes(search)).toBe(isAsked);
+      expect(asked.some((url) => url.endsWith(`/p/${itemId}`))).toBe(isOpened);
+      if (!isOpened) expect(r.stoppedAtLimit).toBe(true);
       expect(r).toMatchObject({
         outcome,
         failure: null,
-        match: {
-          itemId,
-          retailerBarcode: pageBarcode,
-          unverifiableReason: reason,
-        },
+        match: isAsked
+          ? {
+              itemId,
+              retailerBarcode: pageBarcode,
+              unverifiableReason: reason,
+            }
+          : null,
       });
     },
   );

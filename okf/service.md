@@ -190,23 +190,35 @@ slug the image does not carry is refused before anything is bought. Behaviour:
 [competitor-resolution](/capabilities/competitor-resolution.md) and
 [listing-reads](/capabilities/listing-reads.md).
 
-| Slug | Found by | Barcode search | Pages at once (fallback) | Country | One attempt | Probes per item | Hosts |
+| Slug | Found by | Barcode search | Pages at once (fallback) | Country | One attempt | Searches and pages a look-up | Hosts |
 |---|---|---|---|---|---|---|---|
-| `newegg` | search | no | 3 | `us` | vendor's | run default, 8 | `newegg.com`, `www.newegg.com` |
-| `amazon` | search, barcode first | yes | 3 | `us` | vendor's | run default, 8 | `amazon.com`, `www.amazon.com` |
-| `bestbuy` | search, barcode first | yes | 4 | `us` | 150 s | 3 | `bestbuy.com`, `www.bestbuy.com` |
-| `bh` | search, barcode first; a part number needs its brand | yes | 4 | `us` | 150 s | 3 | `www.bhphotovideo.com` |
-| `costco` | its product index | no | 4 | `us` | 280 s | 3 | `www.costco.com` |
+| `newegg` | search | no | 3 | `us` | vendor's | 5 and 5 | `newegg.com`, `www.newegg.com` |
+| `amazon` | search, barcode first | yes | 3 | `us` | vendor's | 3 and 3 | `amazon.com`, `www.amazon.com` |
+| `bestbuy` | search, barcode first | yes | 4 | `us` | 150 s | 3 and 3 | `bestbuy.com`, `www.bestbuy.com` |
+| `bh` | search, barcode first; a part number needs its brand | yes | 4 | `us` | 150 s | 3 and 3 | `www.bhphotovideo.com` |
+| `costco` | its product index | no | 4 | `us` | 280 s | 3 and 3, its index apart | `www.costco.com` |
+
+🔴 **One look-up of a product keeps to a limit of searches and of product pages**
+(`src/look-up-limit.ts`, PRD CI-2.6): three and three, and what `pacing.perLookUp`
+says at a store that states its own, which only Newegg does (`NEWEGG_PER_LOOK_UP`).
+`LookUpLimit` holds the fetcher and nothing else in a look-up can reach it, so a step
+added later cannot pass it. A search is any page that is not a product page of the
+store: a search of it, the search-engine look-up, the client's catalogue page. What is
+past the limit is "past the limit", never "failed": not asked, so not a failure, not on
+the trail, and no reason for a second try. The finding says so in `stoppedAtLimit`.
+Outside it are the vendor's repeats of one page (three attempts), the one second try of a
+failed item, which is a look-up of its own, and Costco's index, once a run. So an item
+costs at most 12 pages, 20 at Newegg, times those attempts.
 
 🔑 **Every field of the seam is required** but four,
 `barcodeAnswersMayBeUnrelated`, `marketplaceCodesMayBeTheSellers` (Newegg's
 only: a marketplace listing's model and barcode may be its seller's own),
-`strictSearch` (Newegg's only) and `isLookAlikesOnly` (Best Buy's only), both
-below, each absent where it is not so. The next adapter must
+`isLookAlikesOnly` (Best Buy's only, below) and `pacing.perLookUp` (Newegg's only),
+each absent where it is not so. The next adapter must
 state an answer rather than inherit one: `querySupport` (including
 `barcodeIsSearchable`, `partNumberNeedsBrand` and
 `partNumberPunctuationMatters`), `pacing`, `hosts`,
-`fetchProfile`, `maxProbes`, `productIndex` and `categoryReader`, and on the
+`fetchProfile`, `productIndex` and `categoryReader`, and on the
 product page `sellerName`, `isFirstParty`, `unverifiableReason` and
 `category`.
 `parseProductPage` may return `null`, meaning the body is not a product page;
@@ -217,7 +229,7 @@ empty or not.
 **Barcode first.** Where `barcodeIsSearchable` is true, the barcode is asked
 before anything is bought to identify the item: its core zero-padded to 12
 digits, or 13 when longer. The barcode stage opens at most two of its results,
-from its own allowance, and one second-hand listing more where both were new and
+so that a page is left, and one second-hand listing more where both were new and
 proved nothing; never one the competitor marks as only a partial match. A miss carries its candidates and its answered or unanswered tally into
 the ordinary part-number path, and the barcode is not asked twice. Where false,
 every plan is byte-identical to before.
@@ -316,10 +328,10 @@ characters, refuses the job.
 and `knownName` are what other retailers' listings proven for this barcode state.
 Each known part number is searched bare right after the barcode, or Costco's index
 is looked up by the known name, and at most two product pages are opened for them,
-on an allowance of their own, new listings first. 🔴 They end an item only as proven,
+new listings first. 🔴 They end an item only as proven,
 by the barcode this retailer's own page publishes; nothing else they find reaches the
-client's own path, which then runs as with nothing known, and buys none of their pages
-again. Only where that path does not find the item do they count again: a second-hand
+client's own path, which then runs with what the look-up's limit has left, and buys none
+of their pages again. Only where that path does not find the item do they count again: a second-hand
 listing whose page publishes the barcode is the item, with no price, once no new
 listing's page is left unread; a search or page that went unanswered makes a miss a
 failure; and a listing of the item's brand stating a known part number, with no barcode
@@ -327,16 +339,12 @@ published, goes to a person.
 Absent or `null` means nothing is known. A finding proven on Amazon carries the
 model its page states, which is where the next store's known part number comes from.
 
-**Newegg's "0 items" is asked another way.** Its page names the search that
-answered (`ResultMessage.RecallType`), and only `MultiSearch` is its full one: 101
-of 236 empty pages from the others held products when asked again. `strictSearch`
-tells such a page and gives the same search's seven other addresses, asked one at a
-time until one lists products or comes from the full search. Where none does, the
-search went unanswered: a miss is a failure, the run's retry asks Newegg again (such a
-page is never stored), and what is already in hand for the item is not lost to it.
-Each ask is a request, so an item can cost 135 pages there, against 27 elsewhere.
+**Newegg is asked each question at one address.** Its "0 items" can be wrong: 101 of
+236 such pages held products when asked at another address (2026-12-25). Those re-asks
+were over half of its requests, so they are gone (`resolution-keeps-to-the-request-limit`),
+the empty answer is taken as one, and its five searches go to five different questions.
 
-**And its part numbers are asked without their punctuation.** A Newegg seller can list
+**Its part numbers are asked without their punctuation.** A Newegg seller can list
 `SDCZ73-512G-A46` as `SDCZ73512GA46`, which the first does not find. So where nothing
 proved an item, the client's part number and those other stores proved are asked by
 their letters and digits alone, one word of six or more, after the plan and before
@@ -346,8 +354,8 @@ most.
 **Best Buy's look-alikes for the client's own part number are asked again.** It can
 answer one part number with the product line and, a moment later, with look-alikes only
 (`dvsOnly`, read as nothing). So a query of the client's part number, bare or with the
-brand, answered that way is asked at the same address up to twice more, never from the
-stored page; the first other answer wins, and look-alikes three times are its ordinary
+brand, answered that way is asked at the same address once more, never from the
+stored page, as another of the look-up's searches; look-alikes both times are its ordinary
 "nothing", a clean miss. Barcodes (60 of 60 reliable), names and every other query are
 asked once.
 

@@ -18,6 +18,7 @@ import {
   type Fetcher,
   type FetchResult,
 } from "../src/fetcher/types.js";
+import { PER_LOOK_UP } from "../src/look-up-limit.js";
 import {
   BARCODE_STAGE_PROBES,
   DEFAULT_OPTIONS,
@@ -25,17 +26,17 @@ import {
 } from "../src/resolve.js";
 
 /**
- * 🔴 **The barcode stage has its own allowance, and never spends the item's.**
+ * 🔴 **The barcode stage never spends every page the look-up has.**
  *
- * The barcode search runs first, and its probes used to count against the
- * item's whole `maxProbes`. A barcode query a retailer answers with
- * look-alikes (B&H's `PARTIAL_SEARCH`) spent all of them, so the part-number
- * search after it found the real listing and could not open it — and B&H's
- * discontinued Z623, which Jody's rule sends to a person, never reached one.
+ * The barcode search runs first. A barcode query a retailer answers with
+ * look-alikes (B&H's `PARTIAL_SEARCH`) once spent every page, so the
+ * part-number search after it found the real listing and could not open it —
+ * and B&H's discontinued Z623, which Jody's rule sends to a person, never
+ * reached one.
  *
- * Now the barcode stage opens at most `BARCODE_STAGE_PROBES` listings, outside
- * `maxProbes`, and never one the retailer itself marked as a partial or
- * look-alike answer.
+ * So the barcode stage opens at most `BARCODE_STAGE_PROBES` listings, one fewer
+ * than the look-up may, and never one the retailer itself marked as a partial
+ * or look-alike answer.
  */
 
 const raw = (name: string): string =>
@@ -132,7 +133,7 @@ const listing = (
 });
 
 /** `RESULTS a,b` lists those ids, `PARTIAL a,b` lists them as look-alikes. */
-const scripted = (maxProbes: number | null): RetailerAdapter => ({
+const SCRIPTED: RetailerAdapter = {
   slug: "fake",
   querySupport: {
     maxNumericQueryDigits: null,
@@ -142,7 +143,6 @@ const scripted = (maxProbes: number | null): RetailerAdapter => ({
   },
   pacing: { pagesAtOnce: 3 },
   fetchProfile: { country: null, timeoutMs: null },
-  maxProbes,
   productIndex: null,
   hosts: ["r.test"],
   buildSearchUrl: (q) => `https://r.test/s?q=${encodeURIComponent(q)}`,
@@ -176,7 +176,7 @@ const scripted = (maxProbes: number | null): RetailerAdapter => ({
     unverifiableReason: null,
     category: null,
   }),
-});
+};
 
 const BARCODE = "812348010548";
 const CLIENT = "https://client.test/p/{sku}";
@@ -209,11 +209,11 @@ const search = (q: string): string =>
 const page = (id: string): string => `https://r.test/p/${id}`;
 
 describe("the barcode stage's own allowance", () => {
-  it("is two probes", () => {
-    expect(BARCODE_STAGE_PROBES).toBe(2);
+  it("is one page fewer than the look-up has", () => {
+    expect(BARCODE_STAGE_PROBES).toBe(PER_LOOK_UP.pages - 1);
   });
 
-  it("🔴 opens at most two of the barcode's results, and leaves the item its whole budget", async () => {
+  it("🔴 opens at most two of the barcode's results, and leaves the item's own best a page", async () => {
     const fetcher = new Scripted({
       [search(BARCODE)]: "RESULTS b1,b2,b3,b4",
       [CLIENT.replace("{sku}", "SKU-1")]: CLIENT_PAGE,
@@ -222,26 +222,20 @@ describe("the barcode stage's own allowance", () => {
       [page("b2")]: "UPC 000000000024",
       [page("b3")]: "UPC 000000000031",
       [page("b4")]: "UPC 000000000048",
-      [page("p1")]: "UPC 000000000055",
-      [page("p2")]: "UPC 000000000062",
-      [page("p3")]: `UPC ${BARCODE}`,
+      [page("p1")]: `UPC ${BARCODE}`,
     });
     const r = await resolveItem(
       { barcode: BARCODE, clientSku: "SKU-1" },
-      scripted(3),
+      SCRIPTED,
       fetcher,
       { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: CLIENT },
     );
-    // Two in the barcode stage, then the item's three: the third verifies.
     expect(r.outcome).toBe("verified");
-    expect(r.match?.itemId).toBe("p3");
+    expect(r.match?.itemId).toBe("p1");
     const opened = fetcher.asked.filter((u) =>
       u.startsWith("https://r.test/p/"),
     );
-    expect(opened.slice(0, 2)).toEqual([page("b1"), page("b2")]);
-    expect(opened).not.toContain(page("b3"));
-    expect(opened).not.toContain(page("b4"));
-    expect(r.probes).toBe(2 + 3);
+    expect(opened).toEqual([page("b1"), page("b2"), page("p1")]);
   });
 
   it("🔴 never opens a result the retailer marked as a look-alike of the barcode", async () => {
@@ -253,7 +247,7 @@ describe("the barcode stage's own allowance", () => {
     });
     const r = await resolveItem(
       { barcode: BARCODE, clientSku: "SKU-1" },
-      scripted(3),
+      SCRIPTED,
       fetcher,
       { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: CLIENT },
     );
@@ -273,7 +267,7 @@ describe("the barcode stage's own allowance", () => {
     });
     const r = await resolveItem(
       { barcode: BARCODE, clientSku: "SKU-1" },
-      scripted(3),
+      SCRIPTED,
       fetcher,
       { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: CLIENT },
     );

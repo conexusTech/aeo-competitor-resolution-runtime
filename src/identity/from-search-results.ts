@@ -165,10 +165,14 @@ export function candidatePartNumbers(html: string, barcode: string): string[] {
 /**
  * `K72337WW` -> `K72337`. Manufacturers suffix part numbers by region, and a
  * retailer may stock the `US` variant under the same barcode, so the stem finds
- * the sibling the literal part number misses. `null` when there is no suffix.
+ * the sibling the literal part number misses, in whatever letter case the list
+ * has it. `null` when there is no suffix, or a letter before it (`ABC-12GWW`,
+ * `BLACKUS`): that cuts real model names.
  */
 export function partNumberStem(partNumber: string): string | null {
-  const m = /^(.*\d)(US|WW|EU|UK|CA|AU|JP|NA|INTL)$/.exec(partNumber);
+  const m = /^(.*\d)(US|WW|EU|UK|CA|AU|JP|NA|INTL)$/.exec(
+    partNumber.toUpperCase(),
+  );
   const stem = m?.[1];
   return stem !== undefined && stem.length >= 4 ? stem : null;
 }

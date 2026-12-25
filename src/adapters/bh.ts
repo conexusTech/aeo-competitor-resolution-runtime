@@ -936,8 +936,6 @@ export const bhAdapter: RetailerAdapter & ListingReader & CategoryReading = {
   // B&H answered in seconds and only 1 attempt in 120 failed; 150 s per
   // attempt, as Best Buy, is generous rather than tight.
   fetchProfile: { country: "us", timeoutMs: 150_000 },
-  // The investigation probed at most three product pages per row.
-  maxProbes: 3,
   // It answers a search, so its candidates come from searching.
   productIndex: null,
   buildSearchUrl: (query) =>

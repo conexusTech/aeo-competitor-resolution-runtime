@@ -87,13 +87,12 @@ describe("Costco's configuration", () => {
     );
   });
 
-  it("is read four pages at once, from the us, with a 280 s timeout and three probes", () => {
+  it("is read four pages at once, from the us, with a 280 s timeout", () => {
     expect(costcoAdapter.pacing).toEqual({ pagesAtOnce: 4 });
     expect(costcoAdapter.fetchProfile).toEqual({
       country: "us",
       timeoutMs: 280_000,
     });
-    expect(costcoAdapter.maxProbes).toBe(3);
     expect(costcoAdapter.hosts).toEqual(["www.costco.com"]);
   });
 

@@ -13,6 +13,7 @@ import {
   type Fetcher,
   type FetchResult,
 } from "../src/fetcher/types.js";
+import { PER_LOOK_UP } from "../src/look-up-limit.js";
 import {
   couldBeTheProduct,
   hasPartNumberEvidence,
@@ -1028,7 +1029,6 @@ async function resolve(
     knownPartNumbers?: readonly string[],
   ],
   listings: readonly (readonly [ParsedCandidate, ParsedProduct | "unread"])[],
-  options: Partial<typeof DEFAULT_OPTIONS> = {},
   {
     memory = createProbeMemory(),
     adapter = amazonAdapter,
@@ -1076,7 +1076,7 @@ async function resolve(
       },
     },
     fetcher,
-    { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: null, ...options },
+    { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: null },
     memory,
   );
   return { r, opened };
@@ -1194,7 +1194,6 @@ describe("the right listing, under a barcode its seller bought", () => {
       const { r } = await resolve(
         [brand, partNumber, name],
         [[listing, SELLERS]],
-        {},
         { adapter },
       );
       expect(r).toMatchObject({
@@ -1216,7 +1215,6 @@ describe("the right listing, under a barcode its seller bought", () => {
       const { r } = await resolve(
         [null, "AMS-H200", "H200 32 OHM MNT HDPH"],
         [[h200, SELLERS]],
-        {},
         { adapter },
       );
       expect(r).toMatchObject({
@@ -1270,29 +1268,18 @@ describe("a listing stating another model of the item's family", () => {
     expect(r.outcome).toBe("verified");
   });
 
-  it.each([
-    ["read beside it", {}],
-    // The barcode's search opens two pages of its own: the others'.
-    ["opened after it", { maxProbes: 0 }],
-  ])(
-    "🔑 leaves its place to one that looks like it, %s",
-    async (_, options) => {
-      const { r } = await resolve(
-        LAUNCHKEY,
-        [
-          [SIXTY_ONE, NO_BARCODE],
-          [TWENTY_FIVE, NO_BARCODE],
-          [LOOKS_IT, NO_BARCODE],
-        ],
-        options,
-      );
-      expect(r).toMatchObject({
-        outcome: "unverifiable",
-        match: { itemId: "B0LOOKSIT0" },
-        alternatives: [],
-      });
-    },
-  );
+  it("🔑 leaves its place to one that looks like it", async () => {
+    const { r } = await resolve(LAUNCHKEY, [
+      [SIXTY_ONE, NO_BARCODE],
+      [TWENTY_FIVE, NO_BARCODE],
+      [LOOKS_IT, NO_BARCODE],
+    ]);
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
+      match: { itemId: "B0LOOKSIT0" },
+      alternatives: [],
+    });
+  });
 
   describe("whose title holds the model the item's name states", () => {
     const [lg, own, tv, c4, c4Model] = LG_C4;
@@ -1322,19 +1309,19 @@ describe("a listing stating another model of the item's family", () => {
       );
     });
 
-    it("🔴 is a failure while nobody opened it, never not carried", async () => {
-      const { r, opened } = await resolve(
-        LG,
-        [
-          [B6E, ANOTHER],
-          [G6, ANOTHER],
-          [C4, NO_BARCODE],
-        ],
-        { maxProbes: 0 },
-      );
-      expect(opened).toEqual(["B0LGB60000", "B0LGG60000"]);
-      expect(r.outcome).toBe("not-found");
-      expect(r.failure).toMatch(/was never opened/);
+    it("🔴 has the page the barcode's two results leave, before one more of them", async () => {
+      const { r, opened } = await resolve(LG, [
+        [B6E, ANOTHER],
+        [G6, ANOTHER],
+        [{ ...G6, itemId: "B0LGG70000", url: `${G6.url}7` }, ANOTHER],
+        [C4, NO_BARCODE],
+      ]);
+      expect(opened).toEqual(["B0LGB60000", "B0LGG60000", "B0LGC40000"]);
+      expect(r).toMatchObject({
+        outcome: "unverifiable",
+        failure: null,
+        match: { itemId: "B0LGC40000" },
+      });
     });
 
     it("🔴 unless an earlier item read another product's barcode on it", async () => {
@@ -1347,7 +1334,6 @@ describe("a listing stating another model of the item's family", () => {
           [G6, ANOTHER],
           [C4, ANOTHER],
         ],
-        { maxProbes: 0 },
         { memory },
       );
       expect(r).toMatchObject({ outcome: "not-found", failure: null });
@@ -1459,12 +1445,12 @@ describe("another model of the item's family is opened after the rest of it", ()
     });
   const [B6E, G6, C6] = [sibling("B6"), sibling("G6"), sibling("C6")];
   const C4 = card("B0LGC40000", c4, { model: c4Model });
-  /** Where the store's barcode search finds nothing: 3 pages at Best Buy, 8 at Newegg. */
+  /** Where the store's barcode search finds nothing: 3 pages at Best Buy, 5 at Newegg. */
   const at = (
     adapter: RetailerAdapter,
     item: Parameters<typeof resolve>[0],
     listings: Parameters<typeof resolve>[1],
-  ) => resolve(item, listings, {}, { adapter, answersBarcode: false });
+  ) => resolve(item, listings, { adapter, answersBarcode: false });
   /** More listings than the store has pages for, none of the item's family. */
   const unrelated = (
     adapter: RetailerAdapter,
@@ -1472,7 +1458,7 @@ describe("another model of the item's family is opened after the rest of it", ()
     title: string,
   ) =>
     Array.from(
-      { length: (adapter.maxProbes ?? DEFAULT_OPTIONS.maxProbes) + 1 },
+      { length: (adapter.pacing.perLookUp ?? PER_LOOK_UP).pages + 1 },
       (_, n) =>
         [
           card(`B0OTHER${n}00`, `${title} ${n}`, { brand, isFirstParty: true }),

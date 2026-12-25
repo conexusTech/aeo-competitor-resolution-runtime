@@ -31,8 +31,8 @@ totals exactly the floor on its own, which is the reason the flag exists at all.
 
 ## 🔴 Every alternative says whether anybody looked
 
-Probes are the expensive part — measured at 2.70 per row against a ceiling of
-eight — so most ranked candidates are scored from search-result text and never
+Probes are the expensive part — a look-up opens three product pages at most, five at
+Newegg — so most ranked candidates are scored from search-result text and never
 opened.
 
 | `barcodeState` | means |

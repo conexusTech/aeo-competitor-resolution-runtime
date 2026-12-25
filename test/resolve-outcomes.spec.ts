@@ -60,7 +60,6 @@ function fakeAdapter(
     },
     pacing: { pagesAtOnce: 3 },
     fetchProfile: { country: null, timeoutMs: null },
-    maxProbes: null,
     productIndex: null,
     hosts: ["retailer.test"],
     buildSearchUrl: (q) => `https://retailer.test/s?q=${encodeURIComponent(q)}`,
@@ -431,7 +430,7 @@ describe("resolveItem outcomes", () => {
       { barcode: "812348010548", clientSku: "531814" },
       adapter,
       new MapFetcher(bodies),
-      { ...DEFAULT_OPTIONS, maxProbes: 3 },
+      DEFAULT_OPTIONS,
     );
     expect(resolution.probes).toBe(3);
   });
@@ -468,7 +467,6 @@ describe("an item that was never searched", () => {
     },
     pacing: { pagesAtOnce: 3 },
     fetchProfile: { country: null, timeoutMs: null },
-    maxProbes: null,
     productIndex: null,
   });
 
@@ -967,8 +965,8 @@ describe("a barcode read once is known for the rest of the run", () => {
   /**
    * 🔴 **The check that actually earns the pre-scan's scope, and the first
    * version of this file did not have it.** A mutation limiting the pre-scan
-   * to `maxProbes` — which is precisely the defect being fixed — left the
-   * suite GREEN, because the pool above holds two candidates against a budget
+   * to the pages an item may open — which is precisely the defect being fixed —
+   * left the suite GREEN, because the pool above holds two candidates against a budget
    * of eight and a slice of it changes nothing. The check read as though it
    * covered the budget and could not see it.
    *
@@ -998,7 +996,7 @@ describe("a barcode read once is known for the rest of the run", () => {
       { barcode: "812348010548", clientSku: "SKU-1" },
       adapter,
       fetcher,
-      { ...DEFAULT_OPTIONS, maxProbes: 3 },
+      DEFAULT_OPTIONS,
       memory,
     );
 
@@ -1027,7 +1025,7 @@ describe("a barcode read once is known for the rest of the run", () => {
       { barcode: "812348010548", clientSku: "SKU-1" },
       adapter,
       fetcher,
-      { ...DEFAULT_OPTIONS, maxProbes: 3 },
+      DEFAULT_OPTIONS,
       memory,
     );
     expect(result.match?.itemId).toBe("ITEM-0");

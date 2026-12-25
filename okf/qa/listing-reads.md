@@ -1244,7 +1244,7 @@ B&H's hosts are exactly `www.bhphotovideo.com`, the gateway's list for it.
 
 **Requirement:** A competitor's pages are fetched only on its own hosts
 **Surface:** the Costco adapter's `hosts`
-**Automated:** `test/adapter-costco.spec.ts` — "is read four pages at once, from the us, with a 280 s timeout and three probes"
+**Automated:** `test/adapter-costco.spec.ts` — "is read four pages at once, from the us, with a 280 s timeout"
 
 **Do**
 

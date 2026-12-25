@@ -348,7 +348,7 @@ describe("a run at Newegg, over its real answer for the RX 9070 XT", () => {
     ]);
   });
 
-  describe("behind more new listings than the item has pages", () => {
+  describe("behind other new listings", () => {
     const [fresh, used] = cardsOf(neweggAdapter, SEARCH);
     /** Listings of other products, or a copy of the used one, by id. */
     const copies = (ids: readonly string[], of = fresh): ParsedCandidate[] =>
@@ -379,20 +379,27 @@ describe("a run at Newegg, over its real answer for the RX 9070 XT", () => {
     });
 
     it("🔴 the used one is opened after them, and proven with no price", async () => {
-      const { r, opened } = await run(
-        OWN,
-        { ...others, [USED]: USED_PAGE },
-        answering([...copies([USED], used), ...copies(NINE)]),
-      );
+      const behind = (fresh: readonly string[]) =>
+        run(
+          OWN,
+          { ...others, [USED]: USED_PAGE },
+          answering([...copies([USED], used), ...copies(fresh)]),
+        );
+      const { r, opened } = await behind(NINE.slice(0, 4));
       expect(r).toMatchObject({
         outcome: "verified",
         failure: null,
         match: { itemId: USED, priceCents: null, inStock: null },
       });
-      expect(opened).toEqual([...NINE.slice(0, 8), USED]);
+      expect(opened).toEqual([...NINE.slice(0, 4), USED]);
+      // Not where the new ones take every page the look-up has.
+      const past = await behind(NINE);
+      expect(past.opened).toEqual(NINE.slice(0, 5));
+      expect(past.r).toMatchObject({ failure: null, stoppedAtLimit: true });
+      expect(past.r.outcome).not.toBe("verified");
     });
 
-    it("one of them only, and none past the pages where one was opened within them", async () => {
+    it("one of them only where none agrees, and none past the pages", async () => {
       const second = edited(USED_PAGE, ITEM.barcode, "036000291452");
       const pages = { ...others, U1: second, U2: second, U3: second };
       const usedOnes = copies(["U1", "U2", "U3"], used);
@@ -401,13 +408,13 @@ describe("a run at Newegg, over its real answer for the RX 9070 XT", () => {
         pages,
         answering([...usedOnes, ...copies(NINE)]),
       );
-      expect(past.opened).toEqual([...NINE.slice(0, 8), "U1"]);
+      expect(past.opened).toEqual(NINE.slice(0, 5));
       const within = await run(
         OWN,
         pages,
-        answering([...usedOnes, ...copies(NINE.slice(0, 7))]),
+        answering([...usedOnes, ...copies(NINE.slice(0, 3))]),
       );
-      expect(within.opened).toEqual([...NINE.slice(0, 7), "U1"]);
+      expect(within.opened).toEqual([...NINE.slice(0, 3), "U1", "U2"]);
     });
   });
 

@@ -559,12 +559,10 @@ async function resolve(
   store: Store,
   {
     adapter = amazonAdapter,
-    options = {},
     lastAttempt = false,
     memory = createProbeMemory(),
   }: {
     adapter?: RetailerAdapter;
-    options?: Partial<typeof DEFAULT_OPTIONS>;
     lastAttempt?: boolean;
     memory?: ProbeMemory;
   } = {},
@@ -574,7 +572,7 @@ async function resolve(
     { barcode: BARCODE, clientSku: "1", ...item },
     answering,
     fetcher,
-    { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: null, ...options },
+    { ...DEFAULT_OPTIONS, clientCatalogueUrlTemplate: null },
     memory,
     undefined,
     lastAttempt,
@@ -614,10 +612,15 @@ describe("a listing that looks like the product and publishes no barcode", () =>
   );
 
   it("🔑 goes to a person when the client's name finds it", async () => {
-    const { r } = await resolve(itemOf(K10HE), {
-      searches: { [K10HE.name]: [NAMED] },
-      pages: { B0LOOKSIT0: NO_BARCODE },
-    });
+    // Under an EAN-13, which derives no part number to ask by before the name.
+    const { r } = await resolve(
+      { ...itemOf(K10HE), barcode: "4006381333931" },
+      {
+        searches: { [K10HE.name]: [NAMED] },
+        pages: { B0LOOKSIT0: NO_BARCODE },
+      },
+      { adapter: { ...neweggAdapter, hosts: amazonAdapter.hosts } },
+    );
     expect(r.outcome).toBe("unverifiable");
     expect(r.match?.itemId).toBe("B0LOOKSIT0");
   });
@@ -634,7 +637,7 @@ describe("a listing that looks like the product and publishes no barcode", () =>
       searches: {
         // The best-ranked is another monitor: were it the screen protector,
         // its title's 27G10 is part-number evidence, as it always was.
-        [pair.name]: [
+        [pair.partNumber]: [
           card("B0SIBLING0", `${pair.brand} ${pair.name.replace("27G10", "")}`),
           card("B0LOOKSIT0", pair.title),
         ],
@@ -663,7 +666,7 @@ describe("a listing that looks like the product and publishes no barcode", () =>
       const { r } = await resolve(
         item,
         {
-          searches: { [item.productName ?? ""]: [listing] },
+          searches: { [item.partNumber ?? ""]: [listing] },
           pages: { [listing.itemId]: NO_BARCODE },
         },
         { adapter: { ...neweggAdapter, hosts: amazonAdapter.hosts } },
@@ -729,7 +732,7 @@ describe("a listing that looks like the product and publishes no barcode", () =>
 
   it("🔴 is never one whose page publishes another barcode", async () => {
     const { r } = await resolve(itemOf(K10HE), {
-      searches: { [K10HE.name]: [NAMED] },
+      searches: { [K10HE.partNumber]: [NAMED] },
       pages: { B0LOOKSIT0: page(ANOTHER) },
     });
     expect(r.outcome).toBe("not-found");
@@ -740,7 +743,7 @@ describe("a listing that looks like the product and publishes no barcode", () =>
     ["page", NAMED, page(null, { secondHand: true })],
   ])("🔴 is never a second-hand one, by its %s", async (_, listing, says) => {
     const { r } = await resolve(itemOf(K10HE), {
-      searches: { [K10HE.name]: [listing] },
+      searches: { [K10HE.partNumber]: [listing] },
       pages: { B0LOOKSIT0: says },
     });
     expect(r.outcome).toBe("not-found");
@@ -749,7 +752,7 @@ describe("a listing that looks like the product and publishes no barcode", () =>
 
   it("🔴 is never a partial match", async () => {
     const { r } = await resolve(itemOf(K10HE), {
-      searches: { [K10HE.name]: [{ ...NAMED, partialMatch: true }] },
+      searches: { [K10HE.partNumber]: [{ ...NAMED, partialMatch: true }] },
       pages: { B0LOOKSIT0: NO_BARCODE },
     });
     expect(r.outcome).toBe("not-found");
@@ -839,7 +842,7 @@ describe("a listing that looks like the product and publishes no barcode", () =>
 
   it("🔴 where a part number must come with its brand, one found by name still can be", async () => {
     const at = { adapter: { ...bhAdapter, hosts: amazonAdapter.hosts } };
-    const searches = { [K10HE.name]: [NAMED] };
+    const searches = { [K10HE.partNumber]: [NAMED] };
     const alike = await resolve(
       itemOf(K10HE),
       { searches, pages: { B0LOOKSIT0: NO_BARCODE } },
@@ -862,7 +865,7 @@ describe("a look-alike never takes the place of a better answer", () => {
     const { r } = await resolve(itemOf(K10HE), {
       searches: {
         [BARCODE]: [NAMED],
-        [K10HE.name]: [card("B0PROVEN00", "Mechanical Board")],
+        [K10HE.partNumber]: [card("B0PROVEN00", "Mechanical Board")],
       },
       pages: { B0LOOKSIT0: NO_BARCODE, B0PROVEN00: page(BARCODE) },
     });
@@ -946,12 +949,12 @@ describe("an unconfirmed listing stating the client's part number", () => {
 describe("where something went unread, today's rule stands", () => {
   const searches = {
     [BARCODE]: [NAMED],
-    [K10HE.name]: [card("B0OTHER000", "Desk Lamp")],
+    [K10HE.partNumber]: [card("B0OTHER000", "Desk Lamp")],
   };
   const pages = { B0LOOKSIT0: NO_BARCODE };
 
   it.each<[string, readonly string[]]>([
-    ["an unanswered search", [K10HE.name]],
+    ["an unanswered search", [K10HE.partNumber]],
     ["an unread page", ["B0OTHER000"]],
   ])(
     "🔴 %s is a failure on both tries, never a look-alike",
@@ -972,7 +975,7 @@ describe("where something went unread, today's rule stands", () => {
   it("🔴 nor is the item not carried where all it found is another model of its family", async () => {
     const { r } = await resolve(itemOf(K10HE), {
       searches: {
-        [K10HE.name]: [
+        [K10HE.partNumber]: [
           card("B0FAMILY00", "Keychron K10 HE SE", { model: "K10H-F9" }),
         ],
       },
@@ -994,33 +997,45 @@ describe("where something went unread, today's rule stands", () => {
 });
 
 describe("the one page more", () => {
-  /** Two listings of other products in the way, and no page for the rest. */
-  const inTheWay = ["B0OTHER001", "B0OTHER002"].map((id) =>
-    card(id, `Keychron K10HE BK ${id}`, { partialMatch: false }),
-  );
+  /** Where a listing must name the part number to be one of the item's own. */
+  const BH = { adapter: { ...bhAdapter, hosts: amazonAdapter.hosts } };
   const LATER = ["B0LATER001", "B0LATER002"].map((id) => card(id, K10HE.title));
-  const searches = { [K10HE.name]: [...inTheWay, ...LATER] };
+  const searches = { [K10HE.partNumber]: LATER };
   const run = (
     pages: Readonly<Record<string, ParsedProduct>>,
     unread: readonly string[] = [],
-  ) =>
-    resolve(
-      itemOf(K10HE),
-      { searches, pages, unread },
-      { options: { maxProbes: 2 } },
-    );
+  ) => resolve(itemOf(K10HE), { searches, pages, unread }, BH);
 
-  it("🔑 is opened past the item's pages, and counted", async () => {
+  it("🔑 is opened beside the item's own, and counted", async () => {
     const { r, asked, requests } = await run({ B0LATER001: NO_BARCODE });
     expect(r.outcome).toBe("unverifiable");
     expect(r.match?.itemId).toBe("B0LATER001");
-    expect(asked.filter((id) => id.startsWith("B0"))).toEqual([
-      "B0OTHER001",
-      "B0OTHER002",
-      "B0LATER001",
-    ]);
-    expect(r.probes).toBe(3);
+    expect(asked.filter((id) => id.startsWith("B0"))).toEqual(["B0LATER001"]);
+    expect(r.probes).toBe(1);
     expect(r.requests).toBe(requests());
+  });
+
+  it("🔴 is not opened once the item's own took its three pages", async () => {
+    const own = ["B0OWN00001", "B0OWN00002", "B0OWN00003"];
+    const { r, asked } = await resolve(
+      itemOf(K10HE),
+      {
+        searches: {
+          [K10HE.partNumber]: [
+            ...LATER,
+            ...own.map((id) => card(id, `Keychron ${K10HE.partNumber} ${id}`)),
+          ],
+        },
+        pages: { B0LATER001: NO_BARCODE },
+      },
+      BH,
+    );
+    expect(asked.filter((id) => id.startsWith("B0"))).toEqual(own);
+    expect(r).toMatchObject({
+      outcome: "unconfirmed",
+      match: { itemId: own[0], retailerBarcode: ANOTHER },
+      stoppedAtLimit: true,
+    });
   });
 
   it("🔴 is one, never two", async () => {
@@ -1038,14 +1053,14 @@ describe("the one page more", () => {
   it("🔴 is a failure where nobody could read it, never a miss", async () => {
     const { r } = await run({}, ["B0LATER001"]);
     expect(r.outcome).toBe("not-found");
-    expect(r.failure).toMatch(/1 of 3 product pages could not be read/);
+    expect(r.failure).toMatch(/1 of 1 product pages could not be read/);
   });
 
   it("🔴 is a clean miss where its page says it is no longer sold", async () => {
     const { r, asked } = await resolve(
       itemOf(K10HE),
       { searches, gone: ["B0LATER001"], pages: { B0LATER002: NO_BARCODE } },
-      { options: { maxProbes: 2 } },
+      BH,
     );
     expect(r).toMatchObject({
       outcome: "not-found",
@@ -1062,28 +1077,36 @@ describe("the one page more", () => {
   ])(
     "🔴 %s, it leaves an unconfirmed listing as it was",
     async (state, says, unanswered) => {
-      const { r } = await resolve(
-        itemOf(K10HE),
-        {
-          searches: {
-            [`Keychron ${K10HE.partNumber}`]: [
-              card("B0PARTNO00", `Keychron K10HE ${K10HE.partNumber}`),
-              card("B0LOOKSIT0", `${K10HE.title} ${K10HE.partNumber}`),
-            ],
+      // As one of the item's own, and as the page more beside them.
+      for (const [how, title, offered] of [
+        [{}, `${K10HE.title} ${K10HE.partNumber}`, true],
+        [BH, K10HE.title, false],
+      ] as const) {
+        const { r } = await resolve(
+          itemOf(K10HE),
+          {
+            searches: {
+              [`Keychron ${K10HE.partNumber}`]: [
+                card("B0PARTNO00", `Keychron K10HE ${K10HE.partNumber}`),
+                card("B0LOOKSIT0", title),
+              ],
+            },
+            ...says,
           },
-          ...says,
-        },
-        { options: { maxProbes: 1 } },
-      );
-      expect(r).toMatchObject({
-        outcome: "unconfirmed",
-        failure: null,
-        probes: 2,
-        probesUnanswered: unanswered,
-        match: { itemId: "B0PARTNO00", retailerBarcode: ANOTHER },
-      });
-      // One no longer sold is never offered instead.
-      expect(r.alternatives).toHaveLength(state === "unread" ? 1 : 0);
+          how,
+        );
+        expect(r).toMatchObject({
+          outcome: "unconfirmed",
+          failure: null,
+          probes: 2,
+          probesUnanswered: unanswered,
+          match: { itemId: "B0PARTNO00", retailerBarcode: ANOTHER },
+        });
+        // One no longer sold is never offered instead.
+        expect(r.alternatives).toHaveLength(
+          offered && state === "unread" ? 1 : 0,
+        );
+      }
     },
   );
 
@@ -1093,7 +1116,7 @@ describe("the one page more", () => {
     const { r, asked } = await resolve(
       itemOf(K10HE),
       { searches, pages: { B0LATER002: NO_BARCODE } },
-      { options: { maxProbes: 2 }, memory },
+      { ...BH, memory },
     );
     expect(asked).not.toContain("B0LATER001");
     expect(r.match?.itemId).toBe("B0LATER002");
@@ -1112,20 +1135,27 @@ describe("the one page more", () => {
   });
 
   it("🔴 is not opened where one already read looks like the product", async () => {
-    const { r, asked } = await run({ B0OTHER002: NO_BARCODE });
-    expect(r.match?.itemId).toBe("B0OTHER002");
-    expect(asked).not.toContain("B0LATER001");
+    // Another store's part number has two pages of its own.
+    const { r, asked } = await resolve(
+      { ...itemOf(K10HE), knownPartNumbers: ["K10HE-US"] },
+      {
+        searches: { "K10HE-US": [card("B0LAMP0000", "Desk Lamp"), ...LATER] },
+        pages: { B0LATER001: NO_BARCODE },
+      },
+      BH,
+    );
+    expect(r.match?.itemId).toBe("B0LATER001");
+    expect(r.probes).toBe(2);
+    expect(asked).not.toContain("B0LATER002");
   });
 
   it("🔴 is not opened for a listing that does not look like it", async () => {
     const { asked } = await resolve(
       itemOf(K10HE),
       {
-        searches: {
-          [K10HE.name]: [...inTheWay, card("B0LAMP0000", "Desk Lamp")],
-        },
+        searches: { [K10HE.partNumber]: [card("B0LAMP0000", "Desk Lamp")] },
       },
-      { options: { maxProbes: 2 } },
+      BH,
     );
     expect(asked).not.toContain("B0LAMP0000");
   });
@@ -1237,7 +1267,7 @@ describe("a title that spells the client's own part number, whatever its spaces"
     resolve(
       { ...BLINK, ...over },
       {
-        searches: { [BLINK.productName.slice(2)]: [listing] },
+        searches: { [over.partNumber ?? BLINK.partNumber]: [listing] },
         pages: { B0BLINK500: says },
       },
       { adapter: { ...adapter, hosts: amazonAdapter.hosts } },
@@ -1283,16 +1313,8 @@ describe("a title that spells the client's own part number, whatever its spaces"
     "🔑 is filed as stating it where its page does too, unless it is another brand's: %s",
     async (brand, model, unverifiableReason) => {
       // Its page is the one more that is opened.
-      const { r } = await resolve(
-        BLINK,
-        {
-          searches: {
-            [BLINK.productName.slice(2)]: [listed(TITLE, { brand })],
-          },
-          pages: { B0BLINK500: page(null, { model: BLINK.partNumber }) },
-        },
-        { options: { maxProbes: 0 } },
-      );
+      const says = page(null, { model: BLINK.partNumber });
+      const { r } = await at(listed(TITLE, { brand }), {}, says, bhAdapter);
       expect(r.match).toMatchObject({ model, unverifiableReason });
     },
   );
@@ -1324,7 +1346,7 @@ describe("a title that spells the client's own part number, whatever its spaces"
   it("🔑 comes before one that only looks like the product", async () => {
     const { r } = await resolve(BLINK, {
       searches: {
-        [BLINK.productName.slice(2)]: [
+        [BLINK.partNumber]: [
           card("B0LOOKSIT0", "Saramonic Blink 500 B2 ProX Mic System"),
           listed(),
         ],
@@ -1478,7 +1500,7 @@ describe("a listing under no brand, holding the whole name another store proved"
     resolve(
       { ...KITTY, ...over },
       {
-        searches: { [over.productName ?? KITTY.productName]: listings },
+        searches: { [over.partNumber ?? KITTY.partNumber]: listings },
         pages,
       },
       more,
@@ -1512,9 +1534,6 @@ describe("a listing under no brand, holding the whole name another store proved"
   it("is proven where its page publishes the barcode", async () => {
     const proves = { B0KITTY000: page(BARCODE) };
     expect((await at([listed()], {}, proves)).r.outcome).toBe("verified");
-    // Also as the one page more.
-    const one = { options: { maxProbes: 0 } };
-    expect((await at([listed()], {}, proves, one)).r.outcome).toBe("verified");
   });
 
   it.each<[string, Partial<ParsedCandidate>, Partial<ResolveRequest>?]>([
@@ -1568,9 +1587,6 @@ describe("a listing under no brand, holding the whole name another store proved"
     const pages = { B0KITTY000: NO_BARCODE, B0BRANDED0: NO_BARCODE };
     const both = [listed(), branded];
     expect((await at(both, {}, pages)).r.match?.itemId).toBe("B0BRANDED0");
-
-    const one = { options: { maxProbes: 0 } };
-    expect((await at(both, {}, pages, one)).r.match?.itemId).toBe("B0BRANDED0");
   });
 
   it("🔴 nor in place of one with the client's part number, under its seller's own barcode", async () => {
@@ -1657,7 +1673,7 @@ describe("a marketplace listing's own model and barcode, at Newegg", () => {
     { title, model = null }: { title: string; model?: string | null },
     isFirstParty: boolean | null = false,
   ) => card(itemId, title, { model, isFirstParty, sellerName: "A seller" });
-  /** The item, its name answered with these listings: `idOf` reads its last part. */
+  /** The item, its part number answered with these listings. */
   const at = (
     pair: Pair,
     listings: readonly ParsedCandidate[],
@@ -1667,9 +1683,7 @@ describe("a marketplace listing's own model and barcode, at Newegg", () => {
     resolve(
       itemOf(pair),
       {
-        searches: {
-          [pair.name.replace(/^\*+/, "").split("/").at(-1) ?? ""]: listings,
-        },
+        searches: { [pair.partNumber]: listings },
         ...store,
       },
       { adapter: NEWEGG, ...how },
@@ -1780,17 +1794,11 @@ describe("a marketplace listing's own model and barcode, at Newegg", () => {
   describe("comes after every listing nothing is said against", () => {
     const SELLERS = soldBy("B0SELLERS0", { title: SATECHI.title });
     const CLEAN = soldBy("B0CLEAN000", { title: `${SATECHI.title}, Quiet` });
-    const run = (
-      store: Omit<Store, "searches">,
-      how: Parameters<typeof resolve>[2] = { options: { maxProbes: 1 } },
-      listings = [SELLERS, CLEAN],
-    ) =>
-      at(
-        SATECHI,
-        listings,
-        { ...store, pages: { B0SELLERS0: page(IN_STORE), ...store.pages } },
-        how,
-      );
+    const run = (store: Omit<Store, "searches">, listings = [SELLERS, CLEAN]) =>
+      at(SATECHI, listings, {
+        ...store,
+        pages: { B0SELLERS0: page(IN_STORE), ...store.pages },
+      });
 
     it.each<[string, string | null, ParsedProduct]>([
       ["barcode", null, page(IN_STORE)],
@@ -1800,7 +1808,6 @@ describe("a marketplace listing's own model and barcode, at Newegg", () => {
       async (_, model, says) => {
         const { r } = await run(
           { pages: { B0SELLERS0: says, B0CLEAN000: page(BARCODE) } },
-          undefined,
           [{ ...SELLERS, model }, CLEAN],
         );
         expect(r.outcome).toBe("verified");
@@ -1827,7 +1834,7 @@ describe("a marketplace listing's own model and barcode, at Newegg", () => {
       });
     });
     it("🔴 read, it is the one, whichever holds more of the name", async () => {
-      const { r } = await run({ pages: { B0CLEAN000: NO_BARCODE } }, {}, [
+      const { r } = await run({ pages: { B0CLEAN000: NO_BARCODE } }, [
         SELLERS,
         // Not "Space": three of the four words.
         { ...CLEAN, title: "Satechi Slim EX Wireless Mouse" },
@@ -1841,11 +1848,23 @@ describe("a marketplace listing's own model and barcode, at Newegg", () => {
       // Ranked behind, and holding more of the name.
       const read = { ...SELLERS, title: "Satechi Slim EX Wireless Mouse" };
       const second = { ...SELLERS, itemId: "2", url: `${SELLERS.url}2` };
-      const { r, asked } = await run({}, undefined, [
-        read,
-        { ...second, brand: null, model: "C7CC-SY-101605" },
-      ]);
+      // Found by another store's part number, which has two pages of its own.
+      const { r, asked } = await resolve(
+        { ...itemOf(SATECHI), knownPartNumbers: ["ST-MEXCK"] },
+        {
+          searches: {
+            "ST-MEXCK": [
+              card("B0LAMP0000", "Desk Lamp"),
+              read,
+              { ...second, brand: null, model: "C7CC-SY-101605" },
+            ],
+          },
+          pages: { B0SELLERS0: page(IN_STORE) },
+        },
+        { adapter: NEWEGG },
+      );
       expect(r.match?.itemId).toBe("B0SELLERS0");
+      expect(r.probes).toBe(2);
       expect(asked).not.toContain("B0SELLERS02");
     });
   });
@@ -1860,7 +1879,7 @@ describe("a marketplace listing's own model and barcode, at Newegg", () => {
         soldBy("B0LOOKSIT0", SATECHI),
       ],
       { pages: { B0LOOKSIT0: page(IN_STORE) } },
-      { options: { maxProbes: 1 }, memory },
+      { memory },
     );
     expect(r.match?.itemId).toBe("B0LOOKSIT0");
     expect(r.requests).toBe(requests());
@@ -1893,7 +1912,7 @@ describe("a marketplace listing's own model and barcode, at Newegg", () => {
     it("🔴 leaves one nobody could read to the run's retry, which proves it", async () => {
       const { asked, fetcher, adapter } = answeringAs(
         {
-          searches: { [SATECHI.name]: [NAMED_BY_PART, SELLERS] },
+          searches: { [SATECHI.partNumber]: [NAMED_BY_PART, SELLERS] },
           pages: { B0PARTNO00: page(BARCODE), B0SELLERS0: NO_BARCODE },
           unreadOnce: ["B0PARTNO00"],
         },
@@ -1951,33 +1970,26 @@ describe("a marketplace listing's own model and barcode, at Newegg", () => {
       },
     );
 
-    it.each([
-      ["read beside it", {}],
-      ["opened after it", { maxProbes: 1 }],
-    ])(
-      "🔑 which gives way to one nothing is said against, %s",
-      async (_, options) => {
-        const { r } = await at(
-          SATECHI,
-          [
-            soldBy("B0PARTNO00", { title: "Satechi Slim EX Mouse ST-MEXC" }),
-            SELLERS,
-            soldBy("B0CLEAN000", { title: SATECHI.title }),
-          ],
-          {
-            pages: {
-              B0PARTNO00: page(IN_STORE),
-              B0SELLERS0: NO_BARCODE,
-              B0CLEAN000: NO_BARCODE,
-            },
+    it("🔑 which gives way to one nothing is said against", async () => {
+      const { r } = await at(
+        SATECHI,
+        [
+          soldBy("B0PARTNO00", { title: "Satechi Slim EX Mouse ST-MEXC" }),
+          SELLERS,
+          soldBy("B0CLEAN000", { title: SATECHI.title }),
+        ],
+        {
+          pages: {
+            B0PARTNO00: page(IN_STORE),
+            B0SELLERS0: NO_BARCODE,
+            B0CLEAN000: NO_BARCODE,
           },
-          { options },
-        );
-        expect(r).toMatchObject({
-          outcome: "unverifiable",
-          match: { itemId: "B0CLEAN000" },
-        });
-      },
-    );
+        },
+      );
+      expect(r).toMatchObject({
+        outcome: "unverifiable",
+        match: { itemId: "B0CLEAN000" },
+      });
+    });
   });
 });

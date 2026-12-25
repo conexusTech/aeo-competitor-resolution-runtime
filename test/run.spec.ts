@@ -4,21 +4,11 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { amazonAdapter } from "../src/adapters/amazon.js";
-import { neweggAdapter } from "../src/adapters/newegg.js";
 import type {
   ParsedCandidate,
   RetailerAdapter,
 } from "../src/adapters/types.js";
-import { MAX_KNOWN_PART_NUMBERS } from "../src/gateway/client.js";
-import { MAX_QUERY_ATTEMPTS } from "../src/query-plan.js";
-import {
-  APART_PAGES,
-  BARCODE_STAGE_PROBES,
-  DEFAULT_OPTIONS,
-  NAME_PAGES,
-  resolveItem,
-} from "../src/resolve.js";
+import { PER_LOOK_UP } from "../src/look-up-limit.js";
 import {
   FetchFailed,
   type Fetcher,
@@ -61,7 +51,6 @@ const adapter: RetailerAdapter = {
   },
   pacing: { pagesAtOnce: 3 },
   fetchProfile: { country: null, timeoutMs: null },
-  maxProbes: null,
   productIndex: null,
   hosts: ["retailer.test"],
   buildSearchUrl: (q) => `https://retailer.test/s?q=${encodeURIComponent(q)}`,
@@ -315,7 +304,6 @@ describe("runList", () => {
     expect(tally).toEqual({
       unfetched: searchesAsked,
       notAResultsPage: 0,
-      strictOnly: 0,
       items: 1,
     });
     expect(describeSearchTally(tally)).toBe(
@@ -385,252 +373,28 @@ describe("estimateRun", () => {
   });
 
   it("prices the measured 8,926-row list at the figure on record", () => {
-    // 🔑 **This check did its job on 2026-09-11 and the figure on record
-    // MOVED.** It was written to catch a rate change, the per-row count was
-    // corrected from 4.7 to 6.7, and this went red — which is how the roadmap's
-    // long-quoted "~$42 for the full 8,926-row export" was found to be
-    // understated. It is **~$60**.
+    // 🔑 Here to catch a rate or a count that changes: it was ~$60 before a
+    // look-up was held to its limit (2026-12-25), and is ~$49.
     //
     // ⚠️ Still not a price. `usdPer1000Requests` has never been checked
-    // against an invoice; what changed is the request COUNT, which is measured.
+    // against an invoice.
     const { usd } = estimateRun(8926, 0);
-    expect(usd).toBeGreaterThan(59);
-    expect(usd).toBeLessThan(61);
+    expect(usd).toBeGreaterThan(48);
+    expect(usd).toBeLessThan(50);
   });
 
   it("🔴 is a MEAN and can be exceeded — it is not a ceiling", () => {
-    // 🔴 **One caller labelled this "worst-case" until 2026-09-11**,
-    // and a live 3-row run spent 16 requests against an estimate of 14.
-    //
-    // 🔑 The mechanism is that a MISS costs more than a hit, which is
-    // the opposite of what "worst-case" invites you to assume: a verified row
-    // stops once a candidate is proven, a not-found row exhausts every query
-    // variant first. So the honest property to pin is that the per-row figure
-    // is BELOW the number of queries a single miss can spend — i.e. that the
-    // estimate is exceedable by construction rather than a bound.
+    // 🔑 A MISS costs more than a hit, the opposite of what "worst-case"
+    // invites you to assume: a verified row stops once a candidate is proven, a
+    // not-found row asks all it may. So the per-row figure is BELOW what one
+    // look-up can spend: the estimate is exceedable by construction.
     const perRow = COST.requestsPerItemDerivedIdentity;
     const { requests } = estimateRun(3, 0);
     expect(requests).toBeCloseTo(perRow * 3, 5);
-
-    // 🔴 **This check used to assert `16 > requests` — the live 3-row run
-    // against an estimate of 14 — and that evidence DISSOLVED when the constant
-    // was corrected.** Against 6.7/row the same run's 16 requests are BELOW an
-    // estimate of 20.1, and a later 10-row queue run measured 6.2/row, also
-    // below. So both live runs to date came in under the corrected estimate.
-    //
-    // 🔑 **The claim survives; the datapoint does not, and the fix is to pin
-    // the MECHANISM instead of a coincidence.** A mean is exceedable by
-    // definition, and here the structure says by how much: one row that misses
-    // spends a search-engine lookup, every query variant, and its probe budget,
-    // which is far above the mean. (The whole ceiling: the check below.)
-    // A list with a worse hit rate than the spike's 53 rows therefore costs
-    // more per row than this predicts, whatever the constant happens to be.
-    const oneMiss = 1 + MAX_QUERY_ATTEMPTS + DEFAULT_OPTIONS.maxProbes;
-    expect(oneMiss).toBeGreaterThan(perRow);
+    expect(PER_LOOK_UP.searches + PER_LOOK_UP.pages).toBeGreaterThan(perRow);
 
     // And the constant is fractional, which is what makes it a mean at all.
     expect(Number.isInteger(perRow)).toBe(false);
-  });
-
-  it("the true ceiling for one try at an item is the 27 pages main.ts states", async () => {
-    const barcode = "735858550444";
-    const card = (
-      id: string,
-      title = "Desktop Processor",
-    ): ParsedCandidate => ({
-      itemId: id,
-      url: `https://www.amazon.com/dp/${id}`,
-      title,
-      brand: null,
-      model: null,
-      priceCents: null,
-      inStock: true,
-      isFirstParty: null,
-      sellerName: null,
-      imageUrl: null,
-      partialMatch: false,
-    });
-    const asked: string[] = [];
-    // Every page answers, and none of them helps.
-    const fetcher: Fetcher = {
-      liveRequestCount: 0,
-      pagesDelivered: 0,
-      fetch: (url) => {
-        asked.push(url);
-        const body = url.startsWith("https://www.google.com/")
-          ? "<h3>Intel BX80768265KF CPU</h3><h3>Intel BX80768265KF</h3>" +
-            "<h3>Intel CM8076806419 CPU</h3><h3>Intel CM8076806419</h3>"
-          : url;
-        return Promise.resolve({ url, body, cached: false, attempts: 1 });
-      },
-    };
-    await resolveItem(
-      {
-        barcode,
-        clientSku: "SKU-1",
-        brand: "Intel",
-        productName: "ULTRA 7 WF CPU",
-        knownPartNumbers: ["Core Ultra 7", "Arrow Lake"],
-      },
-      {
-        ...amazonAdapter,
-        buildSearchUrl: (q) => `https://www.amazon.com/s?k=${q}`,
-        parseSearchResults: (url) =>
-          url.endsWith(barcode)
-            ? [
-                ...["B1", "B2", "B3"].map((id) => card(id)),
-                ...["B4", "B5"].map((id) => card(id, "Processor (Renewed)")),
-              ]
-            : url.includes("ULTRA")
-              ? []
-              : [
-                  ...Array.from({ length: 12 }, (_, i) =>
-                    card(`P${i}`, "Intel Ultra 7 WF CPU"),
-                  ),
-                  ...["P12", "P13"].map((id) => card(id, "CPU (Renewed)")),
-                ],
-        parseProductPage: () => ({
-          barcode: "036000291452",
-          additionalBarcodes: [],
-          priceCents: null,
-          inStock: null,
-          title: null,
-          sellerName: null,
-          isFirstParty: null,
-          unverifiableReason: null,
-          category: null,
-        }),
-      },
-      fetcher,
-      {
-        ...DEFAULT_OPTIONS,
-        clientCatalogueUrlTemplate: "https://client.test/p/{sku}",
-      },
-    );
-    const count = (part: string) =>
-      asked.filter((u) => u.includes(part)).length;
-    expect({
-      identity: count("client.test") + count("google.com"),
-      searches: count("/s?k="),
-      barcodePages: count("/dp/B"),
-      productPages: count("/dp/P"),
-    }).toEqual({
-      identity: 2,
-      searches: 1 + MAX_KNOWN_PART_NUMBERS + MAX_QUERY_ATTEMPTS + 1,
-      // The new listings' two, and one second-hand listing's.
-      barcodePages: BARCODE_STAGE_PROBES + 1,
-      // And one second-hand listing's again, past the item's own.
-      // And one that looks like the item by its name.
-      productPages: APART_PAGES + DEFAULT_OPTIONS.maxProbes + 1 + 1,
-    });
-    expect(asked).toHaveLength(27);
-  });
-
-  it("the true ceiling is the 135 pages main.ts states, at Newegg", async () => {
-    const cards = (prefix: string, length: number, title: string) =>
-      Array.from({ length }, (_, i) => ({
-        ...candidate,
-        itemId: `${prefix}${i}`,
-        url: `https://www.newegg.com/p/${prefix}${i}`,
-        model: null,
-        title,
-        brand: null,
-      }));
-    const others =
-      neweggAdapter.strictSearch?.otherSearchUrls("").map((_, i) => `@${i}`) ??
-      [];
-    const LAST = others.at(-1) ?? "none";
-    const asked: string[] = [];
-    const fetcher: Fetcher = {
-      liveRequestCount: 0,
-      pagesDelivered: 0,
-      fetch: (url) => {
-        asked.push(url);
-        const body = url.startsWith("https://client.test/")
-          ? '<script type="application/ld+json">{"@type":"Product",' +
-            '"sku":"SKU-1","mpn":"CM8076806419"}</script>'
-          : url;
-        return Promise.resolve({ url, body, cached: false, attempts: 1 });
-      },
-    };
-    const r = await resolveItem(
-      {
-        barcode: "735858550444",
-        clientSku: "SKU-1",
-        brand: "Intel",
-        partNumber: "BX80768265KF-X1", // 15 characters, the last piece cut
-        productName: "ULTRA 7 WF CPU",
-        knownPartNumbers: ["Core-Ultra", "Arrow-Lake"],
-        knownName: "Intel Unlocked Ultra Desktop CPU",
-      },
-      {
-        ...neweggAdapter,
-        buildSearchUrl: (q) => `search:${q}`,
-        // Every search is answered at the last of its addresses.
-        strictSearch: {
-          isStrictEmpty: (url) => !url.endsWith(LAST),
-          otherSearchUrls: (q) => others.map((a) => `search:${q}${a}`),
-        },
-        parseSearchResults: (url) => {
-          const query = url.replace("search:", "").replace(LAST, "");
-          return query === "BX80768265KF-X1"
-            ? []
-            : query === "BX80768265KF"
-              ? cards("T", 5, "Another CPU")
-              : query === "Intel Unlocked Ultra Desktop CPU"
-                ? cards("N", 5, "Intel Unlocked Desktop CPU")
-                : query === "Intel Ultra CPU"
-                  ? cards("V", 5, "Intel Unlocked Desktop CPU")
-                  : query === "ARROWLAKE"
-                    ? cards("W", 5, "Another Arrow Lake CPU")
-                    : [
-                        ...cards("P", 12, "Intel Ultra 7 WF CPU"),
-                        ...cards("R", 2, "CPU (Renewed)"),
-                      ];
-        },
-        parseProductPage: () => ({
-          barcode: "036000291452",
-          additionalBarcodes: [],
-          priceCents: null,
-          inStock: null,
-          title: null,
-          sellerName: null,
-          isFirstParty: null,
-          unverifiableReason: null,
-          category: null,
-        }),
-      },
-      fetcher,
-      {
-        ...DEFAULT_OPTIONS,
-        clientCatalogueUrlTemplate: "https://client.test/p/{sku}",
-      },
-    );
-    const count = (part: string) =>
-      asked.filter((u) => u.includes(part)).length;
-    expect({
-      identity: count("client.test") + count("google.com"),
-      searches: count("search:"),
-      productPages: count("/p/P") + count("/p/R"),
-      cutPartNumberPages: count("/p/T"),
-      plainPartNumberPages: count("/p/W"),
-      namePages: count("/p/N") + count("/p/V"),
-    }).toEqual({
-      identity: 1,
-      searches:
-        (MAX_KNOWN_PART_NUMBERS +
-          MAX_QUERY_ATTEMPTS +
-          1 + // the part number without its cut end
-          (1 + MAX_KNOWN_PART_NUMBERS) + // each without its punctuation
-          2) * // by the name another store uses, and what it shares
-        (1 + others.length),
-      productPages: APART_PAGES + DEFAULT_OPTIONS.maxProbes + 1 + 1,
-      cutPartNumberPages: APART_PAGES,
-      plainPartNumberPages: APART_PAGES,
-      namePages: 2 * NAME_PAGES, // each question its own
-    });
-    expect(asked).toHaveLength(135);
-    expect(r).toMatchObject({ outcome: "not-found", failure: null });
   });
 
   it("estimates zero for an empty list rather than dividing by zero", () => {

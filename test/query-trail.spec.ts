@@ -91,7 +91,6 @@ const retailer = (initial: Record<string, Answer>) => {
     },
     pacing: { pagesAtOnce: 1 },
     fetchProfile: { country: null, timeoutMs: null },
-    maxProbes: null,
     productIndex: null,
     hosts: ["retailer.test"],
     buildSearchUrl: searchUrl,

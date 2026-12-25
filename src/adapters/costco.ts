@@ -922,8 +922,6 @@ export const costcoAdapter: RetailerAdapter & ListingReader & CategoryReading =
     // answering; 280 s per attempt, as the investigation settled on after
     // 150 s timed out.
     fetchProfile: { country: "us", timeoutMs: 280_000 },
-    // The investigation probed at most three product pages per row.
-    maxProbes: 3,
     productIndex: COSTCO_PRODUCT_INDEX,
     buildSearchUrl: (query) =>
       `${COSTCO_ORIGIN}/s?keyword=${encodeURIComponent(query)}`,

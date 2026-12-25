@@ -121,13 +121,12 @@ describe("the configuration", () => {
     expect(canQuery(bestbuyAdapter.querySupport, query ?? "")).toBe(true);
   });
 
-  it("reads 4 pages at once, from the us, waits 150 s an attempt, probes 3", () => {
+  it("reads 4 pages at once, from the us, waits 150 s an attempt", () => {
     expect(bestbuyAdapter.pacing).toEqual({ pagesAtOnce: 4 });
     expect(bestbuyAdapter.fetchProfile).toEqual({
       country: "us",
       timeoutMs: 150_000,
     });
-    expect(bestbuyAdapter.maxProbes).toBe(3);
   });
 
   it("searches the website, never the developer API", () => {
@@ -470,8 +469,8 @@ describe("resolution at Best Buy", () => {
     );
     expect(r.outcome).toBe("not-found");
     expect(r.failure).toBeNull();
-    expect(r.queriesTried[0]).toBe(barcode);
-    expect(r.queriesTried).toContain("63005");
+    // The client's catalogue page is the third of its three searches.
+    expect(r.queriesTried).toEqual([barcode, "SteelSeries 63005"]);
   });
 
   it("🔴 the air-filter look-alike page is not-found, never unconfirmed", async () => {

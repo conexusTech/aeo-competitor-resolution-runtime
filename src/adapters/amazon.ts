@@ -779,8 +779,6 @@ export const amazonAdapter: RetailerAdapter & ListingReader & CategoryReading =
     pacing: { pagesAtOnce: 3 },
     // From the US, so its prices are in dollars. The wait is the vendor's own.
     fetchProfile: { country: "us", timeoutMs: null },
-    // The run's default, as before the limit was per competitor.
-    maxProbes: null,
     // It answers a search, so its candidates come from searching.
     productIndex: null,
     buildSearchUrl: (query) =>

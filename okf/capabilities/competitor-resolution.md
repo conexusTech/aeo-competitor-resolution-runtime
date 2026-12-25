@@ -492,7 +492,7 @@ answer as data, and nothing above the seam names it.
 - WHEN the item is resolved
 - THEN the barcode is the first search, and a listing it returns is proven only by a barcode that listing's own page states
 - AND where that search proves nothing, a listing only it returned is dropped, unless its card or its own page names the part number, or it looks like the product by its brand and name
-- AND so 48 unrelated listings cost the item two pages, take none of its other pages, end none of its searches early, and none is a match or a proposal
+- AND so 48 unrelated listings cost the item two of its three pages, end none of its searches early, and none is a match or a proposal
 - AND one of them that a later search returns as well competes like any other
 - AND at Best Buy and B&H, which mark or drop their look-alikes, the barcode's own listing still goes to a person when its page publishes no barcode
 
@@ -578,9 +578,10 @@ the spend, are in
 fetched is the adapter's.** Best Buy's page time measured 20 s one day and one
 to three minutes the day before, so how many pages are read at once must change
 without a rebuild: it arrives with the job, from the gateway's retailer
-registry. The country a page is fetched from, how long one attempt may take and
-how many product pages one item may open are facts about the competitor's
-website, so they stay with the adapter. Newegg and Amazon read 3 pages at once,
+registry. The country a page is fetched from and how long one attempt may take
+are facts about the competitor's website, so they stay with the adapter, and so
+does how much one look-up may ask of it, where that is not the three searches and
+three product pages every store has. Newegg and Amazon read 3 pages at once,
 asked for from the US since 2026-12-24.
 
 #### Scenario: A page of another country's shop is a page nobody read
@@ -645,6 +646,7 @@ terms forbid this use.
 - AND where its page cannot be read, the client's other words are still asked, and a new listing they find that agrees is proven
 - AND where they find none, the item is a failure that the run's retry asks for again, and stays one if it still cannot be read
 - AND likewise where one of the client's own searches went unanswered: the refurbished listing is not proven, and the retry asks again
+- AND where the refurbished listing took the last page the look-up had and a new one found by the item's other searches is unopened, the item fails once: the run's second try opens the new one
 - AND where every new listing the item had pages for was read and none agrees, the refurbished listing is proven, with no price
 - AND where neither is proven, the listing sent to a person is chosen as before, whatever order the pages were opened in
 
@@ -655,17 +657,17 @@ terms forbid this use.
 - WHEN the two new listings the barcode search has pages for do not agree
 - THEN one refurbished listing is opened as well, and no second one
 - AND with every new listing opened, it is proven with no price, never filed as not carried
-- AND with new listings still unopened at Amazon, the item's other searches are asked first: a new listing they find is opened ahead of those, and proven in its place
+- AND with new listings still unopened at Amazon, the item's other searches are asked first: a new listing they find is opened on the run's second try, ahead of those, and proven in its place
 
 **Checked by:** resolution-sold-only-second-hand-is-found
 
-#### Scenario: A product sold only used is found however many new listings are found with it
-- GIVEN a part-number search that returns more new listings of other products than the item has pages, and a used listing publishing the client's barcode
-- WHEN none of the new listings the item had pages for agrees
-- THEN one used listing is opened past those pages, the best of them, and is proven with no price and no stock figure
-- AND none is opened past them where one was opened within them
+#### Scenario: A product sold only used is found behind new listings that leave it a page
+- GIVEN a part-number search that returns new listings of other products, and a used listing publishing the client's barcode
+- WHEN none of the new listings agrees
+- THEN the used one is opened after them, and is proven with no price and no stock figure
+- AND where the new listings take every page the look-up has, no used one is opened, and the finding says it stopped at its limit
 
-**Checked by:** resolution-used-listing-past-the-items-pages
+**Checked by:** resolution-used-listing-after-the-new-ones
 
 #### Scenario: A listing only its own page calls refurbished stays refurbished for the whole run
 - GIVEN a listing whose search result looks new and whose own page says it is refurbished
@@ -687,10 +689,10 @@ terms forbid this use.
 #### Scenario: Look-alikes for the client's own part number are asked again at Best Buy
 - GIVEN a Best Buy search for the client's own part number, with the brand or without, answered with look-alikes only
 - WHEN a run resolves the item
-- THEN the same search is sent again, twice at most and never read from a stored page, and the first answer that is anything else counts
-- AND look-alikes every time are Best Buy's ordinary "nothing": the search found no listing, and the item is not failed for it
-- AND one of those asks nobody answered is passed over, and is no failure either
-- AND every ask is counted as the item's request
+- THEN the same search is sent once more, never read from a stored page, and an answer that is anything else counts
+- AND look-alikes both times are Best Buy's ordinary "nothing": the search found no listing, and the item is not failed for it
+- AND where nobody answered the second ask, it is passed over, and is no failure either
+- AND each ask is one of the look-up's three searches, and is counted as the item's request
 - AND a barcode, one given as the part number in any width, a name, a derived number and another store's part number are asked once, as is everything at every other store
 
 **Checked by:** resolution-bestbuy-look-alikes-asked-again
@@ -788,7 +790,7 @@ the largest, about 3 MB.
 - GIVEN an item whose client name Costco's list does not know ("MBA E26 13/M5/16/1TB SV"), and the name another store's proven listing uses
 - WHEN the item is looked up in Costco's list
 - THEN the two products that name matches best are opened first, and end the item where one publishes its barcode
-- AND otherwise it is looked up by the client's name exactly as before, with its own 3 pages
+- AND otherwise it is looked up by the client's name as before, with the page the first two left
 - AND the pairing is proven only by a barcode Costco's page publishes
 
 **Checked by:** resolution-costco-looked-up-by-the-known-name
@@ -903,9 +905,10 @@ the largest, about 3 MB.
 
 #### Scenario: One page more is opened for a listing that looks like the product
 - GIVEN an item nothing proved, none of whose opened listings looks like the product
-- WHEN a listing nobody opened does, by its search result
-- THEN that one page is opened past the item's own, never a second, never one the run already read another product's barcode on, and is counted in the item's requests
+- WHEN a listing nobody opened does, by its search result, and the look-up has a page left
+- THEN that one page is opened after the item's own, never a second, never one the run already read another product's barcode on, and is counted in the item's requests
 - AND it proves the item where it publishes the client's barcode, and makes the item a failure where nobody could read it
+- AND with no page left, one that names the client's part number goes to a person unopened, its barcode unknown, instead of the item being filed as a miss; one that only looks like the product does not
 
 **Checked by:** resolution-look-alike-one-page-more
 
@@ -938,9 +941,9 @@ the largest, about 3 MB.
 #### Scenario: An item found by the client's own words is found whatever another store proved
 - GIVEN an item the client's own part number or name proves, or shows to a person
 - WHEN another store's part numbers for it find other products, listings no longer sold, pages nobody could read, or nothing
-- THEN the client's own words are searched as before, with every page they had, and the same listing is filed with the same alternatives
+- THEN the client's own words are searched as before, with the searches and pages the look-up has left, and a listing they reach is filed as it was
 - AND nothing another store proved makes that result a failure
-- AND a page opened for another store's words is not bought again and takes none of the item's own pages, and a listing it says is used is never offered at a price
+- AND a page opened for another store's words is not bought again, and a listing it says is used is never offered at a price
 
 **Checked by:** resolution-known-part-number-loses-nothing, resolution-known-page-is-not-bought-twice
 
@@ -999,7 +1002,8 @@ the largest, about 3 MB.
 - AND at most three listings are opened: one that states the client's part number or a known one first, then those holding most of the name's words, never one holding under half of them, the store's own before a seller's where they are alike, and second-hand ones last
 - AND a listing the run already read another product's barcode on uses up none of the three
 - AND where those pages prove nothing, it is asked once more by the client's brand, or that name's first word where the client gives none, and the first four words of that name the client's own name holds too ("PreSonus ERIS 3.5BT"): two at least, or one with a digit, not counting a colour or words like "for" and "USB", and one counting where either name cuts it short
-- AND that question has three pages of its own, and opens no listing the first one opened
+- AND that question may open three pages too, and opens no listing the first one opened
+- AND both are the last of the look-up's searches, and are not asked, nor their pages opened, once its limit is reached
 - AND it is proven only where the listing's own page publishes its barcode, and with no price where that listing is second-hand
 - AND where one of those searches or pages went unanswered, a miss is a failure and is asked again, never filed as not carried
 - AND where the second try goes unanswered too, a listing already found for a person is filed for one, as long as everything asked before was answered
@@ -1024,41 +1028,54 @@ the largest, about 3 MB.
 
 **Checked by:** resolution-leading-asterisks-are-not-asked
 
-#### Scenario: A search Newegg answers with nothing from its strict search is asked another way
-- GIVEN a search Newegg answers with no products, on a page that says its full search was not the one that answered
+#### Scenario: One look-up of a product keeps to its store's limit of requests
+- GIVEN an item at any store, whose look-up has three searches and three product pages (PRD CI-2.6), and five and five at Newegg (the lead, 2026-12-25)
+- WHEN it is resolved
+- THEN it never makes a search or opens a product page past those, whatever is left to ask: a search of the store, the search-engine look-up and the client's own catalogue page are each a search
+- AND what is past the limit was not asked: never a failure, and never among the searches reported
+- AND a listing found and not proven goes to a person as before, and so does the best one where the limit left it unopened, with its barcode unknown
+- AND where one of its pages went unread, that one waits for the run's second try, as any unread page does
+- AND the vendor's repeats of one page, the one second try of a failed item, which is a look-up of its own, and Costco's product list, read once a run, are outside the limit
+
+**Checked by:** resolution-limit-holds, resolution-limit-keeps-proven
+
+#### Scenario: A finding says that the limit ended its look-up
+- GIVEN an item nothing proved
+- WHEN its look-up reached the limit with a search not made or a listing not opened
+- THEN the finding says it stopped at its limit, whether it is a miss, a failure or for a person
+- AND a proven one never says so, nor one whose searches and pages ended by themselves
+- AND where it did not, the finding carries nothing about it, never a "no"
+
+**Checked by:** resolution-limit-says-so
+
+#### Scenario: A finding for a person says that the brands were not compared
+- GIVEN a listing offered to a person
+- WHEN the client's list gives no brand for the item, or the listing states none ("Generic" is none)
+- THEN the finding says the two were not compared
+- AND a proven one, a miss, and one where both name a brand never say so
+
+**Checked by:** resolution-says-brands-were-not-compared
+
+#### Scenario: Newegg is asked each question once
+- GIVEN a search Newegg answers with "0 items"
 - WHEN an item is resolved
-- THEN the same words are asked at up to seven other addresses of that search, one at a time, until one lists products or the full search answers
-- AND one of those addresses nobody could read is passed over for the next
-- AND nothing from the full search is a clean miss, and products from the strict one are an answer: neither is asked again
-- AND every ask is counted as the item's request
-- AND no other store is asked anything more
+- THEN it is an answer that found nothing, whichever of Newegg's searches gave it, and the same words are not asked at another address
+- AND its home page, given in place of an answer, is still no answer, and the run's second try asks again
 
-**Checked by:** resolution-strict-empty-asked-another-way
+**Checked by:** resolution-newegg-asks-once
 
-#### Scenario: Every search planned at Newegg is asked until a listing is the item's brand and part number
-- GIVEN an item whose first searches at Newegg came back as full pages of other products
-- WHEN the item is resolved
-- THEN every search planned for it is still asked: the client's part number, the number its barcode gives and the client's name
-- AND the product any one of them finds is proven
-- AND only a listing of the client's brand whose model is exactly one of the item's part numbers ends the plan sooner: never another brand's with the same number, nor any where the client gave no brand, nor how many listings came back, nor a model holding some of the barcode's digits
-- AND the item is "not carried" only after all of them were answered
-- AND at every other store the plan ends as before
+⚠️ Newegg's "0 items" can be wrong: 101 of 236 such pages held products when asked
+at another address (2026-12-25). Asking again was over half of its requests, so the
+five searches go to five different questions instead (the lead), and a miss there says
+no more than that the look-up did not find the product.
 
-**Checked by:** resolution-newegg-asks-its-whole-plan
+#### Scenario: A part number is also searched without its region code, whatever its letter case
+- GIVEN a part number that ends in a region code after a digit, written `K72337WW` or `k72337ww`
+- WHEN its searches are planned
+- THEN one more is planned for it without the code (`K72337`), and it is one of the look-up's searches like any other
+- AND a code with a letter before it is the end of a model's name, and is kept: `ABC-12GWW`, `BLACKUS`
 
-#### Scenario: A search Newegg's full search never answered is never "not carried"
-- GIVEN an item one of whose searches found nothing at all eight addresses, none of the answers from the full search
-- WHEN nothing else finds the item
-- THEN it is a failure that says so, and is asked again at the end of the run, at Newegg and never from a stored page
-- AND that search is reported with no count, never 0
-- AND found then, it is proven as any other; not found, it is filed as a failed look-up
-- AND a pairing proven by another search, or a listing stating the client's part number, stands at once
-- AND a second-hand copy with the item's barcode, a listing stating another store's part number, or one that only looks like the product is held while the item is asked for once more
-- AND the listing held is filed where that second try is never reached, fails, finds nothing or is cut short because our account was refused
-- AND any other answer of that second try is filed instead, such as a listing stating the client's part number under another barcode; but a proof gives way only to a proof, and a listing stating another store's part number never to one that only looks like the product
-- AND an item with a search or page nobody answered on its first try is a failure until its second, as before
-
-**Checked by:** resolution-strict-empty-is-never-not-carried
+**Checked by:** resolution-stem-any-case
 
 #### Scenario: Every search a resolution made reports how many listings it returned
 - GIVEN an item whose resolution asked a retailer several searches

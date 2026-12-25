@@ -257,7 +257,6 @@ describe("a Newegg page that is not a product page", () => {
     return runList([ITEM], neweggAdapter, live(), {
       ...RUN_DEFAULTS,
       ...DEFAULT_OPTIONS,
-      maxProbes: 1,
       clientCatalogueUrlTemplate: null,
       runDir: path.join(dir, "run"),
     }).then(([r]) => ({ r, seen }));

@@ -94,7 +94,6 @@ function resolveAmong(found: readonly ParsedCandidate[]) {
     },
     pacing: { pagesAtOnce: 3 },
     fetchProfile: { country: null, timeoutMs: null },
-    maxProbes: null,
     productIndex: null,
     hosts: HOSTS,
     buildSearchUrl: (q) =>

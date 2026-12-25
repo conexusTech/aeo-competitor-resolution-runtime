@@ -240,7 +240,6 @@ describe("resolve sends the competitor's profile on competitor pages only", () =
     },
     pacing: { pagesAtOnce: 3 },
     fetchProfile: PROFILE,
-    maxProbes: null,
     productIndex: null,
     hosts: ["r.test"],
     buildSearchUrl: (q) => `https://r.test/s?q=${encodeURIComponent(q)}`,

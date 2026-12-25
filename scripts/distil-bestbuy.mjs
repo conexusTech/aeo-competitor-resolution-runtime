@@ -38,6 +38,9 @@ import zlib from "node:zlib";
 const repoRoot = path.resolve(import.meta.dirname, "..");
 // `pathToFileURL`, not a string path: on Windows an absolute path starts with a
 // drive letter, which the ESM loader reads as an unknown URL scheme.
+const { PER_LOOK_UP } = await import(
+  pathToFileURL(path.join(repoRoot, "dist/look-up-limit.js")).href
+);
 const { bestbuyAdapter, extractApolloData } = await import(
   pathToFileURL(path.join(repoRoot, "dist/adapters/bestbuy.js")).href
 );
@@ -300,7 +303,7 @@ if (mode === "fixture") {
     want(searchUrl);
     const candidates =
       bestbuyAdapter.parseSearchResults(fs.readFileSync(file, "utf8")) ?? [];
-    for (const c of candidates.slice(0, bestbuyAdapter.maxProbes)) {
+    for (const c of candidates.slice(0, PER_LOOK_UP.pages)) {
       if (byUrl.has(c.url)) want(c.url);
     }
   }
