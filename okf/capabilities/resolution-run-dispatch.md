@@ -169,6 +169,15 @@ documented, not measured (see [listing reads](/capabilities/listing-reads.md)).
 `x-brd-err-code` (or `x-brd-error-code`) that starts `client_`, or an
 `x-brd-error` that starts `Auth Failed`.
 
+#### Scenario: A failure's words carry no credential
+
+- GIVEN an error whose words quote a key, a password, a token or a proxy login, as Node's own do when it refuses to send an `Authorization` header
+- WHEN the failure is reported: of an item, a listing, a category, a screenshot or a whole run
+- THEN those values are replaced by "[redacted]" and the rest is sent as it was said
+- AND a failure with nothing to hide is sent unchanged
+
+**Checked by:** dispatch-failure-notes-carry-no-credential
+
 #### Scenario: A run can still be driven with no queue and no gateway
 
 - GIVEN a job described in a file

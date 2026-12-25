@@ -9,6 +9,8 @@
  * here rather than beside each use, where two spellings of one limit drift.
  */
 
+import { withoutCredentials } from "./without-credentials.js";
+
 /** `ResolutionDto.failure`. */
 export const MAX_FAILURE_LENGTH = 512;
 
@@ -54,6 +56,14 @@ export function priceWithinLimits(priceCents: number | null): number | null {
  */
 export function boundText(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+}
+
+/**
+ * An error's words as they go to the gateway, where a super user reads them:
+ * no credential, and held to `max`.
+ */
+export function failureText(text: string, max: number): string {
+  return boundText(withoutCredentials(text), max);
 }
 
 /**

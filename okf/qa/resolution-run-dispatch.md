@@ -1060,3 +1060,17 @@ Refuse three pages at once with a 401 whose body and `x-brd-*` headers repeat th
 **Expect**
 
 One log line: the status, the `x-brd-*` headers and at most 300 characters of the body, on one line, with none of those credentials.
+
+### Check: dispatch-failure-notes-carry-no-credential
+
+**Requirement:** A failure's words carry no credential
+**Surface:** `GatewayClient`, `ReadRunClient`, `LiveFetcher`
+**Automated:** test/a-failure-note-carries-no-credential.spec.ts
+
+**Do**
+
+Report a finding, a run's end, a failed screenshot, a reading, a category and a read run's end whose words quote a proxy login, an `Authorization` value, a bare bearer key and an address with a token. Ask for a page and a picture with a key holding a line break, which Node quotes whole in the error it throws. Report a failure that names only a store's address.
+
+**Expect**
+
+Each posted, with "[redacted]" where the values were and every other word kept; neither half of the broken key is in the fetcher's error or in the reading made of it; the last is posted unchanged. 🔴 Mutations: any one of the six sent as it is, either error left as thrown, or either form of a credential kept, each redden a named test.

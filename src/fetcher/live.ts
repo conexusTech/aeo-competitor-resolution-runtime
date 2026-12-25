@@ -20,6 +20,7 @@ import {
   type FetchResult,
   type Screenshot,
 } from "./types.js";
+import { withoutCredentials } from "../without-credentials.js";
 
 export interface LiveFetcherOptions {
   readonly apiKey: string;
@@ -226,15 +227,16 @@ export class LiveFetcher implements Fetcher {
    * other credential by the form it is written in.
    */
   private withoutCredentials(text: string): string {
-    return text
-      .replaceAll(this.options.apiKey, "[redacted]")
-      .replace(
-        /(authorization|password|token|api[-_ ]?key)(["']?\s*[:=]\s*["']?)(?:(?:bearer|basic)\s+)?[^\s"',;&<>]+/gi,
-        "$1$2[redacted]",
-      )
-      .replace(/\b(bearer|basic)\s+[\w+/=.~-]{16,}/gi, "$1 [redacted]")
-      .replace(/:[^\s:@/"']+@/g, ":[redacted]@")
-      .replace(/\s+/g, " ");
+    return withoutCredentials(
+      text.replaceAll(this.options.apiKey, "[redacted]"),
+    ).replace(/\s+/g, " ");
+  }
+
+  /** What one attempt threw, safe to file: Node can quote our key in it. */
+  private safeError(error: unknown): unknown {
+    return error instanceof Error
+      ? new Error(this.withoutCredentials(error.message))
+      : error;
   }
 
   /** Fail at once, sending nothing, when the account was refused. */
@@ -352,7 +354,7 @@ export class LiveFetcher implements Fetcher {
     // 🔑 Always a `FetchFailed`, carrying what was sent, so a meter can charge
     // the attempts to the item that asked.
     this.failureCount++;
-    throw new FetchFailed(url, lastError, status, sent);
+    throw new FetchFailed(url, this.safeError(lastError), status, sent);
   }
 
   private cachePath(url: string): string {
@@ -477,7 +479,7 @@ export class LiveFetcher implements Fetcher {
           // 🔑 Counted apart, because a run that says `16 throttled` tells an
           // operator what to change and one that says `16 failures` does not.
           if (throttled) this.throttleCount++;
-          throw new FetchFailed(url, error, status, sent);
+          throw new FetchFailed(url, this.safeError(error), status, sent);
         }
       }
     }

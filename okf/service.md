@@ -417,6 +417,9 @@ drift:
 | a category's `error` in a read run's `categories` event | 512 | cut, ending "…" — a requirement on the gateway's DTO |
 | a card's price on a category reading | 1,000,000,000 cents, whole, from 1 | anything else reads as no price, and its listing is read from its own page |
 
+Every failure posted, a run's ending message included, goes through
+`withoutCredentials` first: an error can quote a key or a proxy login.
+
 A job item's `partNumber` and `brand` are checked on the way in against the
 gateway's own 128 and 160, and its `knownPartNumbers` and `knownName` against 2 of
 128 and 512. Two ceilings guard the way in from the vendor: a

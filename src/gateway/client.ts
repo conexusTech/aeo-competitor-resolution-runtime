@@ -44,10 +44,12 @@ import {
 } from "../capture/types.js";
 import { MAX_UNVERIFIABLE_REASON_LENGTH } from "../adapters/types.js";
 import {
-  boundText,
+  failureText,
   MAX_CAPTURE_DETAIL_LENGTH,
+  MAX_CATEGORY_ERROR_LENGTH,
   MAX_FAILURE_LENGTH,
 } from "../wire-limits.js";
+import { withoutCredentials } from "../without-credentials.js";
 import { buildVersion } from "../fetcher/select.js";
 import {
   categoryKey,
@@ -599,8 +601,11 @@ export class GatewayClient {
    */
   private forTheWire(resolution: Resolution): Resolution {
     let held = resolution;
-    if (held.failure !== null && held.failure.length > MAX_FAILURE_LENGTH) {
-      held = { ...held, failure: boundText(held.failure, MAX_FAILURE_LENGTH) };
+    if (held.failure !== null) {
+      held = {
+        ...held,
+        failure: failureText(held.failure, MAX_FAILURE_LENGTH),
+      };
     }
     const reason = held.match?.unverifiableReason ?? null;
     if (
@@ -728,7 +733,7 @@ export class GatewayClient {
         client_sku: failure.clientSku,
         source_url: failure.sourceUrl,
         reason: failure.reason,
-        detail: boundText(failure.detail, MAX_CAPTURE_DETAIL_LENGTH),
+        detail: failureText(failure.detail, MAX_CAPTURE_DETAIL_LENGTH),
       }),
       "the gateway has no such route, or no such run or product",
     );
@@ -792,7 +797,7 @@ export class GatewayClient {
       ...delivered(pagesDelivered),
       // The gateway stores 2,000 characters; a stack is longer and the tail is
       // the useless half.
-      message: message.slice(0, 2000),
+      message: withoutCredentials(message).slice(0, 2000),
       ...(context === undefined ? {} : { context }),
     });
   }
@@ -1369,7 +1374,11 @@ export class ReadRunClient {
     }
     return this.postEvent({
       type: "readings",
-      readings,
+      readings: readings.map((reading) =>
+        reading.failure === null
+          ? reading
+          : { ...reading, failure: withoutCredentials(reading.failure) },
+      ),
       requests_spent: requestsSpent,
       ...delivered(pagesDelivered),
     });
@@ -1388,7 +1397,14 @@ export class ReadRunClient {
     if (categories.length === 0) return { kind: "applied" };
     return this.postEvent({
       type: "categories",
-      categories,
+      categories: categories.map((category) =>
+        category.error === null
+          ? category
+          : {
+              ...category,
+              error: failureText(category.error, MAX_CATEGORY_ERROR_LENGTH),
+            },
+      ),
       requests_spent: requestsSpent,
       ...delivered(pagesDelivered),
     });
@@ -1416,7 +1432,7 @@ export class ReadRunClient {
       type: "error",
       requests_spent: requestsSpent,
       ...delivered(pagesDelivered),
-      message: message.slice(0, 2000),
+      message: withoutCredentials(message).slice(0, 2000),
       ...(context === undefined ? {} : { context }),
     });
   }
