@@ -3396,6 +3396,9 @@ conditions, either of those words or any of the three before "accessories", lett
 replacement, asking it of the client's name alone, asking it only where a part number needs its
 brand, or letting a look-alike come first each redden a named test.
 
+⚠️ **Known limit:** a listing of parts "and Accessories" that states the client's part number reads
+as the product sold with some, and goes to a person. None of 23,753 saved cards is one (2026-12-25).
+
 ---
 
 ### Check: resolution-unbranded-listing-with-the-whole-name
@@ -3537,7 +3540,7 @@ seen, taking a model with no digit, a piece of four characters the name has not 
 taking one of four it has, any start of the number or any
 length for a cut one, and `AM` for every maker's region, each redden a named test.
 
-⚠️ **Known limit:** of 361 proven pairings that would be put forward under another barcode, one is
+⚠️ **Known limit:** of 364 proven pairings that would be put forward under another barcode, one is
 not (2026-12-25): Adesso's iMouse A30B (924373), whose title alone names `IMOUSE A30`. It is the
 right mouse, proven at Best Buy by its barcode, and the test that refuses it is labelled a known
 loss: one letter more is also what tells a 265KF from a 265. Its own barcode still proves it.
