@@ -601,7 +601,9 @@ function spells(text: string, partNumber: string): boolean {
 
 /** The fewest letters and digits of one a title may spell with spaces. */
 const MIN_SPELLED_PART_NUMBER_CHARS = 10;
-const SPARE_PART = /\b(?:replacement|accessor(?:y|ies))\b/i;
+/** 🔴 Not the accessories a product comes with: after "and", "with" or "&". */
+const SPARE_PART =
+  /\breplacement\b|(?<!(?:\band|\bwith|&)\s+)\baccessor(?:y|ies)\b/i;
 
 /**
  * Does a title spell the client's own part number in whole words, whatever its

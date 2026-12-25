@@ -1218,6 +1218,19 @@ describe("a title that spells the client's own part number, whatever its spaces"
     },
   );
 
+  it.each([
+    "with Charging Case and Accessories, Black",
+    "with Accessories",
+    "& Accessories",
+  ])("🔑 goes to a person where it comes with some: %s", async (sold) => {
+    const title = `Blink 500 Pro X B2 Wireless Microphone ${sold}`;
+    const { r } = await at(listed(title));
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
+      match: { itemId: "B0BLINK500", unverifiableReason: SUB_BRAND_REASON },
+    });
+  });
+
   it("🔑 says where the page shows only the seller's own code", async () => {
     const sellers = { isFirstParty: false, sellerName: "TechDen" };
     const says = page("482819823528");
@@ -1257,6 +1270,14 @@ describe("a title that spells the client's own part number, whatever its spaces"
     ["it starts within a word", listed("iBlink 500 Pro X B2 Microphone")],
     ["a word stands between", listed("Blink 500 Pro 2 X B2 Microphone")],
     ["it is an accessory", listed(`${TITLE}, Microphone Accessories`)],
+    [
+      "it is one worn on a neckband",
+      listed("Blink 500 Pro X B2 Neckband Accessory"),
+    ],
+    [
+      "it is a spare part and another",
+      listed("Blink 500 Pro X B2 Windscreen and Replacement Clip"),
+    ],
     [
       "the part number is under ten characters",
       listed("Blink 500 B Microphone"),

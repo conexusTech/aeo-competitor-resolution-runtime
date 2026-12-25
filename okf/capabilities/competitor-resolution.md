@@ -835,7 +835,7 @@ the largest, about 3 MB.
 - THEN it goes to a person at every store, whatever brand or model its seller states, and before any listing that only looks like the product
 - AND the reason says it was matched by part number, "under another brand" where the brand is another's, and that the page publishes no barcode or shows only the seller's own code
 - AND it is never a match, nor offered where its page publishes another product's barcode, where it is second-hand, or while a search or a page is unanswered
-- AND never where its title says "replacement" or "accessory" and no name of the item does: a laptop's screen or a headset's ear pads state the number of what they are made for
+- AND never where its title says "replacement" or "accessory" and no name of the item does: a laptop's screen or a headset's ear pads state the number of what they are made for. The accessories it comes with, after "and", "with" or "&", rule nothing out
 
 **Checked by:** resolution-title-spells-the-part-number
 

@@ -3389,8 +3389,11 @@ none where it is the item's or not known; one whose page states the part number 
 Not carried: another barcode, a renewed one, a windscreen "for" it, "X B25", "iBlink", a word in
 between, a part number of nine characters, of letters or digits only, and one only another store
 proved. Nor is a spare part: "Vaxson LCD Screen Replacement 83JE01E2US", or ear pads called a
-replacement or an accessory, unless a name of the item says so. 🔴 Mutations: dropping any of those
-conditions or either of those words, asking it of the client's name alone, asking it only where a part number needs its
+replacement or an accessory, unless a name of the item says so. The same microphone "with Charging
+Case and Accessories", "with Accessories" or "& Accessories" still goes to a person; a "Neckband
+Accessory" and a "Windscreen and Replacement Clip" do not. 🔴 Mutations: dropping any of those
+conditions, either of those words or any of the three before "accessories", letting them excuse a
+replacement, asking it of the client's name alone, asking it only where a part number needs its
 brand, or letting a look-alike come first each redden a named test.
 
 ---
