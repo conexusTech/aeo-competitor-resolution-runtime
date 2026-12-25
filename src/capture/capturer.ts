@@ -44,6 +44,7 @@ import {
 } from "../gateway/client.js";
 import type { Resolution } from "../resolve.js";
 import { CaptureBudget } from "./budget.js";
+import { Refusals } from "./refusals.js";
 import {
   artifactFrom,
   pictureProfile,
@@ -161,9 +162,7 @@ export class Capturer {
   private saidNotTold = false;
   /** One telling the gateway never answers waits about eight minutes. */
   private stoppedTelling = false;
-  /** The last picture refused; `null` once one is kept. */
-  private refused: { readonly status: number; readonly url: string } | null =
-    null;
+  private readonly refusals = new Refusals();
   /** The gateway would refuse any other: one on its way is not posted. */
   private takesNoMore = false;
   /** The pages that could not be read since the last one that was. */
@@ -430,7 +429,11 @@ export class Capturer {
       // 🔴 The organization's own limit, spent since the job was built: a budget
       // that ran out, not a screenshot that went wrong.
       const limitSpent = outcome.detail.includes(CAPTURE_QUOTA_EXHAUSTED);
-      if (limitSpent || (tooLarge === null && this.endsTheRest(url, outcome))) {
+      const status = outcome.kind === "refused" ? outcome.status : null;
+      if (
+        limitSpent ||
+        (tooLarge === null && this.refusals.endTheRest(url, status))
+      ) {
         this.takesNoMore = true;
         this.end(`the gateway would refuse the others too (${outcome.detail})`);
       }
@@ -462,7 +465,7 @@ export class Capturer {
     // Journalled only now — after the gateway's answer. Written before it, a
     // container dying in the window would mark a page stored that never was,
     // and a resume would skip evidence nobody holds.
-    this.refused = null;
+    this.refusals.taken();
     await this.journal(record);
     this.accepted.set(url, record);
     return this.remember(record);
@@ -473,25 +476,6 @@ export class Capturer {
     if (this.budget.isClosed) return;
     this.budget.close();
     this.log(`no more screenshots in this run: ${why}`);
-  }
-
-  /**
-   * Whether every other picture would get this answer too: each is paid for
-   * before it is posted. One refusal may be that page's own; the same one twice
-   * in a row, for two pages, is not. ⚠️ A 404 too: the gateway answers it for a
-   * product removed from the list mid-run. In `takeDailyScreenshots`, whose
-   * route does not, one is enough.
-   */
-  private endsTheRest(
-    url: string,
-    outcome: Exclude<CaptureUploadOutcome, { kind: "stored" }>,
-  ): boolean {
-    if (outcome.kind === "unreachable") return true;
-    const { status } = outcome;
-    if ([401, 403].includes(status)) return true;
-    const before = this.refused;
-    this.refused = { status, url };
-    return before?.status === status && before.url !== url;
   }
 
   private remember(record: CaptureRecord): CaptureRecord {

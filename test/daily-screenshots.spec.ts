@@ -443,7 +443,6 @@ describe("a screenshot that could not be taken", () => {
     log.filter((line) => /no more screenshots/.test(line));
 
   for (const [what, status] of [
-    ["does not know the route", 404],
     ["is not answering", 503],
     ["does not know us", 401],
     ["does not let us", 403],
@@ -463,6 +462,94 @@ describe("a screenshot that could not be taken", () => {
       expect(result.undelivered).toBe(0);
     });
   }
+
+  describe("🔴 a 404 is that page's own, until two pages in a row get one", () => {
+    const PAGES = [OTHER, ANOTHER, `${OTHER}1`, `${OTHER}2`] as const;
+    /** Answers 404 to the pictures of `gone`, and to failures of `untold`. */
+    const checking = (
+      pages: readonly string[],
+      gone: readonly string[],
+      over: { untold?: readonly string[]; down?: readonly string[] } = {},
+    ) =>
+      check(shots(...pages), {
+        ...(over.down === undefined
+          ? {}
+          : {
+              picture: (url: string) =>
+                over.down?.includes(url) === true
+                  ? Promise.reject(new FetchFailed(url, null, 502, 1))
+                  : Promise.resolve({ bytes: PNG, attempts: 1 }),
+            }),
+        answer: ({ route, body }) => {
+          const url = String(body["source_url"]);
+          return (route === "captures" && gone.includes(url)) ||
+            (route === "captures/failed" && over.untold?.includes(url) === true)
+            ? new Response("no such page", { status: 404 })
+            : undefined;
+        },
+      });
+
+    const asked = (run: ReturnType<typeof check>): string[] =>
+      run.fetcher.shots.map((shot) => shot.url);
+
+    it("one page's costs that picture alone, and nobody is told of it", async () => {
+      const run = checking(PAGES, [OTHER]);
+      await run.done;
+      expect(asked(run)).toEqual(PAGES);
+      expect(run.failures()).toEqual([]);
+      expect(ends(run.log)).toEqual([]);
+      expect(run.log).toContain(
+        "3 of 4 chosen screenshot(s) taken, 1 could not be; 0 not tried",
+      );
+      expect(run.events().at(-1)?.["type"]).toBe("completed");
+    });
+
+    it("nor do two with a picture kept between them", async () => {
+      const run = checking(PAGES, [PAGES[0], PAGES[2]]);
+      await run.done;
+      expect(asked(run)).toEqual(PAGES);
+      expect(ends(run.log)).toEqual([]);
+    });
+
+    it("two in a row end the pictures, said once, and the check completes", async () => {
+      const run = checking(PAGES, PAGES);
+      await run.done;
+      expect(asked(run)).toEqual(PAGES.slice(0, 2));
+      expect(run.failures()).toEqual([]);
+      expect(ends(run.log)).toEqual([expect.stringContaining("status 404")]);
+      expect(run.events().at(-1)?.["type"]).toBe("completed");
+    });
+
+    it("a failure told between them is no picture kept", async () => {
+      const run = checking(PAGES, PAGES, { down: [ANOTHER] });
+      await run.done;
+      expect(asked(run)).toEqual(PAGES.slice(0, 3));
+      expect(ends(run.log)).toHaveLength(1);
+    });
+
+    it("so does a failure the gateway knows no page of: one goes on, two in a row end them", async () => {
+      const one = checking(PAGES, [], { untold: [OTHER], down: [OTHER] });
+      await one.done;
+      expect(asked(one)).toEqual(PAGES);
+      expect(ends(one.log)).toEqual([]);
+
+      const two = checking(PAGES, [], { untold: PAGES, down: PAGES });
+      await two.done;
+      expect(asked(two)).toEqual(PAGES.slice(0, 2));
+      expect(ends(two.log)).toHaveLength(1);
+      expect(two.events().at(-1)?.["type"]).toBe("completed");
+    });
+
+    it("and one that is taken between two starts the count again", async () => {
+      const run = checking(PAGES, [], {
+        untold: [PAGES[0], PAGES[2]],
+        down: PAGES,
+      });
+      await run.done;
+      expect(asked(run)).toEqual(PAGES);
+      expect(ends(run.log)).toEqual([]);
+    });
+  });
 
   it("🔴 is reported as not saved, and never posted, when it is larger than the gateway takes", async () => {
     // 8 MB: the gateway's MAX_CAPTURE_CONTENT_BYTES.
@@ -547,8 +634,8 @@ describe("a screenshot that could not be taken", () => {
     expect(ends(run.log)).toEqual([]);
   });
 
-  it("🔴 ends the pictures when the gateway refuses to be told of a failure", async () => {
-    const run = check(shots(OTHER, ANOTHER), {
+  it("🔴 ends the pictures when the gateway twice refuses to be told of a failure", async () => {
+    const run = check(shots(OTHER, ANOTHER, `${OTHER}1`), {
       picture: (url) => Promise.reject(new FetchFailed(url, null, 502, 1)),
       answer: ({ route }) =>
         route === "captures/failed"
@@ -556,7 +643,7 @@ describe("a screenshot that could not be taken", () => {
           : undefined,
     });
     await run.done;
-    expect(run.fetcher.shots).toHaveLength(1);
+    expect(run.fetcher.shots).toHaveLength(2);
     expect(ends(run.log)).toEqual([expect.stringContaining("status 400")]);
     expect(run.events().at(-1)?.["type"]).toBe("completed");
   });
@@ -573,7 +660,9 @@ describe("a screenshot that could not be taken", () => {
   });
 
   it("ends the pictures too when it is a failure the gateway does not take", async () => {
-    const run = check(shots("https://www.newegg.com/p/pl?d=x", OTHER), {
+    // Two pages never opened: told, and bought nothing.
+    const search = "https://www.newegg.com/p/pl?d=";
+    const run = check(shots(`${search}x`, `${search}y`, OTHER), {
       answer: ({ route }) =>
         route === "events" ? undefined : new Response("no", { status: 404 }),
     });

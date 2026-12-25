@@ -8,6 +8,7 @@
  */
 
 import type { ListingReader } from "./adapters/types.js";
+import { Refusals } from "./capture/refusals.js";
 import {
   artifactFrom,
   pictureProfile,
@@ -77,27 +78,31 @@ export async function takeDailyScreenshots(
   let failed = 0;
   /** Set when the gateway takes no more, or the check is over. */
   let over = false;
-  /** The status the last picture was refused with; `null` once one is kept. */
-  let refusedWith: number | null = null;
+  // Two routes, so two counts: a failure told is no picture kept.
+  const pictures = new Refusals();
+  const tellings = new Refusals();
   const mayGoOn = (): boolean =>
     !over &&
     clock.now() < until &&
     deps.stop.askedAt === null &&
     fetcher.accountRefused !== true;
 
+  type NotTaken = Exclude<ReportOutcome, { kind: "applied" }>;
+  const statusOf = (answer: NotTaken): number | null =>
+    answer.kind === "refused"
+      ? answer.status
+      : answer.kind === "run-gone"
+        ? 404
+        : null;
+
   /** An answer every other picture would get too: said once. */
-  const end = (answer: Exclude<ReportOutcome, { kind: "applied" }>): void => {
+  const end = (answer: NotTaken): void => {
     if (over) return;
     over = true;
-    const status =
-      answer.kind === "refused"
-        ? `status ${answer.status}: `
-        : answer.kind === "run-gone"
-          ? "status 404: "
-          : "";
+    const status = statusOf(answer);
     log(
       `no more screenshots in this check: the gateway did not take one ` +
-        `(${status}${answer.detail})`,
+        `(${status === null ? "" : `status ${status}: `}${answer.detail})`,
     );
   };
 
@@ -112,7 +117,8 @@ export async function takeDailyScreenshots(
       reason,
       detail,
     });
-    if (answer.kind !== "applied") end(answer);
+    if (answer.kind === "applied") tellings.taken();
+    else if (tellings.endTheRest(sourceUrl, statusOf(answer))) end(answer);
   };
 
   const picture = async (url: string): Promise<void> => {
@@ -140,16 +146,14 @@ export async function takeDailyScreenshots(
     const answer = await client.postCapture(artifact);
     if (answer.kind === "applied") {
       taken++;
-      refusedWith = null;
+      pictures.taken();
       return;
     }
-    if (answer.kind !== "refused" || [401, 403].includes(answer.status)) {
-      return end(answer);
-    }
-    // 🔴 One refusal may be that page's; the same twice in a row is ours.
-    if (answer.status === refusedWith) end(answer);
-    refusedWith = answer.status;
-    await tell(url, "not_saved", answer.detail);
+    const status = statusOf(answer);
+    if (pictures.endTheRest(url, status)) end(answer);
+    // Told only where the gateway knows us and the page.
+    if (status === null || [401, 403, 404].includes(status)) failed++;
+    else await tell(url, "not_saved", answer.detail);
   };
 
   const worker = async (): Promise<void> => {

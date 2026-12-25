@@ -453,7 +453,8 @@ ends with half an hour to spare.
 - GIVEN a check taking its screenshots
 - WHEN one could not be opened, or the gateway refuses it
 - THEN that one is reported with its reason and the rest go on
-- AND an answer every other picture would get too ends the pictures, with one log line that states it, and the check completes: a 401, a 403, a 404, a gateway still failing after the resends every report gets, two pictures in a row refused with the same status, or a failure report it does not take
+- AND an answer every other picture would get too ends the pictures, with one log line that states it, and the check completes: a 401, a 403, a gateway still failing after the resends every report gets, or two pictures in a row, or two failure reports in a row, refused with the same status for two pages
+- AND a 404 is such a status: one costs that picture alone, and nobody is told of a page the gateway does not know
 - AND a stop from the cluster, or our account being refused, ends them too: the pages not asked for are told of by nobody, so the next check chooses them again
 
 **Checked by:** listing-reads-screenshot-failure-is-told, listing-reads-screenshots-end-quietly

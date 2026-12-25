@@ -264,8 +264,9 @@ raise a budget that was never the reason.
 - AND a refusal between two that are kept, or two for different reasons, ends nothing
 
 ⚠️ The gateway also answers 404 for a product removed from the list while the run goes on,
-so one 404 ends nothing here. A daily check ends on the first: there a removed product is
-still taken, and a 404 is a gateway that asked for no such page.
+so one 404 ends nothing here. A daily check has the same rule, though its route normally
+does not answer one page so: it can where a look-up stored that product's picture under
+another address meanwhile.
 
 **Checked by:** capture-ends-on-an-answer-all-would-get
 
