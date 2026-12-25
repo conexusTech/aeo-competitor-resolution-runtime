@@ -468,7 +468,9 @@ ends with half an hour to spare.
 asked. So the address and this job's own reading are the guard: a page an earlier batch
 read has its address checked and nothing more. A product page's address has no `..` and
 no encoded slash, and at Amazon only a product's name before `/dp/`, never `/s/` or
-`/redirect.html/`.
+`/redirect.html/`. 🔴 Nor a letter, digit, dot, hyphen or percent sign written in code
+at any store: `/%73/dp/…` is `/s/dp/…` to the server. A name such as `/%C3%89cran/` can be
+written no other way, and passes.
 
 **Checked by:** listing-reads-screenshot-only-of-a-product-page, listing-reads-product-addresses
 

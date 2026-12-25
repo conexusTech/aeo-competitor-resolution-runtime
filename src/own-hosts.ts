@@ -51,14 +51,18 @@ export const notOpened = (hosts: readonly string[]): string =>
   `not opened: its address is not a plain https one on the store's own site ` +
   `(${hosts.join(", ")})`;
 
+/** `%`, `-`, `.`, `/`, a digit, a letter or `\` in code. */
+const PLAIN_IN_CODE = /%(2[5d-f]|3\d|[46][1-9a-f]|[57][\da]|5c)/i;
+
 /**
  * Whether a url is the address of one product's page in the competitor's US
  * store: on its own host, and with the path such a page has there.
  *
  * 🔴 **The path too, because the proxy does not say where a page landed.** A
  * store's own redirecting address (`/gp/redirect.html/dp/…?location=…`) is on
- * its own host and opens anywhere. Nor one with a `..`, or an encoded slash,
- * which the store may read as another path than the one judged.
+ * its own host and opens anywhere. Nor one with a `..`, or a plain character
+ * written in code, which the store may read as another path than the one judged:
+ * `/%73/dp/…` is `/s/dp/…` to it. A name's `%C3%89` can be written no other way.
  */
 export function isProductAddress(
   raw: string,
@@ -67,7 +71,8 @@ export function isProductAddress(
   if (!isOwnHostUrl(raw, store.hosts)) return false;
   const written = raw.split(/[?#]/)[0] ?? "";
   return (
-    !/%2f|%5c|\/(\.|%2e){1,2}(\/|$)/i.test(written) &&
+    !PLAIN_IN_CODE.test(written) &&
+    !/\/\.{1,2}(\/|$)/.test(written) &&
     store.productPath.test(new URL(raw).pathname)
   );
 }

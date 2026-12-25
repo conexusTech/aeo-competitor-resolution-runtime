@@ -731,6 +731,60 @@ describe("a product page's address, at each store", () => {
     expect(isProductAddress(url, reader)).toBe(false);
   });
 
+  // 🔴 `%73` is an `s` to the server that answers, and no letter to the rule: a
+  // plain character written in code is there to be read two ways.
+  describe.each([
+    ["Amazon", amazonAdapter, "https://www.amazon.com/", "/dp/B0BFGB2D2Z"],
+    ["Newegg", neweggAdapter, "https://www.newegg.com/", "/p/N82E16813144700"],
+    [
+      "Best Buy",
+      bestbuyAdapter,
+      "https://www.bestbuy.com/product/",
+      "/J3K7GQ1234/sku/6612345",
+    ],
+    [
+      "B&H",
+      bhAdapter,
+      "https://www.bhphotovideo.com/c/product/1866789-REG/",
+      ".html",
+    ],
+    ["Costco", costcoAdapter, "https://www.costco.com/p/-/", "/4000312345"],
+  ])(
+    "at %s, with a character of its path in code",
+    (_, reader, before, after) => {
+      it.each([
+        ["a letter", "%73"],
+        ["the first letter", "%61-b"],
+        ["the last letter", "%7A-b"],
+        ["a capital", "%47p-x"],
+        ["the last capital", "%5a-x"],
+        ["a letter among others", "%72edirect%2ehtml"],
+        ["a digit", "MSI-%38"],
+        ["a dot", "MSI-B850%2Ehtml"],
+        ["a hyphen", "MSI%2dB850"],
+        ["a slash in code twice", "%252Fs"],
+        ["a percent sign", "MSI-100%25"],
+      ])("%s is none", (_name, name) => {
+        expect(isProductAddress(before + name + after, reader)).toBe(false);
+      });
+
+      it.each([
+        "%C3%89cran-MSI",
+        "MSI-%E2%84%A2-B850",
+        "MSI-%28B850%29",
+        "MSI%20B850-x",
+        "MSI-B850",
+      ])("CONTROL: a name written %s is one", (name) => {
+        expect(isProductAddress(before + name + after, reader)).toBe(true);
+      });
+    },
+  );
+
+  it("CONTROL: what its query holds in code says nothing of its path", () => {
+    const url = "https://www.amazon.com/dp/B0BFGB2D2Z?keywords=%73%25";
+    expect(isProductAddress(url, amazonAdapter)).toBe(true);
+  });
+
   /** 🔴 A rule stricter than the stores would refuse a page we pair with. */
   it("is what every listing on the saved search pages has", () => {
     const listed = [

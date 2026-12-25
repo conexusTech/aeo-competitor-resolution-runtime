@@ -1708,11 +1708,11 @@ Each of the first eight told `page_not_opened`, never opened. The next four told
 
 **Do**
 
-Check a product page's address in each form the five stores use; a search, a category and a redirect; Amazon's `/s/dp/…` and `/redirect.html/dp/…`; one with a backslash, `%2F`, `%5c`, `..`, `%2e%2e` and `.` in its path; and the address of every listing on four stores' saved search pages and of every product in Costco's saved sitemap.
+Check a product page's address in each form the five stores use; a search, a category and a redirect; Amazon's `/s/dp/…` and `/redirect.html/dp/…`; one with a backslash, `%2F`, `%5c`, `..`, `%2e%2e` and `.` in its path; a letter, a digit, a dot, a hyphen, a percent sign and a slash in code twice at each of the five stores, beside names written with `%C3%89`, `%E2%84%A2`, `%28` and `%20`; and the address of every listing on four stores' saved search pages and of every product in Costco's saved sitemap.
 
 **Expect**
 
-The first and the last are product pages' addresses, the others none. 🔴 Mutations: any path, a dot, or only a hyphenated name before Amazon's `/dp/`, and each of the encoded and dot forms let through, each redden a named test.
+The first, the names that can be written no other way and the last are product pages' addresses, the others none. 🔴 Mutations: each kind of plain character in code let through, every code refused, the query judged too, any path, a dot, or only a hyphenated name before Amazon's `/dp/`, and each of the encoded and dot forms let through, each redden a named test.
 
 ### Check: listing-reads-described-page
 
