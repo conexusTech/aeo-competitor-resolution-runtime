@@ -210,9 +210,9 @@ Outside it are the vendor's repeats of one page (three attempts), the one second
 failed item, which is a look-up of its own, Costco's index, once a run, and the page kept
 as evidence of a finding (`Capturer`), one request more where it is a picture. So an item
 costs at most 12 pages, 20 at Newegg, and one for that picture, times those attempts.
-The second try opens no page again on which the first read another barcode: `ProbeMemory` holds
-what a page said, for the whole run where the item's own searches opened it or the listing is a
-used one, and for that item alone otherwise.
+The second try buys no page again that the first read: `ProbeMemory` holds every page read for an
+item, and its listing counts as opened. Other items of the run use it where it showed another
+barcode, if the item's own searches opened it or the listing is a used one.
 Evidence is never bought of a listing the limit left unopened. That one goes to a person
 with no barcode, price or stock: a search result can show a used copy as new. A run is
 announced at its store's own mean, `requestsPerProduct`: 5.01 at Newegg, 3.51 at Amazon,

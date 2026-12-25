@@ -333,8 +333,7 @@ describe("one look-up keeps to its limit, whatever is left to ask", () => {
 
     it.each([
       ["another barcode", ANOTHER, ["USED", "W1", "W2", "RIGHT"]],
-      // Nothing says it is another product, so the second try reads it again.
-      ["no barcode", null, ["USED", "W1", "W2", "W1", "W2", "RIGHT"]],
+      ["no barcode", null, ["USED", "W1", "W2", "RIGHT"]],
     ])(
       "🔴 nor is one of the item's own part number, showing %s, put to a person first",
       async (_, barcode, opened) => {
@@ -391,6 +390,116 @@ describe("one look-up keeps to its limit, whatever is left to ask", () => {
         });
       },
     );
+
+    it("🔴 nor are three that show no barcode, so the one after them is opened", async () => {
+      const told = at(
+        bestbuyAdapter,
+        (query, nth) =>
+          query === UPC
+            ? []
+            : nth === 2 // the search after it, unanswered on the first try
+              ? null
+              : ["N1", "N2", "N3", "RIGHT"].map((id) =>
+                  card(bestbuyAdapter, id),
+                ),
+        (id) => page({ barcode: id === "RIGHT" ? UPC : null }),
+      );
+      const [r] = await run(told, { knownPartNumbers: [], knownName: null });
+      expect(told.pages).toEqual(["N1", "N2", "N3", "RIGHT"]);
+      expect(r).toMatchObject({
+        outcome: "verified",
+        match: { itemId: "RIGHT" },
+      });
+    });
+
+    describe("and what the run read is never lost to it", () => {
+      const ADAM = {
+        barcode: "4260113135235",
+        brand: "Adam",
+        partNumber: "AMS-H200",
+        productName: "H200 32 OHM MNT HDPH",
+        knownPartNumbers: [],
+        knownName: "Adam Professional Audio H200 Over-Ear Closed-Back",
+      };
+      /** A marketplace offer, its page showing its seller's own code. */
+      const offer = card(neweggAdapter, "OFFER", {
+        title: "Adam Audio H200 Over-Ear Closed-Back Headphones",
+        brand: "Adam Audio",
+        model: "AMS-H200",
+        isFirstParty: false,
+        sellerName: "Kellards",
+      });
+      const sellers = () => page({ barcode: "260113135235" });
+      const byName = (query: string) =>
+        query === ADAM.knownName ? [offer] : [];
+
+      it("🔴 found by another store's name on both tries, it goes to a person", async () => {
+        const told = at(
+          neweggAdapter,
+          (query, nth) => (nth === 0 ? null : byName(query)),
+          sellers,
+        );
+        const [r] = await run(told, ADAM);
+        expect(told.pages).toEqual(["OFFER"]);
+        expect(r).toMatchObject({
+          outcome: "unverifiable",
+          failure: null,
+          match: { itemId: "OFFER" },
+        });
+      });
+
+      it("🔴 nor where an earlier item of the run read it, and three others are opened first", async () => {
+        const others = ["W1", "W2", "W3"].map((id) =>
+          card(neweggAdapter, id, {
+            title: offer.title,
+            brand: offer.brand,
+            model: offer.model,
+            isFirstParty: true,
+          }),
+        );
+        const told = at(
+          neweggAdapter,
+          (query) =>
+            query.includes("ZX-900")
+              ? [offer]
+              : [...(byName(query).length > 0 ? others : []), ...byName(query)],
+          (id) => (id === "OFFER" ? sellers() : page({ barcode: ANOTHER })),
+        );
+        const earlier = { ...ITEM, partNumber: "ZX-900", knownName: null };
+        const [, r] = await run(told, earlier, { ...ADAM, clientSku: "SKU-2" });
+        expect(r).toMatchObject({
+          outcome: "unverifiable",
+          match: { itemId: "OFFER" },
+        });
+        expect(told.pages).toEqual(["OFFER", "W1", "W2", "W3"]);
+      });
+
+      it("🔴 nor to a listing opened in its place, where only its own search finds it then", async () => {
+        const model = ITEM.partNumber ?? "";
+        const read = card(bhAdapter, "READ", { brand: "Zenith", model });
+        const other = card(bhAdapter, "OTHER", { brand: "Zenith", model });
+        const told = at(
+          bhAdapter,
+          (query, nth) =>
+            query === UPC
+              ? []
+              : query === "Core-Ultra9"
+                ? nth < 3
+                  ? [read]
+                  : []
+                : nth < 3
+                  ? null
+                  : [other, read],
+          (id) => page({ barcode: id === "READ" ? null : ANOTHER }),
+        );
+        const [r] = await run(told, { knownPartNumbers: ["Core-Ultra9"] });
+        expect(r).toMatchObject({
+          outcome: "unverifiable",
+          match: { itemId: "READ" },
+        });
+        expect(told.pages).toEqual(["READ"]);
+      });
+    });
 
     it("🔴 a look-up only its limit ended is not tried again", async () => {
       const told = at(neweggAdapter, () => []);

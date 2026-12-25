@@ -1037,7 +1037,8 @@ the largest, about 3 MB.
 - AND what is past the limit was not asked: never a failure, and never among the searches reported
 - AND a listing found and not proven goes to a person as before, and so does the best one where the limit left it unopened, with its barcode unknown and no price or stock figure, because a search result can show a used copy as new
 - AND where one of its pages went unread, that one waits for the run's second try, as any unread page does
-- AND the second try opens no listing on whose page the item's first try read another barcode, whichever of its searches found it
+- AND the second try buys no page again that the item's first try read, whichever of its searches found the listing
+- AND a listing read then is as good as one opened now: it can still go to a person, and the item is never "not carried" because its page was not opened twice
 - AND the vendor's repeats of one page, the one second try of a failed item, which is a look-up of its own, Costco's product list, read once a run, and the page kept as evidence of a finding are outside the limit
 
 **Checked by:** resolution-limit-holds, resolution-limit-keeps-proven, resolution-unopened-has-no-price

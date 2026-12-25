@@ -85,7 +85,7 @@ describe("🔴 a resolution's failure", () => {
     expect(r.failure).not.toBeNull();
     expect(r.failure).not.toContain("Ultra");
     expect(r.failure).toContain("the client's product name");
-    expect(r.failure).toContain("never by part number");
+    expect(r.failure).toContain("never by its own part number");
     expect(r.failure?.length ?? 0).toBeLessThanOrEqual(MAX_FAILURE_LENGTH);
   });
 

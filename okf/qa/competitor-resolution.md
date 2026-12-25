@@ -4087,13 +4087,18 @@ more to ask and more to open than it may makes exactly three searches and opens 
 pages, five and five at Newegg, Costco's list apart. The client's catalogue page and the
 search-engine look-up are among the searches. What was not asked is no failed search, no unread
 page and not on the trail. A failed item's second try has the same limit again, so an item costs
-12 pages at most, 20 at Newegg, and opens no page the first read under another barcode, whether
-the client's own words or another store's opened it: with two such pages known, the second try
-has one left for the listing that proves the item, and it opens neither where only then the item's
-own search, unanswered at first, finds one of them too. An item nothing says how to search for stays a
-failure at its limit, and the failure names the part numbers other stores use that were searched.
+12 pages at most, 20 at Newegg, and buys no page the first read, whether the client's own words or
+another store's opened it, under another barcode or with none: with two such pages known, the
+second try has one left for the listing that proves the item, and with three it still has all
+three. 🔴 Such a listing counts as opened: one that only another store's name finds, its page
+showing its seller's own code, goes to a person on the second try too, whether this item or an
+earlier one of the run read it, and is never filed as not carried. Nor is it passed over for
+another where the second try's own search is the first of the client's to find it. An item nothing
+says how to search for stays a failure at its limit, and the failure names the part numbers other
+stores use that were searched.
 🔴 Mutations: one page more, one search more, a page bought outside the limit, a page another
-store's words opened not remembered, or remembered for other items too, each redden a named test.
+store's words opened not remembered, or remembered for other items too, a listing read before
+passed over, or bought again, each redden a named test.
 
 ---
 

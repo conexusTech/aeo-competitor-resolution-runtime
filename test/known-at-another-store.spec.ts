@@ -2219,7 +2219,8 @@ describe("a miss is asked by the name another store uses, where a store answers 
 
   it("🔴 a listing the run read another barcode on uses up none of the three pages", async () => {
     const memory = createProbeMemory();
-    for (const id of ["A", "B", "C"]) memory.remember(id, [OTHER_UPC]);
+    for (const id of ["A", "B", "C"])
+      memory.remember(id, [OTHER_UPC], false, null, page(OTHER_UPC));
     const shop = retailer(
       NO_BARCODE,
       { [QUERY]: ["A", "B", "C", "RIGHT"].map((id) => named(id)) },
@@ -2260,10 +2261,17 @@ describe("a miss is asked by the name another store uses, where a store answers 
     expect(queriesTried.slice(-2)).toEqual([QUERY, "Insta360 Luna Ultra"]);
     expect(failure).toContain("the client's product name");
     expect(failure).toContain(
-      `the name another store uses (${queriesTried.length} search(es)) and never by part number`,
+      `the name another store uses (${queriesTried.length} search(es)) and never by its own part number`,
     );
     const without = await shop.resolve({ ...row, knownName: null });
     expect(without.failure).not.toContain("another store");
+    // Other stores' part numbers are searches too, and are named as what they are.
+    const both = await shop.resolve({ ...row, knownPartNumbers: [FULL] });
+    expect(both.queriesTried).toContain(FULL);
+    expect(both.failure).toContain("the part numbers other stores use");
+    expect(both.failure).toContain(
+      `(${both.queriesTried.length} search(es)) and never by its own part number`,
+    );
   });
 
   it("is asked where the client's row gives nothing to ask by", async () => {
