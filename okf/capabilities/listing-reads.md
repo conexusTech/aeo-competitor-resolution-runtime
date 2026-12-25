@@ -430,6 +430,19 @@ and T-9 (filing). The runtime is built against them.
 
 **Checked by:** listing-reads-screenshots-last-and-once, listing-reads-screenshots-job-is-tolerant
 
+#### Scenario: A daily check's screenshots have an hour
+- GIVEN a check whose store answers slowly
+- WHEN an hour has passed since its first screenshot, or two since the check began
+- THEN no other is begun, the check completes, and its prices are filed
+- AND one page's screenshot is given up on after its store's own limit, or 180 seconds where the store has none
+- AND the pages not asked for are told of by nobody, so the next check chooses them again
+
+⚠️ The container is ended after three hours. The last screenshot begun ends within five
+minutes, and what a gateway that does not answer is waited for adds under 25, so a check
+ends with half an hour to spare.
+
+**Checked by:** listing-reads-screenshots-have-an-hour
+
 #### Scenario: A screenshot never fails a read
 - GIVEN a check taking its screenshots
 - WHEN one could not be opened, or the gateway refuses it

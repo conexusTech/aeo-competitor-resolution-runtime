@@ -66,6 +66,8 @@ const ANOTHER = "https://www.newegg.com/p/N82E16820233853";
 
 interface Script {
   readonly pages?: ReadonlyMap<string, string>;
+  /** What passes while a page is read. */
+  readonly onPage?: () => void;
   /** What a picture request answers: a picture unless it says otherwise. */
   readonly picture?: (url: string) => Promise<Screenshot>;
 }
@@ -87,6 +89,7 @@ class PictureFetcher implements Fetcher {
   ) {}
   fetch(url: string): Promise<FetchResult> {
     this.liveRequestCount++;
+    this.script.onPage?.();
     const body = (this.script.pages ?? SAVED).get(url);
     if (body === undefined) {
       return Promise.reject(new FetchFailed(url, null, 404, 1));
@@ -176,6 +179,7 @@ function check(
   const adapters: Record<string, ListingReader & CategoryReading> = {
     newegg: neweggAdapter,
     amazon: amazonAdapter,
+    bestbuy: bestbuyAdapter,
   };
   let result: ReadRunResult | null = null;
   const done = runReadJob({
@@ -233,10 +237,24 @@ describe("a daily check takes its chosen screenshots", () => {
     expect(run.fetcher.shots).toEqual(
       [MOUNT, OTHER].map((url) => ({
         url,
-        profile: neweggAdapter.fetchProfile,
+        profile: { country: "us", timeoutMs: 180_000 },
         attempts: 1,
       })),
     );
+  });
+
+  it("each given up on after the store's own limit, where it has one", async () => {
+    const url = "https://www.bestbuy.com/product/a-mouse/J7KQ2X8Z/sku/1297054";
+    const run = check(shots(`${url}1`), {
+      job: {
+        retailerSlug: "bestbuy",
+        listings: [{ itemId: "1297054", url }],
+      },
+    });
+    await run.done;
+    expect(run.fetcher.shots.map((s) => s.profile)).toEqual([
+      { country: "us", timeoutMs: 150_000 },
+    ]);
   });
 
   it("posts exactly the fields the route declares, and counts the requests", async () => {
@@ -293,6 +311,50 @@ describe("a daily check takes its chosen screenshots", () => {
     const run = check(shots(OTHER), { noPictures: true });
     await run.done;
     expect(run.happened).toEqual(["readings", "completed"]);
+  });
+});
+
+describe("a daily check's screenshots have an hour", () => {
+  const MINUTE = 60_000;
+  const FIVE = [1, 2, 3, 4, 5].map((n) => `${OTHER}${n}`);
+  const slowly = (clock: FakeClock) => () => {
+    clock.tick(25 * MINUTE);
+    return taken();
+  };
+
+  it("🔴 begins none after it, tells nothing of the rest, and completes", async () => {
+    const clock = new FakeClock();
+    const run = check(shots(...FIVE), { clock, picture: slowly(clock) });
+    await run.done;
+    expect(run.fetcher.shots.map((s) => s.url)).toEqual(FIVE.slice(0, 3));
+    expect(run.pictures()).toHaveLength(3);
+    expect(run.failures()).toEqual([]);
+    expect(run.events().at(-1)?.["type"]).toBe("completed");
+    expect(run.log.at(-1)).toMatch(/2 not tried, out of time$/);
+  });
+
+  it("🔴 nor one two hours after the check began, however long its pages took", async () => {
+    const clock = new FakeClock();
+    const run = check(shots(...FIVE), {
+      clock,
+      onPage: () => clock.tick(40 * MINUTE),
+      picture: slowly(clock),
+    });
+    await run.done;
+    // Read by minute 80: pictures begun at 80 and 105, none at 130.
+    expect(run.fetcher.shots).toHaveLength(2);
+    expect(run.events().at(-1)?.["type"]).toBe("completed");
+  });
+
+  it("CONTROL: says nothing of the time when all are taken within it", async () => {
+    const clock = new FakeClock();
+    const run = check(shots(...FIVE.slice(0, 2)), {
+      clock,
+      picture: slowly(clock),
+    });
+    await run.done;
+    expect(run.pictures()).toHaveLength(2);
+    expect(run.log.at(-1)).toMatch(/0 not tried$/);
   });
 });
 

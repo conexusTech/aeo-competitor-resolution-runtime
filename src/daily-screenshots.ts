@@ -19,6 +19,25 @@ import type {
 import type { CaptureArtifact } from "./capture/types.js";
 import { boundAfterStop, SHUTDOWN, type StopRequest } from "./stop-signal.js";
 
+/**
+ * How long the pictures may take. A batch's prices are filed only once it
+ * completes, and its container is ended after three hours.
+ *
+ * 🔴 Without `pictureMs` a picture at a store whose pages have no limit of
+ * their own (Newegg, Amazon) ends only at Node's: 300 seconds for the first
+ * byte, and 300 more between any two. ⚠️ Reasoned, not measured: no full-page
+ * picture has been timed. It is six times the gateway's estimate of one, and
+ * past the slowest product page measured (150 s, Best Buy's and B&H's limit).
+ */
+const LIMITS = {
+  /** For one picture, where the store's pages have no limit of their own. */
+  pictureMs: 180_000,
+  /** None is begun this long after the first. */
+  allMs: 60 * 60_000,
+  /** Nor this long after the job began. */
+  jobMs: 2 * 60 * 60_000,
+} as const;
+
 /** Where a read run's pictures go. */
 export interface ScreenshotPort {
   postCapture(artifact: CaptureArtifact): Promise<ReportOutcome>;
@@ -35,6 +54,8 @@ export interface DailyScreenshotDeps {
   readonly now: () => Date;
   readonly stop: StopRequest;
   readonly clock: Clock;
+  /** When the job began, on `clock`. */
+  readonly jobBeganAt: number;
   readonly log: (message: string) => void;
 }
 
@@ -42,7 +63,7 @@ export async function takeDailyScreenshots(
   urls: readonly string[],
   deps: DailyScreenshotDeps,
 ): Promise<void> {
-  const { client, fetcher, log } = deps;
+  const { client, clock, fetcher, log } = deps;
   if (urls.length === 0) return;
   const take = fetcher.fetchScreenshot?.bind(fetcher);
   if (take === undefined) {
@@ -50,6 +71,15 @@ export async function takeDailyScreenshots(
     return;
   }
 
+  const { fetchProfile } = deps.reader;
+  const profile = {
+    ...fetchProfile,
+    timeoutMs: fetchProfile.timeoutMs ?? LIMITS.pictureMs,
+  };
+  const until = Math.min(
+    clock.now() + LIMITS.allMs,
+    deps.jobBeganAt + LIMITS.jobMs,
+  );
   let next = 0;
   let taken = 0;
   let failed = 0;
@@ -58,7 +88,10 @@ export async function takeDailyScreenshots(
   /** Pictures refused as wrong (400), one after another. */
   let wrongInARow = 0;
   const mayGoOn = (): boolean =>
-    !over && deps.stop.askedAt === null && fetcher.accountRefused !== true;
+    !over &&
+    clock.now() < until &&
+    deps.stop.askedAt === null &&
+    fetcher.accountRefused !== true;
 
   /** An answer every other picture would get too: said once. */
   const end = (answer: Exclude<ReportOutcome, { kind: "applied" }>): void => {
@@ -95,7 +128,7 @@ export async function takeDailyScreenshots(
     if (refusal !== null) return tell(url, "page_not_opened", refusal);
     let bytes: Uint8Array;
     try {
-      ({ bytes } = await take(url, deps.reader.fetchProfile, 1));
+      ({ bytes } = await take(url, profile, 1));
     } catch (error) {
       // 🔑 Our account, not the page: unsaid, the next check asks again.
       if (!over && fetcher.accountRefused !== true) {
@@ -147,12 +180,14 @@ export async function takeDailyScreenshots(
       Array.from({ length: Math.min(deps.pagesAtOnce, urls.length) }, worker),
     ),
     deps.stop,
-    deps.clock,
+    clock,
     SHUTDOWN.inFlightMs,
   );
+  const outOfTime = !over && next < urls.length && clock.now() >= until;
   over = true;
   log(
     `${taken} of ${urls.length} chosen screenshot(s) taken, ${failed} could ` +
-      `not be; ${urls.length - taken - failed} not tried`,
+      `not be; ${urls.length - taken - failed} not tried` +
+      (outOfTime ? ", out of time" : ""),
   );
 }

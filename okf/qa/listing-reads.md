@@ -1616,6 +1616,20 @@ Fail one picture of two; have the gateway answer 400 to one of two.
 
 `page_not_opened` and `not_saved`, one post each with exactly the route's fields; the other picture is taken and the check completes. 🔴 Mutation: a refused picture not told reddens a named test.
 
+### Check: listing-reads-screenshots-have-an-hour
+
+**Requirement:** A daily check's screenshots have an hour
+**Surface:** `takeDailyScreenshots`, `runReadJob`
+**Automated:** test/daily-screenshots.spec.ts
+
+**Do**
+
+On a clock moved by hand, take five screenshots of 25 minutes each; the same after two pages of 40 minutes each; and two of 25 minutes. Read the limit each is asked with at Newegg and at Best Buy.
+
+**Expect**
+
+Three taken, begun at 0, 25 and 50 minutes, and two not tried, "out of time"; two taken; both taken, with nothing said of the time. `completed` each time, no failure told. 180 seconds at Newegg, 150 at Best Buy. 🔴 Mutations: no limit on one, a store's own limit replaced, no hour, the check's own time not counted, and the time blamed always, each redden a named test.
+
 ### Check: listing-reads-screenshots-end-quietly
 
 **Requirement:** A screenshot never fails a read

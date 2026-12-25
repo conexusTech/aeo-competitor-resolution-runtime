@@ -773,6 +773,7 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
   const pacing = deps.pacing ?? READ_PACING;
   const sleep = deps.sleep ?? realSleep;
   const clock = deps.clock ?? SYSTEM_CLOCK;
+  const beganAt = clock.now();
   const stop = deps.stop ?? NEVER_STOPPED;
   const stopAsked = (): boolean => stop.askedAt !== null;
   /**
@@ -1280,6 +1281,7 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
         now,
         stop,
         clock,
+        jobBeganAt: beganAt,
         log,
       });
       await deps.client.reportCompleted(spent(), delivered());
