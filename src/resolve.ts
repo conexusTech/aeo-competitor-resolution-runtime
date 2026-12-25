@@ -286,7 +286,7 @@ export interface Resolution {
  * states `model: null` for that reason, and this does not reverse it.
  *
  * ⚠️ **Scoped to one run, and never persisted.** A retailer's published
- * barcode is a fact about a page fetched minutes ago; carrying it between runs
+ * barcode is a fact about a page fetched in this run; carrying it between runs
  * would be a cache with no expiry policy, which is a different change with a
  * different risk.
  */
@@ -298,7 +298,7 @@ export interface ProbeMemory {
     barcodes: readonly string[],
     secondHand?: boolean,
     model?: string | null,
-    page?: ParsedProduct | null,
+    page?: ParsedProduct | "gone" | null,
   ): void;
 }
 
@@ -312,8 +312,11 @@ export interface RememberedPage {
   readonly secondHand: boolean;
   /** The model it states, for a listing proven without reading it again. */
   readonly model: string | null;
-  /** All it said, so a look-up that finds it again does not open it again. */
-  readonly page: ParsedProduct | null;
+  /**
+   * All it said, so a look-up that finds it again does not open it again;
+   * `"gone"` where it said the retailer no longer sells the listing.
+   */
+  readonly page: ParsedProduct | "gone" | null;
 }
 
 export function createProbeMemory(): ProbeMemory {
@@ -456,7 +459,10 @@ async function readListing(
     adapter.fetchProfile,
     (page) => read(page) !== null,
   );
-  if (bought.body !== null) return read(bought.body);
+  // 🔴 A copy: a title cut from a page keeps the whole page in memory, 1 to
+  // 5 MB, for as long as the title is held, and `ProbeMemory` holds it to the
+  // run's end. Made here, once, so each item that finds the listing shares it.
+  if (bought.body !== null) return structuredClone(read(bought.body));
   return bought.why === "failed" ? null : "unopened";
 }
 
@@ -865,15 +871,16 @@ async function resolveCounted(
   let candidatesSeen = 0;
   /**
    * Listings whose own page said the retailer no longer sells them, by url
-   * (`RetailerAdapter.isNoLongerSoldPage`).
+   * (`RetailerAdapter.isNoLongerSoldPage`), in this look-up or the first try.
    *
    * 🔴 **Ruled out, not unread**: out of the pool, never probed again, never
    * the best, an alternative, a proposal or a price — and never counted as a
    * probe nobody answered, so an item with nothing else is a clean miss.
    */
   const noLongerSold = new Set<string>();
-  const stillSold = (entry: { candidate: ParsedCandidate }): boolean =>
-    !noLongerSold.has(entry.candidate.url);
+  const stillSold = ({ candidate }: { candidate: ParsedCandidate }): boolean =>
+    !noLongerSold.has(candidate.url) &&
+    memory?.get(ownKey(candidate))?.page !== "gone";
   /**
    * What a barcode search that can answer with unrelated listings returned,
    * where it proved nothing, set aside until the item's part numbers are known.
@@ -1054,7 +1061,7 @@ async function resolveCounted(
   /** Keep what a page said, for this item's retry and maybe the whole run. */
   const keep = (
     candidate: ParsedCandidate,
-    page: ParsedProduct,
+    page: ParsedProduct | "gone",
     secondHand: boolean,
     forTheRun: boolean,
   ): void => {
@@ -1064,9 +1071,9 @@ async function resolveCounted(
     ])
       memory?.remember(
         key,
-        barcodesOn(page),
+        page === "gone" ? [] : barcodesOn(page),
         secondHand,
-        page.model ?? null,
+        page === "gone" ? null : page.model,
         page,
       );
   };
@@ -1074,7 +1081,9 @@ async function resolveCounted(
    * The page of a listing that need not be bought again, or `null`: one this
    * item read, or one the run read another barcode on.
    */
-  const readBefore = (candidate: ParsedCandidate): ParsedProduct | null => {
+  const readBefore = (
+    candidate: ParsedCandidate,
+  ): ParsedProduct | "gone" | null => {
     const own = memory?.get(ownKey(candidate))?.page ?? null;
     if (own !== null) return own;
     const { barcodes = [], page = null } = memory?.get(candidate.itemId) ?? {};
@@ -1104,6 +1113,7 @@ async function resolveCounted(
     // 🔑 The retailer's own page saying it no longer sells the listing
     // answers the probe: the listing is ruled out. See `noLongerSold`.
     if (product === "gone") {
+      keep(candidate, product, false, false);
       noLongerSold.add(candidate.url);
       pool.delete(candidate.itemId);
       probed.set(candidate.url, null);
@@ -1425,8 +1435,8 @@ async function resolveCounted(
           }
           // 🔑 A second-hand page is a fallback at most, so every item of the
           // run may know it; a new one is remembered for this item alone.
-          if (read !== null && read !== "gone") {
-            const used = isSecondHand(candidate);
+          if (read !== null) {
+            const used = read !== "gone" && isSecondHand(candidate);
             keep(candidate, read, used, used);
           }
           if (read === null) {
@@ -2164,13 +2174,11 @@ async function resolveCounted(
     );
     /** The page this item read of a listing, whichever words opened it. */
     const pageOf = (candidate: ParsedCandidate): ParsedProduct | undefined => {
-      const apart = openedApart.get(candidate.url);
-      return (
-        pages.get(candidate.url) ??
-        (apart === "gone" ? null : apart) ??
+      const read =
+        openedApart.get(candidate.url) ??
         memory?.get(ownKey(candidate))?.page ??
-        undefined
-      );
+        "gone";
+      return pages.get(candidate.url) ?? (read === "gone" ? undefined : read);
     };
     /** Those that may still be one, best first: one not read is unopened, or its page went unread. */
     const lookAlikes = () =>

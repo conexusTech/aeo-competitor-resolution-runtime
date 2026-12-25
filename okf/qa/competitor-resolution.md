@@ -4072,12 +4072,13 @@ All pass. The spelled-out form is asked only after the name as written answered 
 
 **Requirement:** One look-up of a product keeps to its store's limit of requests
 **Surface:** `LookUpLimit` in `src/look-up-limit.ts`, through which `resolveItem` buys every page
-**Automated:** `test/keeps-to-the-request-limit.spec.ts` — "one look-up keeps to its limit, whatever is left to ask"
+**Automated:** `test/keeps-to-the-request-limit.spec.ts` — "one look-up keeps to its limit, whatever is left to ask"; `test/known-at-another-store.spec.ts` — "nor is the page that says so bought again by the item's second try", "nor is it offered by a second try that proves the item without it"
 
 **Do**
 
 ```bash
 npx vitest run test/keeps-to-the-request-limit.spec.ts -t "keeps to its limit"
+npx vitest run test/known-at-another-store.spec.ts -t "nor is the page that says so|nor is it offered"
 ```
 
 **Expect**
@@ -4090,7 +4091,8 @@ page and not on the trail. A failed item's second try has the same limit again, 
 12 pages at most, 20 at Newegg, and buys no page the first read, whether the client's own words or
 another store's opened it, under another barcode or with none: with two such pages known, the
 second try has one left for the listing that proves the item, and with three it still has all
-three. 🔴 Such a listing counts as opened: one that only another store's name finds, its page
+three. A page saying the listing is no longer sold is not bought again either, and the second try
+never offers that listing. 🔴 One read before counts as opened: one that only another store's name finds, its page
 showing its seller's own code, goes to a person on the second try too, whether this item or an
 earlier one of the run read it, and is never filed as not carried. Nor is it passed over for
 another where the second try's own search is the first of the client's to find it. An item nothing
@@ -4098,7 +4100,32 @@ says how to search for stays a failure at its limit, and the failure names the p
 stores use that were searched.
 🔴 Mutations: one page more, one search more, a page bought outside the limit, a page another
 store's words opened not remembered, or remembered for other items too, a listing read before
-passed over, or bought again, each redden a named test.
+passed over, or bought again, each redden a named test; so do a listing no longer sold
+bought again, or offered by the second try.
+
+---
+
+### Check: resolution-run-keeps-no-page
+
+**Requirement:** A run keeps what its pages said, never the pages
+**Surface:** `createProbeMemory`, `runList`, `runReadJob` and `createIndexCache`, whatever each holds to a run's end
+**Automated:** `test/a-run-keeps-no-page.spec.ts` — "what a run keeps of its pages does not keep the pages"
+
+**Do**
+
+```bash
+npx vitest run test/a-run-keeps-no-page.spec.ts
+```
+
+**Expect**
+
+All pass. Each reads 24 saved pages padded to over 1 MB, drops them, collects, and measures the
+memory in use (heap and external: Node holds a string that size outside the heap) while the run
+still holds what it holds: under 6 MB is left. The cases are a remembered page at each of the five
+stores, a whole run with half of its items held back for a second try, a monitoring run's
+readings, and Costco's product list. 🔴 Mutations: not copying the product page where it is
+bought, the finding, the reading or the product list each leaves about 24 MB and reddens a named
+test.
 
 ---
 

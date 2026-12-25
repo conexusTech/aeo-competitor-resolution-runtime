@@ -224,7 +224,7 @@ export async function runList(
    * nothing.
    *
    * ⚠️ Created here rather than passed in, so it cannot outlive the run. A
-   * retailer's published barcode is a fact about a page fetched minutes ago.
+   * retailer's published barcode is a fact about a page fetched in this run.
    */
   const memory = createProbeMemory();
 
@@ -357,6 +357,10 @@ export async function runList(
           probesUnanswered: 0,
         };
       }
+
+      // 🔴 A copy, because it is held to the end of the run: a title cut from
+      // a page keeps the whole page in memory with it.
+      resolution = structuredClone(resolution);
 
       // 🔴 The refused account cut THIS item's look-up short, so whatever it
       // came to is not what a whole one would have said: neither journalled

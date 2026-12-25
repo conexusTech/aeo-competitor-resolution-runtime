@@ -805,8 +805,11 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
      * the next slot.
      */
     let sealed = false;
-    const record = (reading: ListingReading): void => {
+    const record = (made: ListingReading): void => {
       if (sealed) return;
+      // 🔴 A copy, because it is held to the end of the run: a category cut
+      // from a page keeps the whole page in memory with it.
+      const reading = structuredClone(made);
       readings.push(reading);
       buffer.push(reading);
     };

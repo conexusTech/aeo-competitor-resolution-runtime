@@ -1037,11 +1037,19 @@ the largest, about 3 MB.
 - AND what is past the limit was not asked: never a failure, and never among the searches reported
 - AND a listing found and not proven goes to a person as before, and so does the best one where the limit left it unopened, with its barcode unknown and no price or stock figure, because a search result can show a used copy as new
 - AND where one of its pages went unread, that one waits for the run's second try, as any unread page does
-- AND the second try buys no page again that the item's first try read, whichever of its searches found the listing
+- AND the second try buys no page again that the item's first try read, whichever of its searches found the listing, a page saying the listing is no longer sold included; such a listing stays ruled out
+- AND a price the second try files from such a page is the one the first try read, which can be over an hour old
 - AND a listing read then is as good as one opened now: it can still go to a person, and the item is never "not carried" because its page was not opened twice
 - AND the vendor's repeats of one page, the one second try of a failed item, which is a look-up of its own, Costco's product list, read once a run, and the page kept as evidence of a finding are outside the limit
 
 **Checked by:** resolution-limit-holds, resolution-limit-keeps-proven, resolution-unopened-has-no-price
+
+#### Scenario: A run keeps what its pages said, never the pages
+- GIVEN a run, or a monitoring read, working through a long list in one container
+- WHEN it holds something to its end: a finding, a reading, what a page it opened said, Costco's product list
+- THEN nothing it holds keeps the page it came from in memory, so what it needs does not grow with the size of the pages it reads
+
+**Checked by:** resolution-run-keeps-no-page
 
 #### Scenario: A finding says that the limit ended its look-up
 - GIVEN an item nothing proved

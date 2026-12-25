@@ -666,10 +666,11 @@ describe("a second-hand listing that agrees, found by what another store states"
   });
 
   it("🔴 a listing of the client's own words nobody opened holds it back once", async () => {
-    // Those no longer sold have the pages of both tries, and one is left.
-    const own = cards(6, "G", { model: CUT, brand: "AMD" });
+    // Those no longer sold have the pages of both tries, each bought once, and
+    // one is left.
+    const own = cards(10, "G", { model: CUT, brand: "AMD" });
     const gone = Object.fromEntries(
-      own.slice(0, 5).map(({ itemId }) => [itemId, "gone" as const]),
+      own.slice(0, 9).map(({ itemId }) => [itemId, "gone" as const]),
     );
     const shop = retailer(
       NO_BARCODE,
@@ -682,7 +683,7 @@ describe("a second-hand listing that agrees, found by what another store states"
     const [r] = await shop.run(known);
     expect(shop.opened()).toEqual([
       ...["USED", "G0", "G1", "G2", "G3"],
-      ...["G0", "G1", "G2", "G3", "G4"],
+      ...["G4", "G5", "G6", "G7", "G8"],
     ]);
     expect(r).toMatchObject({ outcome: "verified", match: { itemId: "USED" } });
   });
@@ -915,6 +916,53 @@ describe("a page opened for another store's words, and the client's own path", (
     const r = await shop.resolve(row);
     expect(r.match?.itemId).toBe("NEW");
     expect(r.alternatives.map((a) => a.itemId)).toEqual(["OTHER"]);
+  });
+
+  it("nor is the page that says so bought again by the item's second try", async () => {
+    const own = `AMD ${S}`;
+    const asks = (): number =>
+      shop.asked.filter((url) => url === `search:${own}`).length;
+    const shop = retailer(
+      NO_BARCODE,
+      {
+        "FULL-900X": [card("GONE", { model: "FULL-900X", brand: "AMD" })],
+        // Unanswered on the first try.
+        get [own]() {
+          return asks() < 2 ? null : [card("NEW", { model: S, brand: "AMD" })];
+        },
+      },
+      { GONE: "gone", NEW: page(UPC) },
+    );
+    const [r] = await shop.run(row);
+    expect(asks()).toBe(2);
+    expect(shop.opened()).toEqual(["GONE", "NEW"]);
+    expect(r?.match?.itemId).toBe("NEW");
+  });
+
+  it("🔴 nor is it offered by a second try that proves the item without it", async () => {
+    const own = `AMD ${S}`;
+    const gone = card("GONE", { model: S, brand: "AMD" });
+    const again = (): boolean =>
+      shop.asked.filter((url) => url === `search:${own}`).length > 1;
+    const shop = retailer(
+      NO_BARCODE,
+      {
+        // Unanswered on the first try.
+        get "FULL-900X"() {
+          return shop.opened().length > 0 ? [] : null;
+        },
+        get [own]() {
+          return again()
+            ? [card("NEW", { model: S, brand: "AMD" }), gone]
+            : [gone];
+        },
+      },
+      { GONE: "gone", NEW: page(UPC) },
+    );
+    const [r] = await shop.run(row);
+    expect(shop.opened()).toEqual(["GONE", "NEW"]);
+    expect(r?.match?.itemId).toBe("NEW");
+    expect(r?.alternatives).toEqual([]);
   });
 
   it("🔴 one it says is used is never offered at a new price", async () => {

@@ -135,7 +135,8 @@ async function readIndex(
         `changed shape`,
     );
   }
-  return { kind: "read", entries: [...byId.values()] };
+  // A copy: an address cut from a file keeps the whole file in memory with it.
+  return { kind: "read", entries: structuredClone([...byId.values()]) };
 }
 
 export function createIndexCache(

@@ -211,12 +211,29 @@ failed item, which is a look-up of its own, Costco's index, once a run, and the 
 as evidence of a finding (`Capturer`), one request more where it is a picture. So an item
 costs at most 12 pages, 20 at Newegg, and one for that picture, times those attempts.
 The second try buys no page again that the first read: `ProbeMemory` holds every page read for an
-item, and its listing counts as opened. Other items of the run use it where it showed another
+item, and its listing counts as opened; one its page said is no longer sold stays ruled out.
+Other items of the run use it where it showed another
 barcode, if the item's own searches opened it or the listing is a used one.
+⚠️ So a price the second try files can be as old as the container's work: up to about an hour
+and a half at the gateway's default time limit (3,600 s, then 30 minutes for second tries). A
+finding has no field for when its page was read, so the gateway dates that price by its arrival.
 Evidence is never bought of a listing the limit left unopened. That one goes to a person
 with no barcode, price or stock: a search result can show a used copy as new. A run is
 announced at its store's own mean, `requestsPerProduct`: 5.01 at Newegg, 3.51 at Amazon,
 3.28 at Best Buy, 2.72 at B&H and 0.67 at Costco for one look-up, measured on saved pages.
+
+🔴 **What a run holds to its end is a copy, never cut from a page** (2026-12-25). Node does not
+copy a string cut from a larger one, so a title taken out of a page keeps the whole page, 1 to
+5 MB, in memory for as long as the title is held. `structuredClone` detaches it, in the four
+places something is held to the end: a product page where it is bought (`readListing`, for
+`ProbeMemory`), a finding (`runList`), a monitoring reading (`runReadJob`) and Costco's product
+list (`readIndex`). Anything new a run holds needs the same.
+One container working through all 8,941 products then holds 13 to 32 MB more at its end than at
+its start, whichever the store, measured on saved pages, and Costco's list is 5 MB. Were every
+look-up to spend its whole limit on both tries it would be 117 MB at Newegg. The extreme is
+533 MB: five searches of 96 listings each, all read before for other products. The job has 2 GiB
+in the queue's catalog (as saved 2026-12-22), where Node's own heap stops at 1,048 MB. To measure
+it, add `external` to `heapUsed`: Node holds a string over 1 MB outside its heap.
 
 🔑 **Every field of the seam is required** but five,
 `barcodeAnswersMayBeUnrelated`, `partNumberAnswersMayBeUnrelated` (Newegg's only, below), `marketplaceCodesMayBeTheSellers` (Newegg's
