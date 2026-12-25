@@ -3525,12 +3525,13 @@ Under another barcode only a listing naming a part number of the item's whole is
 `RS07`, Intel's `BX80768265`, Ubiquiti's `UACC-AI-Theta-CMS` and DJI's `CP.MA.00000613.01 FM` are
 not, whether or not the store answered the barcode with them; `SDPS31H-004T-GBCND`, a title
 spelling it, before a "for" or after, Zoom's `ZV3-AG2-3` and a known one are. The right listing
-under a barcode its seller bought (810084694435) is still filed for a person: WD's `WD40EFZZ` and
-Lian Li's `GA2L24RB` as the model, and a title that goes on from a number the client's file cut at
+under a barcode its seller bought (810084694435) is still filed for a person: WD's `WD40EFZZ`,
+Lian Li's `GA2L24RB` and Adam's `H200`, which the item's name has too, as the model, and a title that goes on from a number the client's file cut at
 15 characters. A title with `BX80768265KF` for a `BX80768265`, and the models `RZ04` and `BLACK`,
 are not. 🔴 Mutations: asking for less than the whole, leaving out the model, the title, the region,
 the item's barcode or the known ones, minding the hyphens, asking it before another barcode is
-seen, taking a model with no digit, a piece of four characters, any start of the number or any
+seen, taking a model with no digit, a piece of four characters the name has not or of three it has, not
+taking one of four it has, any start of the number or any
 length for a cut one, and `AM` for every maker's region, each redden a named test.
 
 ⚠️ **Known limit:** of 361 proven pairings that would be put forward under another barcode, one is

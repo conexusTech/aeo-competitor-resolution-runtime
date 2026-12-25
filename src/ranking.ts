@@ -892,7 +892,7 @@ const inAnyRegion = (input: ItemAndOffer): ItemAndOffer => ({
 /** The length the client's file cuts every part number at. */
 export const CUT_PART_NUMBER_LENGTH = 15;
 
-/** The fewest letters and digits of a piece that names the whole. */
+/** The fewest letters and digits of a piece that names the whole by itself. */
 const MIN_WHOLE_PIECE_CHARS = 5;
 
 /**
@@ -901,8 +901,9 @@ const MIN_WHOLE_PIECE_CHARS = 5;
  * - In its model, whatever its hyphens, or spelled in its title.
  * - By a whole piece of it as its model, a digit in it: `WD40EFZZ` is
  *   `WD40EFZZ-SPCPAN`, and `RS07` is no `RS072`. Of five characters or more:
- *   none of 119 such pieces is in two products of 300 (2026-12-25), and `RZ04`
- *   is every Razer headset's.
+ *   none of 119 such pieces is in two products of 300 (2026-12-25). Of four
+ *   where a name of the item has it too: `H200` is Adam's `AMS-H200`, and
+ *   `RZ04` is every Razer headset's.
  * - By a title that goes on where the client's file cut the number:
  *   `WDBTBU0060BBL-WESN` for `WDBTBU0060BBL-W`. 🔴 Never for one it did not:
  *   `BX80768265KF` is not a `BX80768265`.
@@ -913,6 +914,10 @@ function namesOneWhole(input: ItemAndOffer): boolean {
   const stated = lettersAndDigits(model ?? "");
   const title = input.candidate.title.slice(0, EVIDENCE_LIMITS.title);
   const cutShort = input.partNumber ?? "";
+  const isPiece =
+    stated.length >= MIN_WHOLE_PIECE_CHARS ||
+    (stated.length === MIN_PAGE_MODEL_CHARS &&
+      input.names.some((name) => spells(name, stated)));
   return (
     pageModelNames(model ?? "", partNumbers) !== null ||
     gtinMatches(stated, input.barcode) ||
@@ -921,7 +926,6 @@ function namesOneWhole(input: ItemAndOffer): boolean {
       title.toUpperCase().includes(cutShort.toUpperCase())) ||
     partNumbers.some((text) => {
       const own = lettersAndDigits(text);
-      const isPiece = stated.length >= MIN_WHOLE_PIECE_CHARS;
       return (
         own !== "" &&
         (stated.includes(own) ||

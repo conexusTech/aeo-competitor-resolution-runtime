@@ -723,6 +723,16 @@ describe("what Match Review may be offered", () => {
       ],
     ],
     [
+      "a piece of it three characters long, though its name has it",
+      [
+        "Canon",
+        "R50-1845-BK",
+        "EOS R50 W/18-45 BLK",
+        "Canon EOS R50 Mirrorless Camera, Body Only",
+        "R50",
+      ],
+    ],
+    [
       "a piece of it with no digit: a colour",
       [
         "Logitech",
@@ -1192,6 +1202,41 @@ describe("the right listing, under a barcode its seller bought", () => {
       });
     },
   );
+
+  // Adam's, whose client names no brand: Best Buy states `H200` as its model.
+  it.each([bestbuyAdapter, neweggAdapter])(
+    "🔴 nor is one lost whose model is four characters of the part number, where the name has them too: $slug",
+    async (adapter) => {
+      const h200 = card(
+        "B0ADAMH200",
+        "ADAM Audio - H200 Dynamic Closed-Back Circumaural Over Ear Studio Headphones, Black",
+        { brand: "ADAM Audio", model: "H200" },
+      );
+      const { r } = await resolve(
+        [null, "AMS-H200", "H200 32 OHM MNT HDPH"],
+        [[h200, SELLERS]],
+        {},
+        { adapter },
+      );
+      expect(r).toMatchObject({
+        outcome: "unconfirmed",
+        match: { itemId: "B0ADAMH200", retailerBarcode: "810084694435" },
+      });
+    },
+  );
+
+  it("🔴 but four that its name has not are every Razer headset's: not carried", async () => {
+    const title = "Razer Kraken V4 Wireless Gaming Headset";
+    const { r } = await resolve(
+      ["Razer", "RZ04-04730200-R", "KRAKEN KITTY V2 USB QRTZ"],
+      [[card("B0KRAKENV4", title, { model: "RZ04" }), SELLERS]],
+    );
+    expect(r).toMatchObject({
+      outcome: "not-found",
+      match: null,
+      failure: null,
+    });
+  });
 });
 
 describe("a listing stating another model of the item's family", () => {
