@@ -485,10 +485,15 @@ export class GatewayReporter {
   async reportCompleted(
     requestsSpent: number,
     pagesDelivered?: number,
+    capturesSkipped?: number,
   ): Promise<void> {
     await this.closeOut();
     if (!this.isReporting) return;
-    await this.client.reportCompleted(requestsSpent, pagesDelivered);
+    await this.client.reportCompleted(
+      requestsSpent,
+      pagesDelivered,
+      capturesSkipped,
+    );
   }
 
   /**
@@ -506,10 +511,15 @@ export class GatewayReporter {
   async reportYielded(
     requestsSpent: number,
     pagesDelivered?: number,
+    capturesSkipped?: number,
   ): Promise<void> {
     await this.closeOut();
     if (!this.isReporting) return;
-    await this.client.reportYielded(requestsSpent, pagesDelivered);
+    await this.client.reportYielded(
+      requestsSpent,
+      pagesDelivered,
+      capturesSkipped,
+    );
   }
 
   /**

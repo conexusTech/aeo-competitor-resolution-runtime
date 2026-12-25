@@ -78,6 +78,8 @@ export interface FetchScript {
    * pipeline not completing, so the item is deferred to the retry pass.
    */
   readonly failFirst?: number | undefined;
+  /** Refuse this fetch, by its url. */
+  readonly refuse?: ((url: string) => boolean) | undefined;
   /** Called as each fetch starts: a check moves the clock or asks for a stop here. */
   readonly onFetch?: ((fetchNumber: number) => void) | undefined;
   /** Hold the page this long on `clock` before answering, or for ever. */
@@ -102,7 +104,10 @@ export class ScriptedFetcher implements Fetcher {
   fetch(url: string): Promise<FetchResult> {
     const n = ++this.fetches;
     this.script.onFetch?.(n);
-    if (n <= (this.script.failFirst ?? 0)) {
+    if (
+      n <= (this.script.failFirst ?? 0) ||
+      this.script.refuse?.(url) === true
+    ) {
       return Promise.reject(new Error(`boom on ${url}`));
     }
     const answer = (): FetchResult => {

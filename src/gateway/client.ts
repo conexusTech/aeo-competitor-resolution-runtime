@@ -43,7 +43,11 @@ import {
   type CapturePolicy,
 } from "../capture/types.js";
 import { MAX_UNVERIFIABLE_REASON_LENGTH } from "../adapters/types.js";
-import { boundText, MAX_FAILURE_LENGTH } from "../wire-limits.js";
+import {
+  boundText,
+  MAX_CAPTURE_DETAIL_LENGTH,
+  MAX_FAILURE_LENGTH,
+} from "../wire-limits.js";
 import { buildVersion } from "../fetcher/select.js";
 import {
   categoryKey,
@@ -377,6 +381,18 @@ export type CaptureUpload =
   | { readonly kind: "refused"; readonly detail: string }
   | { readonly kind: "unreachable"; readonly detail: string };
 
+/** Why a chosen screenshot was not taken, in the gateway's own two codes. */
+export type CaptureFailureReason = "page_not_opened" | "not_saved";
+
+/** A chosen screenshot that ended failed. */
+export interface CaptureFailure {
+  readonly clientSku: string;
+  readonly sourceUrl: string;
+  readonly reason: CaptureFailureReason;
+  /** This runtime's own words, for the gateway's log. */
+  readonly detail: string;
+}
+
 /** The run is not there to report to. */
 export class RunGone extends Error {
   constructor(readonly detail: string) {
@@ -693,14 +709,46 @@ export class GatewayClient {
       : { kind: "unreachable", detail: sent.gaveUp };
   }
 
+  /**
+   * Tell the gateway a chosen screenshot was not taken, so a person sees it
+   * and can ask for it again.
+   *
+   * 🔴 **Exactly the fields its DTO declares**: this route refuses any other
+   * with a 400. ⚠️ A `run-gone` here is a 404, which an older gateway without
+   * the route answers too, so it never ends the run.
+   */
+  async postCaptureFailed(failure: CaptureFailure): Promise<ReportOutcome> {
+    return postWithRetries(
+      { fetch: this.fetchImpl, sleep: this.sleep, auth: this.authHeader },
+      `${this.runUrl}/captures/failed`,
+      JSON.stringify({
+        tenant_id: this.identity.tenantId,
+        organization_id: this.identity.organizationId,
+        runtime_version: buildVersion(),
+        client_sku: failure.clientSku,
+        source_url: failure.sourceUrl,
+        reason: failure.reason,
+        detail: boundText(failure.detail, MAX_CAPTURE_DETAIL_LENGTH),
+      }),
+      "the gateway has no such route, or no such run or product",
+    );
+  }
+
+  /**
+   * @param capturesSkipped The chosen screenshots this container left out
+   * because their budget was spent. Omitted, the field is not sent, which
+   * the gateway reads as a build that does not count them.
+   */
   async reportCompleted(
     requestsSpent: number,
     pagesDelivered?: number,
+    capturesSkipped?: number,
   ): Promise<ReportOutcome> {
     return this.postEvent({
       type: "completed",
       requests_spent: requestsSpent,
       ...delivered(pagesDelivered),
+      ...leftOut(capturesSkipped),
     });
   }
 
@@ -716,11 +764,13 @@ export class GatewayClient {
   async reportYielded(
     requestsSpent: number,
     pagesDelivered?: number,
+    capturesSkipped?: number,
   ): Promise<ReportOutcome> {
     return this.postEvent({
       type: "yielded",
       requests_spent: requestsSpent,
       ...delivered(pagesDelivered),
+      ...leftOut(capturesSkipped),
     });
   }
 
@@ -809,6 +859,15 @@ function delivered(pagesDelivered: number | undefined): {
   return pagesDelivered === undefined
     ? {}
     : { pages_delivered: pagesDelivered };
+}
+
+/** `captures_skipped`, or nothing: see `GatewayClient.reportCompleted`. */
+function leftOut(capturesSkipped: number | undefined): {
+  readonly captures_skipped?: number;
+} {
+  return capturesSkipped === undefined
+    ? {}
+    : { captures_skipped: capturesSkipped };
 }
 
 /** The `Authorization` header for the gateway's runtime callbacks. */

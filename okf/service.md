@@ -81,6 +81,11 @@ registry capability and which items qualify are the gateway's to know; the
 per-run ceiling is this container's to keep. A job carrying no capture policy
 means captures are **off** — never on.
 
+A chosen one that could not be taken is told to the gateway once
+(`POST …/captures/failed`), and what the budget left out is counted on
+`completed` and `yielded` as `captures_skipped`. A gateway before 2026-12-26 has
+no such route and ignores the count.
+
 🔑 **Two journals, and they answer different questions.**
 `resolutions.jsonl` is what the run **found** — it stops a resume re-buying
 pages. `reported.jsonl` is what the gateway **accepted** — it stops a resume
@@ -407,6 +412,7 @@ drift:
 | a resolution's `failure` | 512 | cut, ending "…" |
 | the evidence's `title`, `sellerName`, `brand`, `model`, `itemId` | 512, 255, 160, 128, 128 | `withinEvidenceLimits`, on the chosen listing and every alternative |
 | one query in a finding's trail | 500 | cut |
+| the `detail` of a screenshot that failed | 500 | cut, ending "…" |
 | `unverifiableReason` | 200 | every adapter's reasons are held to it in a test; a longer one is sent as `null` and logged |
 | a category's `error` in a read run's `categories` event | 512 | cut, ending "…" — a requirement on the gateway's DTO |
 | a card's price on a category reading | 1,000,000,000 cents, whole, from 1 | anything else reads as no price, and its listing is read from its own page |

@@ -184,6 +184,7 @@ export async function runDispatchedJob(
     hosts: adapter.hosts,
     runDir: deps.baseOptions.runDir,
     upload: (args) => deps.client.postCapture(args),
+    reportFailure: (failure) => deps.client.postCaptureFailed(failure),
     log,
   });
   await capturer.load();
@@ -402,6 +403,7 @@ export async function runDispatchedJob(
         deps.reporter.reportYielded(
           deps.fetcher.liveRequestCount,
           deps.fetcher.pagesDelivered,
+          capturer.leftOut,
         ),
         "hand the run back",
       );
@@ -410,6 +412,7 @@ export async function runDispatchedJob(
         deps.reporter.reportCompleted(
           deps.fetcher.liveRequestCount,
           deps.fetcher.pagesDelivered,
+          capturer.leftOut,
         ),
         "report completion",
       );

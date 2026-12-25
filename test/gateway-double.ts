@@ -38,6 +38,8 @@ export interface GatewayDouble {
   readonly answered: Record<string, unknown>[];
   /** Evidence uploads, stored and answered with a key; not events. */
   readonly captures: Record<string, unknown>[];
+  /** Screenshots the run said it could not take; not events. */
+  readonly failures: Record<string, unknown>[];
   /** Answer every held event now. */
   release(): void;
 }
@@ -54,6 +56,7 @@ export function gatewayDouble(
   const events: Record<string, unknown>[] = [];
   const answered: Record<string, unknown>[] = [];
   const captures: Record<string, unknown>[] = [];
+  const failures: Record<string, unknown>[] = [];
   const held: (() => void)[] = [];
   const applied = (event: Record<string, unknown>): Response => {
     answered.push(event);
@@ -73,6 +76,10 @@ export function gatewayDouble(
         : input instanceof URL
           ? input.href
           : input.url;
+    if (url.endsWith("/captures/failed")) {
+      failures.push(record(JSON.parse(body)));
+      return Promise.resolve(new Response(JSON.stringify({ recorded: true })));
+    }
     if (url.endsWith("/captures")) {
       const capture = record(JSON.parse(body));
       captures.push(capture);
@@ -114,6 +121,7 @@ export function gatewayDouble(
     events,
     answered,
     captures,
+    failures,
     release: () => {
       for (const go of held.splice(0, held.length)) go();
     },

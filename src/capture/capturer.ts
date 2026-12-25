@@ -33,6 +33,11 @@ import { appendFile, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 import type { Fetcher, FetchProfile } from "../fetcher/types.js";
+import {
+  CAPTURE_QUOTA_EXHAUSTED,
+  type CaptureFailure,
+  type ReportOutcome,
+} from "../gateway/client.js";
 import type { Resolution } from "../resolve.js";
 import { CaptureBudget } from "./budget.js";
 import {
@@ -85,6 +90,12 @@ export interface CapturerDeps {
     readonly barcode: string;
     readonly artifact: ReturnType<typeof artifactFrom>;
   }) => Promise<CaptureUploadOutcome>;
+  /**
+   * Tells the gateway of a chosen screenshot that ended `failed`, so a person
+   * sees it and can ask for it again. Never of one no rule chose, nor of one
+   * the budget left out, which `leftOut` counts.
+   */
+  readonly reportFailure: (failure: CaptureFailure) => Promise<ReportOutcome>;
   readonly log?: (message: string) => void;
   readonly now?: () => Date;
 }
@@ -130,6 +141,10 @@ export class Capturer {
   private readonly log: (message: string) => void;
   private accepted = new Map<string, CaptureRecord>();
   private loaded = false;
+  /** A gateway without the route answers 404 every time: said once. */
+  private saidNotTold = false;
+  /** One telling the gateway never answers waits about eight minutes. */
+  private stoppedTelling = false;
 
   readonly records: CaptureRecord[] = [];
 
@@ -157,13 +172,53 @@ export class Capturer {
     return this.budget.remaining;
   }
 
+  /** Chosen screenshots left out because a budget was spent, so far. */
+  get leftOut(): number {
+    return tallyCaptures(this.records).skipped_quota;
+  }
+
   /**
    * Offer one resolution's page.
    *
    * Returns the record for the caller's own accounting; it is also appended to
-   * `records`, and — when accepted — journalled.
+   * `records`, and — when accepted — journalled. One that ends `failed` is told
+   * to the gateway, unless the job asked for no screenshots at all.
    */
   async offer(resolution: Resolution): Promise<CaptureRecord> {
+    const record = await this.take(resolution);
+    if (record.state === "failed" && this.deps.policy.enabled) {
+      await this.tell(record);
+    }
+    return record;
+  }
+
+  private async tell(record: CaptureRecord): Promise<void> {
+    if (this.stoppedTelling) return;
+    let outcome: ReportOutcome;
+    try {
+      outcome = await this.deps.reportFailure({
+        clientSku: record.clientSku,
+        sourceUrl: record.sourceUrl ?? "",
+        // A page that was read has a hash, so only keeping it failed.
+        reason: record.sha256 === null ? "page_not_opened" : "not_saved",
+        detail: record.failureReason ?? "",
+      });
+    } catch (error) {
+      outcome = { kind: "unreachable", detail: describe(error) };
+    }
+    if (outcome.kind === "applied") return;
+    if (outcome.kind === "unreachable") this.stoppedTelling = true;
+    if (outcome.kind === "run-gone") {
+      if (this.saidNotTold) return;
+      this.saidNotTold = true;
+    }
+    this.log(
+      `the gateway was not told of ${record.clientSku}'s failed screenshot: ` +
+        outcome.detail,
+    );
+  }
+
+  private async take(resolution: Resolution): Promise<CaptureRecord> {
     const at = (this.deps.now?.() ?? new Date()).toISOString();
     const { match, outcome: found, stoppedAtLimit } = resolution;
     // 🔴 Nor one the look-up's limit left unopened, whose barcode is unknown:
@@ -324,7 +379,11 @@ export class Capturer {
       return this.remember({
         clientSku: resolution.clientSku,
         barcode: resolution.barcode,
-        state: "failed",
+        // The organization's own limit, spent since the job was built: a
+        // budget that ran out, not a screenshot that went wrong.
+        state: outcome.detail.includes(CAPTURE_QUOTA_EXHAUSTED)
+          ? "skipped_quota"
+          : "failed",
         sourceUrl: url,
         storageKey: null,
         byteSize: artifact.byteSize,

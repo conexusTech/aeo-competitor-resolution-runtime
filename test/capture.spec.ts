@@ -308,6 +308,7 @@ describe("capturing a resolution's page", () => {
       hosts: ["www.newegg.com", "newegg.com"],
       runDir,
       upload: upload.upload,
+      reportFailure: () => Promise.resolve({ kind: "applied" }),
       log: () => undefined,
     });
     await capturer.load();
@@ -613,6 +614,7 @@ describe("capturing a resolution's page", () => {
       hosts: ["www.newegg.com", "newegg.com"],
       runDir,
       upload: fakeUpload().upload,
+      reportFailure: () => Promise.resolve({ kind: "applied" }),
       log: () => undefined,
     });
     await expect(capturer.offer(resolution())).rejects.toThrow(
@@ -839,6 +841,7 @@ describe("resuming a run that already captured", () => {
       hosts: ["www.newegg.com", "newegg.com"],
       runDir,
       upload: upload.upload,
+      reportFailure: () => Promise.resolve({ kind: "applied" }),
       log: () => undefined,
     });
     await capturer.load();

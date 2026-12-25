@@ -12,6 +12,9 @@
 /** `ResolutionDto.failure`. */
 export const MAX_FAILURE_LENGTH = 512;
 
+/** `RuntimeCaptureFailedDto.detail`, on a run's route and a read run's. */
+export const MAX_CAPTURE_DETAIL_LENGTH = 500;
+
 /**
  * A category's `error` in a read run's `categories` event.
  *

@@ -220,6 +220,26 @@ raise a budget that was never the reason.
 
 **Checked by:** capture-resent-at-the-run-ceiling
 
+#### Scenario: A chosen screenshot that could not be taken is told to the gateway, once
+- GIVEN a chosen item whose page could not be opened, is not on the competitor's own hosts, or whose capture the gateway did not take
+- WHEN the run offers it
+- THEN the gateway is told of it once, with the page and whether it could not be opened or could not be saved, so a person sees it and can ask for it again
+- AND nothing is told of a page that was kept, that no rule chose, or on a run asked for no captures
+- AND an older gateway's 404 is logged once and the run goes on
+- AND a gateway that does not answer is waited for once, not for every failure
+
+**Checked by:** capture-failure-is-told
+**Checked by:** capture-failure-never-reaches-the-run
+**Checked by:** capture-failure-posts-the-declared-fields
+
+#### Scenario: What a spent budget left out is counted, not called failed
+- GIVEN chosen items beyond the run's budget, or refused because the organization's limit was spent since the job was built
+- WHEN the run completes, or hands itself back unfinished
+- THEN the closing event says how many screenshots were left out, 0 included
+- AND none of them is told as a failure
+
+**Checked by:** capture-left-out-is-counted
+
 ## What this capability does NOT claim
 
 🔑 **It produces an image, and the sentence here said the opposite until

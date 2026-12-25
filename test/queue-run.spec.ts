@@ -128,6 +128,7 @@ function fakeClient(job: ResolutionJob = JOB) {
     reportError: () => Promise.resolve({ kind: "applied" } as const),
     postCapture: () =>
       Promise.resolve({ kind: "stored", storageKey: "k/1" } as const),
+    postCaptureFailed: () => Promise.resolve({ kind: "applied" } as const),
   };
 }
 

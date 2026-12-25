@@ -712,3 +712,59 @@ Answer a capture 429 with `Retry-After: 2` and a body that is not the quota's, t
 **Expect**
 
 `stored` after two requests and one 2 s wait; `refused` after one request; `refused` after one request; `unreachable` after six. 🔴 Mutations: never resending the ceiling, ignoring the quota code, and resending a 429 that names no wait each redden a named test.
+
+### Check: capture-failure-is-told
+
+**Requirement:** A chosen screenshot that could not be taken is told to the gateway, once
+**Surface:** `Capturer.offer`, `runDispatchedJob`
+**Automated:** `test/a-failed-screenshot-is-told.spec.ts`
+
+**Do**
+
+Offer a chosen page whose picture throws; one on another host; one whose upload is refused, and one whose upload is never answered. Offer one that is kept, one no rule chose, one over the budget, and one off-host on a run asked for no captures. Run a dispatched job of three items whose pages cannot be read a second time.
+
+**Expect**
+
+The first two told once each as `page_not_opened`, the next two as `not_saved`, each with the page exactly as chosen. Nothing told of the other four. The dispatched run tells of its three and still completes. 🔴 Mutations: telling with captures off, telling of every record, and the two reasons swapped each redden a named test.
+
+### Check: capture-failure-never-reaches-the-run
+
+**Requirement:** A chosen screenshot that could not be taken is told to the gateway, once
+**Surface:** `Capturer.offer`
+**Automated:** `test/a-failed-screenshot-is-told.spec.ts`
+
+**Do**
+
+Fail three screenshots against a gateway answering 404; two against one that never answers; one whose telling throws.
+
+**Expect**
+
+Three tellings and one log line; one telling, since each can wait about eight minutes inside the run; a `failed` record and a log line. 🔴 Mutations: logging every 404, and asking an unanswering gateway each time, each redden a named test.
+
+### Check: capture-failure-posts-the-declared-fields
+
+**Requirement:** A chosen screenshot that could not be taken is told to the gateway, once
+**Surface:** `GatewayClient.postCaptureFailed`
+**Automated:** `test/a-failed-screenshot-is-told.spec.ts`
+
+**Do**
+
+Post a failure whose detail is 501 characters. Post one to a gateway answering 404.
+
+**Expect**
+
+`POST …/runs/:runId/captures/failed` with exactly `tenant_id`, `organization_id`, `runtime_version`, `client_sku`, `source_url`, `reason` and `detail`, the last held to 500 characters: the route refuses any other field. One request, not resent, for the 404. 🔴 Mutations: the detail not held, and one more field, each redden a named test.
+
+### Check: capture-left-out-is-counted
+
+**Requirement:** What a spent budget left out is counted, not called failed
+**Surface:** `Capturer.leftOut`, `runDispatchedJob`
+**Automated:** `test/a-failed-screenshot-is-told.spec.ts`
+
+**Do**
+
+Run three chosen items with a budget of 1, with a budget of 3, and with a budget of 0 and a time budget that ends the run after the first. Offer a page the gateway refuses with `INSIGHTS_CAPTURE_QUOTA_EXHAUSTED`.
+
+**Expect**
+
+`captures_skipped` 2 on `completed`; 0 on `completed`; 1 on `yielded`. The refused one is over the budget, not failed, and is not told. 🔴 Mutations: the count left off either event, and the spent limit called a failure, each redden a named test.
