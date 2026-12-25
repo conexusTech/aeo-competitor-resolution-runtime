@@ -11,7 +11,7 @@ import {
 } from "../src/adapters/bh.js";
 import type { RetailerAdapter } from "../src/adapters/types.js";
 import { ReplayFetcher, type Corpus } from "../src/fetcher/replay.js";
-import { NotInCorpus } from "../src/fetcher/types.js";
+import { NotInCorpus, type FetchResult } from "../src/fetcher/types.js";
 import {
   DEFAULT_OPTIONS,
   resolveItem,
@@ -73,16 +73,29 @@ const STOCK: Readonly<Record<string, boolean | null>> = {
   NO_LONGER_AVAILABLE: false,
 };
 
+/** B&H's pages, and which of them were asked for. */
+class Watched extends ReplayFetcher {
+  asked: string[] = [];
+  override fetch(url: string): Promise<FetchResult> {
+    this.asked.push(url);
+    return super.fetch(url);
+  }
+}
+
 interface Replay {
   readonly byRow: Map<string, Resolution | null>;
+  readonly askedFor: ReadonlyMap<string, readonly string[]>;
   readonly bh: ReplayFetcher;
 }
 
 /** Every row's finding, `null` where it asked for a page nobody captured. */
 async function replay(adapter: RetailerAdapter): Promise<Replay> {
-  const bh = new ReplayFetcher(CORPUS());
+  const bh = new Watched(CORPUS());
   const byRow = new Map<string, Resolution | null>();
+  const askedFor = new Map<string, readonly string[]>();
   for (const row of rows) {
+    bh.asked = [];
+    askedFor.set(row.upc, bh.asked);
     try {
       byRow.set(
         row.upc,
@@ -103,7 +116,7 @@ async function replay(adapter: RetailerAdapter): Promise<Replay> {
       byRow.set(row.upc, null);
     }
   }
-  return { byRow, bh };
+  return { byRow, askedFor, bh };
 }
 
 /** The body the corpus holds for a url. */
@@ -120,6 +133,7 @@ const bodyAt = (url: string): string => {
 function disagreement(
   row: InvestigatedRow,
   res: Resolution | null | undefined,
+  asked: readonly string[] | undefined,
 ): string | null {
   if (res === undefined || res === null) return "not replayed";
   const same = (a: unknown, b: unknown, what: string): string | null =>
@@ -131,6 +145,14 @@ function disagreement(
     same(res.failure, null, "failure"),
     same(res.queriesTried, row.queries, "queries"),
     same(res.probes, row.probed.length, "probes"),
+    same(
+      asked,
+      [
+        ...row.queries.map((q) => bhAdapter.buildSearchUrl(q)),
+        ...row.probed.map(() => res.match?.url),
+      ],
+      "pages asked",
+    ),
   ];
   if (row.status === "upc-verified") {
     checks.push(
@@ -200,7 +222,10 @@ describe("20 B&H rows, replayed offline", () => {
 
   for (const row of rows) {
     it(`🔴 ${row.upc} (${row.brand} ${row.mpn}): ${row.status}, as investigated`, () => {
-      expect(disagreement(row, run.byRow.get(row.upc))).toBeNull();
+      const { byRow, askedFor } = run;
+      expect(
+        disagreement(row, byRow.get(row.upc), askedFor.get(row.upc)),
+      ).toBeNull();
     });
   }
 
@@ -265,7 +290,9 @@ describe("CONTROL: with barcode search switched off", () => {
       querySupport: { ...bhAdapter.querySupport, barcodeIsSearchable: false },
     });
     const disagreeing = rows.filter(
-      (row) => disagreement(row, off.byRow.get(row.upc)) !== null,
+      (row) =>
+        disagreement(row, off.byRow.get(row.upc), off.askedFor.get(row.upc)) !==
+        null,
     );
     expect(disagreeing).toHaveLength(20);
     const verified = [...off.byRow.values()].filter(

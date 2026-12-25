@@ -471,10 +471,10 @@ describe("a run retries the failure after the rest of its list", () => {
     expect(r?.outcome).toBe("unconfirmed");
     expect(r?.match?.itemId).toBe("SIB");
     expect(r?.failure).toBeNull();
-    // Once on each pass: the three listings spend the item's three probes,
-    // so neither pass has one left to read the best a second time — the
-    // after-run retry is the read it gets.
-    expect(fetcher.timesAsked(BEST.url)).toBe(2);
+    // The three listings spend the first pass's three pages. The retry opens
+    // neither of the two it knows, so it has one to ask for the best again.
+    expect(fetcher.timesAsked(BEST.url)).toBe(3);
+    expect(fetcher.timesAsked(SIBLING.url)).toBe(1);
   });
 
   it("the best answering in the retry: the retry settles on it", async () => {

@@ -378,6 +378,17 @@ export interface QuerySupport {
    * form. 2 of 89 misses. Not seen at any other store.
    */
   readonly partNumberPunctuationMatters: boolean;
+  /**
+   * Whether its search can answer a part number with a full page of other
+   * products, none of them marked. Absent = it does not.
+   *
+   * 🔴 **Measured at Newegg** (2026-12-25), which fills a page of 36. Where true,
+   * only a listing of the client's brand whose model is the item's part number
+   * ends its search plan: not how many were listed, nor a model that holds some of
+   * the barcode's digits. And the client's name is asked before a number guessed
+   * from the barcode.
+   */
+  readonly partNumberAnswersMayBeUnrelated?: boolean;
 }
 
 /**
@@ -569,7 +580,7 @@ export interface RetailerAdapter {
    *
    * 🔴 **Measured at Best Buy** (2026-12-25): one part number, asked four times
    * at one address, was answered so twice and with the product line twice. So
-   * the client's own part number is asked again, twice at most. Others were
+   * the client's own part number is asked again, once. Others were
    * answered so every time: repeated, it is the retailer's ordinary "nothing".
    */
   isLookAlikesOnly?(html: string): boolean;
@@ -839,6 +850,20 @@ export interface CategoryReader {
  */
 export interface CategoryReading {
   readonly categoryReader: CategoryReader | null;
+}
+
+/** A competitor this image carries: all three seams, and what it costs. */
+export interface Competitor
+  extends RetailerAdapter, ListingReader, CategoryReading {
+  /**
+   * Requests one look-up of one product asks here, on average: what a run is
+   * announced at. 🔴 A mean, not a ceiling, and without the second try of an
+   * item that fails or a picture kept as evidence.
+   *
+   * 🔑 Recomputed by a check from what each of 300 Micro Center products asks
+   * (`test/cost-estimate.spec.ts`).
+   */
+  readonly requestsPerProduct: number;
 }
 
 /**

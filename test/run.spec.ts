@@ -8,7 +8,6 @@ import type {
   ParsedCandidate,
   RetailerAdapter,
 } from "../src/adapters/types.js";
-import { PER_LOOK_UP } from "../src/look-up-limit.js";
 import {
   FetchFailed,
   type Fetcher,
@@ -353,52 +352,18 @@ describe("runList", () => {
 });
 
 describe("estimateRun", () => {
-  it("prices the two paths differently", () => {
-    // 🔑 A single blended rate reports the same number for any mix of list,
-    // which is exactly the thing an operator is asking about.
-    const allWithPart = estimateRun(100, 100);
-    const noneWithPart = estimateRun(100, 0);
-    // 🔴 **These were the literals 200 and 470, and the 470 went stale the
-    // moment the derived-identity constant was corrected from 4.7 to 6.7.** A
-    // literal here is a second copy of the constant, which is the defect the
-    // constant exists to prevent — so the check now multiplies it.
-    expect(allWithPart.requests).toBe(100 * COST.requestsPerItemWithPartNumber);
-    expect(noneWithPart.requests).toBeCloseTo(
-      100 * COST.requestsPerItemDerivedIdentity,
-      5,
-    );
-    // The property that actually matters, and it holds at any rates: the path
-    // without a part number is dearer.
-    expect(noneWithPart.usd).toBeGreaterThan(allWithPart.usd);
-  });
-
-  it("prices the measured 8,926-row list at the figure on record", () => {
-    // 🔑 Here to catch a rate or a count that changes: it was ~$60 before a
-    // look-up was held to its limit (2026-12-25), and is ~$49.
+  it("prices a list at its own store's figure", () => {
+    // 🔑 Newegg's figure for every store told an operator that Costco, which is
+    // asked less than one page a product, would cost seven times what it does.
     //
     // ⚠️ Still not a price. `usdPer1000Requests` has never been checked
     // against an invoice.
-    const { usd } = estimateRun(8926, 0);
-    expect(usd).toBeGreaterThan(48);
-    expect(usd).toBeLessThan(50);
-  });
-
-  it("🔴 is a MEAN and can be exceeded — it is not a ceiling", () => {
-    // 🔑 A MISS costs more than a hit, the opposite of what "worst-case"
-    // invites you to assume: a verified row stops once a candidate is proven, a
-    // not-found row asks all it may. So the per-row figure is BELOW what one
-    // look-up can spend: the estimate is exceedable by construction.
-    const perRow = COST.requestsPerItemDerivedIdentity;
-    const { requests } = estimateRun(3, 0);
-    expect(requests).toBeCloseTo(perRow * 3, 5);
-    expect(PER_LOOK_UP.searches + PER_LOOK_UP.pages).toBeGreaterThan(perRow);
-
-    // And the constant is fractional, which is what makes it a mean at all.
-    expect(Number.isInteger(perRow)).toBe(false);
+    expect(estimateRun(8926, 5).usd).toBeCloseTo(44.63, 5);
+    expect(estimateRun(8926, 0.5)).toEqual({ requests: 4463, usd: 4.463 });
   });
 
   it("estimates zero for an empty list rather than dividing by zero", () => {
-    expect(estimateRun(0, 0)).toEqual({ requests: 0, usd: 0 });
+    expect(estimateRun(0, 5)).toEqual({ requests: 0, usd: 0 });
   });
 
   it("⚠️ the money rate is unvalidated, and the constant says so", () => {

@@ -20,7 +20,7 @@
     "sellerName": null,
     "imageUrl": null,
     "retailerBarcode": "649532609635",
-    "score": 39,
+    "score": 41,
     "unverifiableReason": null
    },
    "alternatives": [],
@@ -37,19 +37,37 @@
     "corroboratedBy": []
    },
    "queriesTried": [
-    "CyberPower CP1350PFCLCD"
+    "CyberPower CP1350PFCLCD",
+    "CP1350PFCLCD",
+    "CyberPower 60963",
+    "CyberPower 1350VA"
    ],
    "requests": 0,
    "queryTrail": [
     {
      "query": "CyberPower CP1350PFCLCD",
      "candidateCount": 1
+    },
+    {
+     "query": "CP1350PFCLCD",
+     "candidateCount": 0
+    },
+    {
+     "query": "CyberPower 60963",
+     "candidateCount": 0
+    },
+    {
+     "query": "CyberPower 1350VA",
+     "candidateCount": 0
     }
    ]
   },
   "asked": [
    "https://www.google.com/search?q=%22649532609635%22",
    "https://www.newegg.com/p/pl?d=CyberPower%20CP1350PFCLCD",
+   "https://www.newegg.com/p/pl?d=CP1350PFCLCD",
+   "https://www.newegg.com/p/pl?d=CyberPower%2060963",
+   "https://www.newegg.com/p/pl?d=CyberPower%201350VA",
    "https://www.newegg.com/cyberpower-cp1350pfclcd-nema-5-15r/p/N82E16842102133"
   ]
  },
@@ -250,7 +268,7 @@
     "sellerName": "NothingButSavings",
     "imageUrl": null,
     "retailerBarcode": "085854213196",
-    "score": 25,
+    "score": 27,
     "unverifiableReason": null
    },
    "alternatives": [],
@@ -268,7 +286,9 @@
    },
    "queriesTried": [
     "Case DCB-306",
-    "DCB-306"
+    "DCB-306",
+    "Case 21319",
+    "Case DCB306K"
    ],
    "requests": 0,
    "queryTrail": [
@@ -279,6 +299,14 @@
     {
      "query": "DCB-306",
      "candidateCount": 1
+    },
+    {
+     "query": "Case 21319",
+     "candidateCount": 0
+    },
+    {
+     "query": "Case DCB306K",
+     "candidateCount": 0
     }
    ]
   },
@@ -286,6 +314,8 @@
    "https://www.google.com/search?q=%22085854213196%22",
    "https://www.newegg.com/p/pl?d=Case%20DCB-306",
    "https://www.newegg.com/p/pl?d=DCB-306",
+   "https://www.newegg.com/p/pl?d=Case%2021319",
+   "https://www.newegg.com/p/pl?d=Case%20DCB306K",
    "https://www.newegg.com/p/0Z2-0025-00006"
   ]
  },
@@ -310,7 +340,7 @@
     "sellerName": "NothingButSavings",
     "imageUrl": null,
     "retailerBarcode": "035286302050",
-    "score": 26,
+    "score": 34,
     "unverifiableReason": null
    },
    "alternatives": [],
@@ -329,7 +359,8 @@
    "queriesTried": [
     "Allsop 120240127-M",
     "120240127-M",
-    "Allsop 30205"
+    "Allsop 30205",
+    "Allsop Memory Foam Wrist Black"
    ],
    "requests": 0,
    "queryTrail": [
@@ -344,6 +375,10 @@
     {
      "query": "Allsop 30205",
      "candidateCount": 2
+    },
+    {
+     "query": "Allsop Memory Foam Wrist Black",
+     "candidateCount": 0
     }
    ]
   },
@@ -352,6 +387,7 @@
    "https://www.newegg.com/p/pl?d=Allsop%20120240127-M",
    "https://www.newegg.com/p/pl?d=120240127-M",
    "https://www.newegg.com/p/pl?d=Allsop%2030205",
+   "https://www.newegg.com/p/pl?d=Allsop%20Memory%20Foam%20Wrist%20Black",
    "https://www.newegg.com/allsop-30205/p/2RC-0089-00007"
   ]
  },
@@ -565,7 +601,7 @@
   "resolution": {
    "barcode": "710931505184",
    "clientSku": "",
-   "candidatesSeen": 9,
+   "candidatesSeen": 45,
    "probes": 1,
    "match": {
     "itemId": "N82E16833156419",
@@ -580,7 +616,7 @@
     "sellerName": "NothingButSavings",
     "imageUrl": null,
     "retailerBarcode": "710931505184",
-    "score": 36,
+    "score": 48,
     "unverifiableReason": null
    },
    "alternatives": [
@@ -596,7 +632,7 @@
      "sellerName": "Tech Provisions",
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 24,
+     "score": 36,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     },
     {
@@ -611,7 +647,7 @@
      "sellerName": "B-IN Electronics",
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 18,
+     "score": 30,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     },
     {
@@ -626,7 +662,7 @@
      "sellerName": "Zeorillniky",
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 18,
+     "score": 30,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     },
     {
@@ -641,7 +677,7 @@
      "sellerName": "ElectroVille",
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 18,
+     "score": 30,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     },
     {
@@ -656,7 +692,7 @@
      "sellerName": "E-Transit Limited",
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 18,
+     "score": 30,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     }
    ],
@@ -673,19 +709,37 @@
     "corroboratedBy": []
    },
    "queriesTried": [
-    "TPE-TG44G"
+    "TPE-TG44G",
+    "TG44G",
+    "8-PORT",
+    "Port Gig PoE GREENnet Swtch TPE-TG44g"
    ],
    "requests": 0,
    "queryTrail": [
     {
      "query": "TPE-TG44G",
      "candidateCount": 9
+    },
+    {
+     "query": "TG44G",
+     "candidateCount": 0
+    },
+    {
+     "query": "8-PORT",
+     "candidateCount": 36
+    },
+    {
+     "query": "Port Gig PoE GREENnet Swtch TPE-TG44g",
+     "candidateCount": 0
     }
    ]
   },
   "asked": [
    "https://www.google.com/search?q=%22710931505184%22",
    "https://www.newegg.com/p/pl?d=TPE-TG44G",
+   "https://www.newegg.com/p/pl?d=TG44G",
+   "https://www.newegg.com/p/pl?d=8-PORT",
+   "https://www.newegg.com/p/pl?d=Port%20Gig%20PoE%20GREENnet%20Swtch%20TPE-TG44g",
    "https://www.newegg.com/trendnet-tpe-tg44g-4-x-gigabit-4-x-gigabit-poe-port/p/N82E16833156419"
   ]
  },
@@ -710,7 +764,7 @@
     "sellerName": "Computer Headquarters",
     "imageUrl": null,
     "retailerBarcode": null,
-    "score": 30,
+    "score": 32,
     "unverifiableReason": null
    },
    "alternatives": [],
@@ -727,13 +781,28 @@
     "corroboratedBy": []
    },
    "queriesTried": [
-    "Cooler N200"
+    "Cooler N200",
+    "N200",
+    "Cooler 02186",
+    "Cooler NSE-200-KKN1"
    ],
    "requests": 0,
    "queryTrail": [
     {
      "query": "Cooler N200",
      "candidateCount": 16
+    },
+    {
+     "query": "N200",
+     "candidateCount": 0
+    },
+    {
+     "query": "Cooler 02186",
+     "candidateCount": 0
+    },
+    {
+     "query": "Cooler NSE-200-KKN1",
+     "candidateCount": 0
     }
    ],
    "stoppedAtLimit": true,
@@ -742,6 +811,9 @@
   "asked": [
    "https://www.google.com/search?q=%22884102021862%22",
    "https://www.newegg.com/p/pl?d=Cooler%20N200",
+   "https://www.newegg.com/p/pl?d=N200",
+   "https://www.newegg.com/p/pl?d=Cooler%2002186",
+   "https://www.newegg.com/p/pl?d=Cooler%20NSE-200-KKN1",
    "https://www.newegg.com/cooler-master-micro-atx-cases-computer-cases-atx-form-black/p/2AM-000W-003D7",
    "https://www.newegg.com/p/2S7-09HN-02673",
    "https://www.newegg.com/p/0SS-0236-00AZ0",
@@ -1086,7 +1158,9 @@
    },
    "queriesTried": [
     "SanDisk 64GB",
-    "64GB"
+    "64GB",
+    "SanDisk 10218",
+    "SanDisk SDCZ48-064G-A46"
    ],
    "requests": 0,
    "queryTrail": [
@@ -1097,6 +1171,14 @@
     {
      "query": "64GB",
      "candidateCount": 36
+    },
+    {
+     "query": "SanDisk 10218",
+     "candidateCount": 0
+    },
+    {
+     "query": "SanDisk SDCZ48-064G-A46",
+     "candidateCount": 0
     }
    ],
    "stoppedAtLimit": true,
@@ -1106,6 +1188,8 @@
    "https://www.google.com/search?q=%22619659102180%22",
    "https://www.newegg.com/p/pl?d=SanDisk%2064GB",
    "https://www.newegg.com/p/pl?d=64GB",
+   "https://www.newegg.com/p/pl?d=SanDisk%2010218",
+   "https://www.newegg.com/p/pl?d=SanDisk%20SDCZ48-064G-A46",
    "https://www.newegg.com/sandisk-ultra-fit-64gb-usb-3-1-gen-1-black/p/N82E16820173395",
    "https://www.newegg.com/sandisk-ultra-64gb-usb-3-0/p/N82E16820171980",
    "https://www.newegg.com/sandisk-ultra-64gb-usb-3-1-gen-1-black/p/N82E16820173419",
@@ -1263,7 +1347,7 @@
     "sellerName": "BeachAudio",
     "imageUrl": null,
     "retailerBarcode": "747464127859",
-    "score": 30,
+    "score": 32,
     "unverifiableReason": null
    },
    "alternatives": [
@@ -1356,19 +1440,37 @@
     "corroboratedBy": []
    },
    "queriesTried": [
-    "Buffalo 1-BAY"
+    "Buffalo 1-BAY",
+    "1-BAY",
+    "Buffalo 12785",
+    "Buffalo LS210D0201"
    ],
    "requests": 0,
    "queryTrail": [
     {
      "query": "Buffalo 1-BAY",
      "candidateCount": 36
+    },
+    {
+     "query": "1-BAY",
+     "candidateCount": 0
+    },
+    {
+     "query": "Buffalo 12785",
+     "candidateCount": 0
+    },
+    {
+     "query": "Buffalo LS210D0201",
+     "candidateCount": 0
     }
    ]
   },
   "asked": [
    "https://www.google.com/search?q=%22747464127859%22",
    "https://www.newegg.com/p/pl?d=Buffalo%201-BAY",
+   "https://www.newegg.com/p/pl?d=1-BAY",
+   "https://www.newegg.com/p/pl?d=Buffalo%2012785",
+   "https://www.newegg.com/p/pl?d=Buffalo%20LS210D0201",
    "https://www.newegg.com/buffalo-ls210d0201/p/N82E16822165589"
   ]
  },
@@ -1378,7 +1480,7 @@
   "resolution": {
    "barcode": "747464127873",
    "clientSku": "",
-   "candidatesSeen": 2,
+   "candidatesSeen": 38,
    "probes": 1,
    "match": {
     "itemId": "N82E16822165591",
@@ -1393,23 +1495,83 @@
     "sellerName": null,
     "imageUrl": null,
     "retailerBarcode": "747464127873",
-    "score": 33,
+    "score": 35,
     "unverifiableReason": null
    },
    "alternatives": [
     {
-     "itemId": "14R-02A5-06Y48",
-     "url": "https://www.newegg.com/p/14R-02A5-06Y48",
-     "title": "ABLEGRID AC Adapter for Buffalo LinkStation 210 LS210D0201 LS210D0301 LS210D0401 Switching Power Supply Cord Wall Home Battery Charger Mains PSU AC 100-240V, 50/60Hz",
-     "brand": "ABLEGRID",
-     "model": "480C9AD7C4",
-     "priceCents": 1249,
+     "itemId": "14P-001P-000C9",
+     "url": "https://www.newegg.com/buffalo-ls210d0601-1-bay-dual-issue-arm-800mhz-processor-processor-6tb/p/14P-001P-000C9",
+     "title": "BUFFALO LinkStation 210 1-Bay Personal Cloud Network Storage 6TB (1x6TB) with Hard Drives Included",
+     "brand": "Buffalo Technology",
+     "model": "LS210D0601",
+     "priceCents": 23498,
      "inStock": true,
-     "isFirstParty": false,
-     "sellerName": "AbleGrid® Brand",
+     "isFirstParty": true,
+     "sellerName": null,
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 10,
+     "score": 25,
+     "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
+    },
+    {
+     "itemId": "N82E16822165589",
+     "url": "https://www.newegg.com/buffalo-ls210d0201/p/N82E16822165589",
+     "title": "BUFFALO LinkStation 210 1-Bay Personal Cloud Network Storage 2TB (1x2TB) with Hard Drives Included",
+     "brand": "Buffalo Technology",
+     "model": "LS210D0201",
+     "priceCents": 18167,
+     "inStock": true,
+     "isFirstParty": false,
+     "sellerName": "BeachAudio",
+     "retailerBarcode": null,
+     "barcodeState": "unprobed",
+     "score": 22,
+     "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
+    },
+    {
+     "itemId": "N82E16822165859",
+     "url": "https://www.newegg.com/buffalo-ls710d0401/p/N82E16822165859",
+     "title": "BUFFALO LinkStation 710 1-Bay Professional Network Storage 4TB (1x4TB) with Hard Drives Included",
+     "brand": "Buffalo Technology",
+     "model": "LS710D0401",
+     "priceCents": 24598,
+     "inStock": true,
+     "isFirstParty": true,
+     "sellerName": null,
+     "retailerBarcode": null,
+     "barcodeState": "unprobed",
+     "score": 13,
+     "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
+    },
+    {
+     "itemId": "N82E16822165860",
+     "url": "https://www.newegg.com/buffalo-ls710d0801/p/N82E16822165860",
+     "title": "BUFFALO LinkStation 710 1-Bay Professional Network Storage 8TB (1x8TB) with Hard Drives Included",
+     "brand": "Buffalo Technology",
+     "model": "LS710D0801",
+     "priceCents": 31899,
+     "inStock": true,
+     "isFirstParty": true,
+     "sellerName": null,
+     "retailerBarcode": null,
+     "barcodeState": "unprobed",
+     "score": 13,
+     "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
+    },
+    {
+     "itemId": "N82E16822165858",
+     "url": "https://www.newegg.com/buffalo-ls710d0201/p/N82E16822165858",
+     "title": "BUFFALO LinkStation 710 1-Bay Professional Network Storage 2TB (1X2TB) with Hard Drives Included",
+     "brand": "Buffalo Technology",
+     "model": "LS710D0201",
+     "priceCents": 23099,
+     "inStock": true,
+     "isFirstParty": true,
+     "sellerName": null,
+     "retailerBarcode": null,
+     "barcodeState": "unprobed",
+     "score": 13,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     }
    ],
@@ -1426,19 +1588,37 @@
     "corroboratedBy": []
    },
    "queriesTried": [
-    "Buffalo LS210D0401"
+    "Buffalo LS210D0401",
+    "LS210D0401",
+    "Buffalo 12787",
+    "Buffalo 1-BAY"
    ],
    "requests": 0,
    "queryTrail": [
     {
      "query": "Buffalo LS210D0401",
      "candidateCount": 2
+    },
+    {
+     "query": "LS210D0401",
+     "candidateCount": 0
+    },
+    {
+     "query": "Buffalo 12787",
+     "candidateCount": 0
+    },
+    {
+     "query": "Buffalo 1-BAY",
+     "candidateCount": 36
     }
    ]
   },
   "asked": [
    "https://www.google.com/search?q=%22747464127873%22",
    "https://www.newegg.com/p/pl?d=Buffalo%20LS210D0401",
+   "https://www.newegg.com/p/pl?d=LS210D0401",
+   "https://www.newegg.com/p/pl?d=Buffalo%2012787",
+   "https://www.newegg.com/p/pl?d=Buffalo%201-BAY",
    "https://www.newegg.com/buffalo-ls210d0401/p/N82E16822165591"
   ]
  },
@@ -1463,7 +1643,7 @@
     "sellerName": null,
     "imageUrl": null,
     "retailerBarcode": "747464128634",
-    "score": 33,
+    "score": 35,
     "unverifiableReason": null
    },
    "alternatives": [
@@ -1479,7 +1659,7 @@
      "sellerName": null,
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 23,
+     "score": 25,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     }
    ],
@@ -1496,19 +1676,37 @@
     "corroboratedBy": []
    },
    "queriesTried": [
-    "Buffalo LS220D0402"
+    "Buffalo LS220D0402",
+    "LS220D0402",
+    "Buffalo 12863",
+    "Buffalo 2-BAY"
    ],
    "requests": 0,
    "queryTrail": [
     {
      "query": "Buffalo LS220D0402",
      "candidateCount": 2
+    },
+    {
+     "query": "LS220D0402",
+     "candidateCount": 0
+    },
+    {
+     "query": "Buffalo 12863",
+     "candidateCount": 0
+    },
+    {
+     "query": "Buffalo 2-BAY",
+     "candidateCount": 0
     }
    ]
   },
   "asked": [
    "https://www.google.com/search?q=%22747464128634%22",
    "https://www.newegg.com/p/pl?d=Buffalo%20LS220D0402",
+   "https://www.newegg.com/p/pl?d=LS220D0402",
+   "https://www.newegg.com/p/pl?d=Buffalo%2012863",
+   "https://www.newegg.com/p/pl?d=Buffalo%202-BAY",
    "https://www.newegg.com/buffalo-ls220d0402/p/N82E16822165596"
   ]
  },
@@ -1541,7 +1739,7 @@
     "sellerName": null,
     "imageUrl": null,
     "retailerBarcode": "747464128658",
-    "score": 33,
+    "score": 35,
     "unverifiableReason": null
    },
    "alternatives": [
@@ -1557,7 +1755,7 @@
      "sellerName": null,
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 23,
+     "score": 25,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     }
    ],
@@ -1574,19 +1772,37 @@
     "corroboratedBy": []
    },
    "queriesTried": [
-    "Buffalo LS220D0802"
+    "Buffalo LS220D0802",
+    "LS220D0802",
+    "Buffalo 12865",
+    "Buffalo 2-BAY"
    ],
    "requests": 0,
    "queryTrail": [
     {
      "query": "Buffalo LS220D0802",
      "candidateCount": 2
+    },
+    {
+     "query": "LS220D0802",
+     "candidateCount": 0
+    },
+    {
+     "query": "Buffalo 12865",
+     "candidateCount": 0
+    },
+    {
+     "query": "Buffalo 2-BAY",
+     "candidateCount": 0
     }
    ]
   },
   "asked": [
    "https://www.google.com/search?q=%22747464128658%22",
    "https://www.newegg.com/p/pl?d=Buffalo%20LS220D0802",
+   "https://www.newegg.com/p/pl?d=LS220D0802",
+   "https://www.newegg.com/p/pl?d=Buffalo%2012865",
+   "https://www.newegg.com/p/pl?d=Buffalo%202-BAY",
    "https://www.newegg.com/buffalo-ls220d0802/p/N82E16822165598"
   ]
  },
@@ -1611,7 +1827,7 @@
     "sellerName": "BeachAudio",
     "imageUrl": null,
     "retailerBarcode": "021299187203",
-    "score": 31,
+    "score": 35,
     "unverifiableReason": null
    },
    "alternatives": [],
@@ -1628,19 +1844,37 @@
     "corroboratedBy": []
    },
    "queriesTried": [
-    "KEB6IK"
+    "KEB6IK",
+    "KEB6I",
+    "KOSS-6261218-EARBUD",
+    "KOSS"
    ],
    "requests": 0,
    "queryTrail": [
     {
      "query": "KEB6IK",
      "candidateCount": 1
+    },
+    {
+     "query": "KEB6I",
+     "candidateCount": 0
+    },
+    {
+     "query": "KOSS-6261218-EARBUD",
+     "candidateCount": 0
+    },
+    {
+     "query": "KOSS",
+     "candidateCount": 0
     }
    ]
   },
   "asked": [
    "https://www.google.com/search?q=%22021299187203%22",
    "https://www.newegg.com/p/pl?d=KEB6IK",
+   "https://www.newegg.com/p/pl?d=KEB6I",
+   "https://www.newegg.com/p/pl?d=KOSS-6261218-EARBUD",
+   "https://www.newegg.com/p/pl?d=KOSS",
    "https://www.newegg.com/black-koss-keb6ik-earbud/p/N82E16826263223"
   ]
  },
@@ -1650,7 +1884,7 @@
   "resolution": {
    "barcode": "606449070156",
    "clientSku": "",
-   "candidatesSeen": 36,
+   "candidatesSeen": 72,
    "probes": 1,
    "match": {
     "itemId": "12K-008X-00026",
@@ -1665,7 +1899,7 @@
     "sellerName": null,
     "imageUrl": null,
     "retailerBarcode": "606449070156",
-    "score": 41,
+    "score": 45,
     "unverifiableReason": null
    },
    "alternatives": [
@@ -1681,7 +1915,7 @@
      "sellerName": null,
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 33,
+     "score": 35,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     },
     {
@@ -1696,7 +1930,7 @@
      "sellerName": null,
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 33,
+     "score": 35,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     },
     {
@@ -1711,7 +1945,7 @@
      "sellerName": null,
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 33,
+     "score": 35,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     },
     {
@@ -1726,7 +1960,7 @@
      "sellerName": null,
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 33,
+     "score": 35,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     },
     {
@@ -1741,7 +1975,7 @@
      "sellerName": null,
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 33,
+     "score": 35,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     }
    ],
@@ -1758,19 +1992,37 @@
     "corroboratedBy": []
    },
    "queriesTried": [
-    "NETGEAR 8-PORT"
+    "NETGEAR 8-PORT",
+    "8-PORT",
+    "NETGEAR 07015",
+    "NETGEAR GS108-400NAS"
    ],
    "requests": 0,
    "queryTrail": [
     {
      "query": "NETGEAR 8-PORT",
      "candidateCount": 36
+    },
+    {
+     "query": "8-PORT",
+     "candidateCount": 36
+    },
+    {
+     "query": "NETGEAR 07015",
+     "candidateCount": 0
+    },
+    {
+     "query": "NETGEAR GS108-400NAS",
+     "candidateCount": 0
     }
    ]
   },
   "asked": [
    "https://www.google.com/search?q=%22606449070156%22",
    "https://www.newegg.com/p/pl?d=NETGEAR%208-PORT",
+   "https://www.newegg.com/p/pl?d=8-PORT",
+   "https://www.newegg.com/p/pl?d=NETGEAR%2007015",
+   "https://www.newegg.com/p/pl?d=NETGEAR%20GS108-400NAS",
    "https://www.newegg.com/netgear-gs108-400nas-8-x-rj45/p/12K-008X-00026"
   ]
  },
@@ -2092,7 +2344,7 @@
     "sellerName": null,
     "imageUrl": null,
     "retailerBarcode": "606449106657",
-    "score": 45,
+    "score": 47,
     "unverifiableReason": null
    },
    "alternatives": [
@@ -2185,19 +2437,37 @@
     "corroboratedBy": []
    },
    "queriesTried": [
-    "NETGEAR AC1900"
+    "NETGEAR AC1900",
+    "AC1900",
+    "NETGEAR 10665",
+    "NETGEAR C7000-100NAS"
    ],
    "requests": 0,
    "queryTrail": [
     {
      "query": "NETGEAR AC1900",
      "candidateCount": 26
+    },
+    {
+     "query": "AC1900",
+     "candidateCount": 0
+    },
+    {
+     "query": "NETGEAR 10665",
+     "candidateCount": 0
+    },
+    {
+     "query": "NETGEAR C7000-100NAS",
+     "candidateCount": 0
     }
    ]
   },
   "asked": [
    "https://www.google.com/search?q=%22606449106657%22",
    "https://www.newegg.com/p/pl?d=NETGEAR%20AC1900",
+   "https://www.newegg.com/p/pl?d=AC1900",
+   "https://www.newegg.com/p/pl?d=NETGEAR%2010665",
+   "https://www.newegg.com/p/pl?d=NETGEAR%20C7000-100NAS",
    "https://www.newegg.com/netgear-c7000-100nas-cable-modem/p/N82E16825124013"
   ]
  },
@@ -2278,7 +2548,7 @@
     "sellerName": "BioStar",
     "imageUrl": null,
     "retailerBarcode": "619659113568",
-    "score": 33,
+    "score": 35,
     "unverifiableReason": null
    },
    "alternatives": [
@@ -2372,7 +2642,9 @@
    },
    "queriesTried": [
     "Sandisk 128GB",
-    "128GB"
+    "128GB",
+    "Sandisk 11355",
+    "Sandisk SDCZ48-128G-A46"
    ],
    "requests": 0,
    "queryTrail": [
@@ -2383,6 +2655,14 @@
     {
      "query": "128GB",
      "candidateCount": 36
+    },
+    {
+     "query": "Sandisk 11355",
+     "candidateCount": 0
+    },
+    {
+     "query": "Sandisk SDCZ48-128G-A46",
+     "candidateCount": 0
     }
    ],
    "stoppedAtLimit": true,
@@ -2392,6 +2672,8 @@
    "https://www.google.com/search?q=%22619659113551%22",
    "https://www.newegg.com/p/pl?d=Sandisk%20128GB",
    "https://www.newegg.com/p/pl?d=128GB",
+   "https://www.newegg.com/p/pl?d=Sandisk%2011355",
+   "https://www.newegg.com/p/pl?d=Sandisk%20SDCZ48-128G-A46",
    "https://www.newegg.com/sandisk-ultra-128gb-usb-3-0/p/0BD-000B-002P0",
    "https://www.newegg.com/sandisk-ultra-fit-128gb-usb-3-2-gen-1-black/p/N82E16820173396",
    "https://www.newegg.com/sandisk-ultra-fit-640gb-usb-3-2-gen-1-black/p/N82E16820173573",
@@ -2726,7 +3008,7 @@
   "resolution": {
    "barcode": "619659075538",
    "clientSku": "",
-   "candidatesSeen": 36,
+   "candidatesSeen": 72,
    "probes": 1,
    "match": {
     "itemId": "N82E16820171764",
@@ -2741,7 +3023,7 @@
     "sellerName": "Technology Galaxy",
     "imageUrl": null,
     "retailerBarcode": "0619659075538",
-    "score": 36,
+    "score": 44,
     "unverifiableReason": null
    },
    "alternatives": [
@@ -2757,7 +3039,7 @@
      "sellerName": "3C Expert",
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 28,
+     "score": 36,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     },
     {
@@ -2772,7 +3054,7 @@
      "sellerName": "OEMPCWORLD",
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 28,
+     "score": 36,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     },
     {
@@ -2787,37 +3069,37 @@
      "sellerName": "OEMPCWORLD",
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 28,
+     "score": 36,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     },
     {
-     "itemId": "N82E16820173481",
-     "url": "https://www.newegg.com/sandisk-ultra-dual-drive-luxe-64gb-usb-3-2-gen-1-gray-silver/p/N82E16820173481",
-     "title": "SanDisk 64GB Ultra Dual Drive Luxe USB Type-C Flash Drive (SDDDC4-064G-G46)",
+     "itemId": "0BD-000B-002A4",
+     "url": "https://www.newegg.com/sandisk-16gb-usb-3-0-as-shown/p/0BD-000B-002A4",
+     "title": "SanDisk 16GB 32GB  64GB  Cruzer Ultra 32G SDCZ48  CZ48 USB 3.0 Flash Pen Thumb Drive",
      "brand": "SanDisk",
-     "model": "SDDDC4-064G-G46",
-     "priceCents": 2394,
-     "inStock": true,
-     "isFirstParty": false,
-     "sellerName": "BioStar",
-     "retailerBarcode": null,
-     "barcodeState": "unprobed",
-     "score": 16,
-     "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
-    },
-    {
-     "itemId": "N82E16820173691",
-     "url": "https://www.newegg.com/sandisk-64gb-usb-3-2-gen-1-5-gbps/p/N82E16820173691",
-     "title": "SANDISK Extreme Fit USB-C Flash Drive, up to 300MB/s read speeds, plug-and-stay storage, 64GB, SDCZ530-064G",
-     "brand": "SanDisk",
-     "model": "SDCZ530-064G-G46",
-     "priceCents": 4450,
+     "model": "SD0597300967",
+     "priceCents": 1999,
      "inStock": true,
      "isFirstParty": false,
      "sellerName": "3C Expert",
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 16,
+     "score": 22,
+     "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
+    },
+    {
+     "itemId": "0BD-000B-000V7",
+     "url": "https://www.newegg.com/sandisk-cruzer-blade-64gb-usb-2-0-black-red/p/0BD-000B-000V7",
+     "title": "SanDisk 64GB CRUZER BLADE USB FLASH",
+     "brand": "SanDisk",
+     "model": "SDCZ50-064G-B35",
+     "priceCents": 1725,
+     "inStock": true,
+     "isFirstParty": false,
+     "sellerName": "BioStar",
+     "retailerBarcode": null,
+     "barcodeState": "unprobed",
+     "score": 22,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     }
    ],
@@ -2834,19 +3116,37 @@
     "corroboratedBy": []
    },
    "queriesTried": [
-    "Sandisk 64GB"
+    "Sandisk 64GB",
+    "64GB",
+    "Sandisk 07553",
+    "Sandisk SDCZ60-064G-A46"
    ],
    "requests": 0,
    "queryTrail": [
     {
      "query": "Sandisk 64GB",
      "candidateCount": 36
+    },
+    {
+     "query": "64GB",
+     "candidateCount": 36
+    },
+    {
+     "query": "Sandisk 07553",
+     "candidateCount": 0
+    },
+    {
+     "query": "Sandisk SDCZ60-064G-A46",
+     "candidateCount": 0
     }
    ]
   },
   "asked": [
    "https://www.google.com/search?q=%22619659075538%22",
    "https://www.newegg.com/p/pl?d=Sandisk%2064GB",
+   "https://www.newegg.com/p/pl?d=64GB",
+   "https://www.newegg.com/p/pl?d=Sandisk%2007553",
+   "https://www.newegg.com/p/pl?d=Sandisk%20SDCZ60-064G-A46",
    "https://www.newegg.com/sandisk-cruzer-glide-64gb-usb-2-0/p/N82E16820171764"
   ]
  },
@@ -2871,83 +3171,83 @@
     "sellerName": null,
     "imageUrl": null,
     "retailerBarcode": "848354017011",
-    "score": 31,
+    "score": 41,
     "unverifiableReason": null
    },
    "alternatives": [
     {
-     "itemId": "0RN-00MB-000W4",
-     "url": "https://www.newegg.com/v-color-manta-xfinity-rgb-32gb-2-x-16gb-ddr5-6000-pc5-48000-cas-latency-cl30-memory-desktop-memory-black/p/0RN-00MB-000W4",
-     "title": "V-COLOR Manta XFinity RGB DDR5 32GB (16GBx2) 6000MHz XMP 3.0 & AMD EXPO CL30 1.35V RGB Gaming Desktop Upgrade RAM U-DIMM Memory Module SK Hynix IC - BLACK (TMXFL1660830KWK)",
-     "brand": "V-color",
-     "model": "TMXFL1660830KWK",
-     "priceCents": 41999,
+     "itemId": "N82E16820232907",
+     "url": "https://www.newegg.com/g-skill-ripjaws-v-series-32gb-ddr4-3600-cas-latency-cl16-desktop-memory-black/p/N82E16820232907",
+     "title": "G.SKILL Ripjaws V Series 32GB (2 x 16GB) 288-Pin PC RAM DDR4 3600 (PC4 28800) Desktop Memory Model F4-3600C16D-32GVKC",
+     "brand": "G.SKILL",
+     "model": "F4-3600C16D-32GVKC",
+     "priceCents": 23999,
      "inStock": true,
      "isFirstParty": true,
      "sellerName": null,
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 11,
+     "score": 19,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     },
     {
-     "itemId": "0RN-00MB-000T5",
-     "url": "https://www.newegg.com/v-color-32gb-2-x-16gb-ddr5-6000-pc5-48000-cas-latency-cl30-memory-desktop-memory/p/0RN-00MB-000T5",
-     "title": "V-COLOR Manta XSky DDR5 32GB (2x16GB) 6000MHz CL30 SK Hynix IC RGB Gaming Desktop Memory Module Black, for AMD EXPO TMXSAL1660830KWK",
-     "brand": "V-color",
-     "model": "TMXSAL1660830KWK",
-     "priceCents": 41999,
+     "itemId": "N82E16820232920",
+     "url": "https://www.newegg.com/g-skill-tridentz-rgb-series-32gb-ddr4-3600-cas-latency-cl18-desktop-memory-black/p/N82E16820232920",
+     "title": "G.SKILL TridentZ RGB Series 32GB (2 x 16GB) 288-Pin PC RAM DDR4 3600 (PC4 28800) Desktop Memory Model F4-3600C18D-32GTZR",
+     "brand": "G.SKILL",
+     "model": "F4-3600C18D-32GTZR",
+     "priceCents": 24999,
      "inStock": true,
      "isFirstParty": true,
      "sellerName": null,
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 11,
+     "score": 19,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     },
     {
-     "itemId": "N82E16820982277",
-     "url": "https://www.newegg.com/corsair-vengeance-rgb-32gb-2-x-16gb-ddr5-6000-pc5-48000-cas-latency-cl30-desktop-memory-white/p/N82E16820982277",
-     "title": "CORSAIR Vengeance RGB 32GB (2 x 16GB) 288-Pin PC RAM DDR5 6000 (PC5 48000) Custom Lab Cherry Blossom Desktop Memory Model CMH32GX5M2B6000Z30WCB - White",
-     "brand": "Corsair",
-     "model": "CMH32GX5M2B6000Z30WCB",
-     "priceCents": 59999,
+     "itemId": "N82E16820232928",
+     "url": "https://www.newegg.com/g-skill-ripjaws-v-series-32gb-ddr4-3600-cas-latency-cl18-desktop-memory-black/p/N82E16820232928",
+     "title": "G.SKILL Ripjaws V Series 32GB (2 x 16GB) 288-Pin PC RAM DDR4 3600 (PC4 28800) Desktop Memory Model F4-3600C18D-32GVK",
+     "brand": "G.SKILL",
+     "model": "F4-3600C18D-32GVK",
+     "priceCents": 23999,
      "inStock": true,
      "isFirstParty": true,
      "sellerName": null,
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 11,
+     "score": 19,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     },
     {
-     "itemId": "0RN-00MB-000W3",
-     "url": "https://www.newegg.com/v-color-manta-xfinity-rgb-32gb-2-x-16gb-ddr5-6000-pc5-48000-cas-latency-cl30-memory-desktop-memory-white/p/0RN-00MB-000W3",
-     "title": "V-COLOR Manta XFinity RGB DDR5 32GB (16GBx2) 6000MHz XMP 3.0 & AMD EXPO CL30 1.35V RGB Gaming Desktop Upgrade RAM U-DIMM Memory Module SK Hynix IC - WHITE (TMXFL1660830WWK)",
-     "brand": "V-color",
-     "model": "TMXFL1660830WWK",
-     "priceCents": 41999,
+     "itemId": "N82E16820374351",
+     "url": "https://www.newegg.com/g-skill-trident-z5-rgb-series-32gb-ddr5-6000-cas-latency-cl36-desktop-memory-black/p/N82E16820374351",
+     "title": "G.SKILL Trident Z5 RGB Series 32GB (2 x 16GB) 288-Pin PC RAM DDR5 6000 (PC5 48000) Desktop Memory Model F5-6000J3636F16GX2-TZ5RK",
+     "brand": "G.SKILL",
+     "model": "F5-6000J3636F16GX2-TZ5RK",
+     "priceCents": 51999,
      "inStock": true,
      "isFirstParty": true,
      "sellerName": null,
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 11,
+     "score": 17,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     },
     {
-     "itemId": "N82E16820236570",
-     "url": "https://www.newegg.com/corsair-vengeance-rgb-pro-32gb-ddr4-3200-cas-latency-cl16-desktop-memory-black/p/N82E16820236570",
-     "title": "CORSAIR Vengeance RGB Pro 32GB (2 x 16GB) 288-Pin PC RAM DDR4 3200 (PC4 25600) Desktop Memory Model CMW32GX4M2E3200C16",
-     "brand": "Corsair",
-     "model": "CMW32GX4M2E3200C16",
-     "priceCents": 25999,
+     "itemId": "N82E16820374419",
+     "url": "https://www.newegg.com/g-skill-flare-x5-32gb-ddr5-6000-cas-latency-cl36-desktop-memory-black/p/N82E16820374419",
+     "title": "G.SKILL Flare X5 Series AMD EXPO 32GB (2 x 16GB) 288-Pin PC RAM DDR5 6000 Desktop Memory Model F5-6000J3636F16GX2-FX5",
+     "brand": "G.SKILL",
+     "model": "F5-6000J3636F16GX2-FX5",
+     "priceCents": 47999,
      "inStock": true,
      "isFirstParty": true,
      "sellerName": null,
      "retailerBarcode": null,
      "barcodeState": "unprobed",
-     "score": 11,
+     "score": 17,
      "reasonRankedLower": "its model number is not the client's part number, and the chosen listing's is — its page was never opened, so nothing about its barcode is known"
     }
    ],
@@ -2964,163 +3264,50 @@
     "corroboratedBy": []
    },
    "queriesTried": [
-    "32GB"
+    "32GB",
+    "F4-3200C16D-32GVK",
+    "3200MHZ",
+    "SKILL RipjawsV Series DDR4 RAM XMP"
    ],
    "requests": 0,
    "queryTrail": [
     {
      "query": "32GB",
      "candidateCount": 41
+    },
+    {
+     "query": "F4-3200C16D-32GVK",
+     "candidateCount": 0
+    },
+    {
+     "query": "3200MHZ",
+     "candidateCount": 0
+    },
+    {
+     "query": "SKILL RipjawsV Series DDR4 RAM XMP",
+     "candidateCount": 0
     }
    ]
   },
   "asked": [
    "https://www.google.com/search?q=%22848354017011%22",
    "https://www.newegg.com/p/pl?d=32GB",
+   "https://www.newegg.com/p/pl?d=F4-3200C16D-32GVK",
+   "https://www.newegg.com/p/pl?d=3200MHZ",
+   "https://www.newegg.com/p/pl?d=SKILL%20RipjawsV%20Series%20DDR4%20RAM%20XMP",
    "https://www.newegg.com/g-skill-ripjaws-v-series-32gb-ddr4-3200-cas-latency-cl16-desktop-memory-black/p/N82E16820232091"
   ]
  },
  {
   "barcode": "619659082321",
-  "kind": "resolved",
+  "kind": "stopped",
   "asked": [
    "https://www.google.com/search?q=%22619659082321%22",
    "https://www.newegg.com/p/pl?d=Sandisk%20128GB",
    "https://www.newegg.com/p/pl?d=128GB",
-   "https://www.newegg.com/sandisk-cruzer-glide-128gb-usb-3-0/p/N82E16820173198",
-   "https://www.newegg.com/sandisk-ultra-flair-128gb-usb-3-0/p/N82E16820173135",
-   "https://www.newegg.com/sandisk-ultra-fit-128gb-usb-3-2-gen-1-black/p/N82E16820173396",
-   "https://www.newegg.com/sandisk-ultra-dual-drive-luxe-128gb-usb-3-2-gen-1-gray-silver/p/N82E16820173482",
-   "https://www.newegg.com/sandisk-ultra-128gb-usb-3-0/p/0BD-000B-002P0"
+   "https://www.newegg.com/p/pl?d=Sandisk%2008232"
   ],
-  "resolution": {
-   "barcode": "619659082321",
-   "clientSku": "",
-   "candidatesSeen": 72,
-   "probes": 5,
-   "match": {
-    "itemId": "N82E16820173198",
-    "url": "https://www.newegg.com/sandisk-cruzer-glide-128gb-usb-3-0/p/N82E16820173198",
-    "title": "SanDisk Cruzer Glide 128GB USB 3.0 Flash Drive 128bit AES Encryption",
-    "brand": "SanDisk",
-    "model": "SDCZ600-128G-G35",
-    "priceCents": 2135,
-    "priceSource": "search_results_page",
-    "inStock": true,
-    "isFirstParty": false,
-    "sellerName": "OEMPCWORLD",
-    "imageUrl": null,
-    "retailerBarcode": "619659115913",
-    "score": 28,
-    "unverifiableReason": null
-   },
-   "alternatives": [
-    {
-     "itemId": "N82E16820173135",
-     "url": "https://www.newegg.com/sandisk-ultra-flair-128gb-usb-3-0/p/N82E16820173135",
-     "title": "SanDisk 128GB Ultra Flair CZ73 USB 3.0 Flash Drive, Speed Up to 150MB/s (SDCZ73-128G-G46)",
-     "brand": "SanDisk",
-     "model": "SDCZ73-128G-G46",
-     "priceCents": 2739,
-     "inStock": true,
-     "isFirstParty": false,
-     "sellerName": "3C Expert",
-     "retailerBarcode": "619659136710",
-     "barcodeState": "disagreed",
-     "score": 16,
-     "reasonRankedLower": "its model number does not share a long prefix with the client's part number — and the barcode it publishes disagrees with the client's"
-    },
-    {
-     "itemId": "N82E16820173396",
-     "url": "https://www.newegg.com/sandisk-ultra-fit-128gb-usb-3-2-gen-1-black/p/N82E16820173396",
-     "title": "Sandisk 128GB Ultra Fit USB 3.1 Flash Drive, Speed Up to 400MB/s (SDCZ430-128G-G46)",
-     "brand": "SanDisk",
-     "model": "SDCZ430-128G-G46",
-     "priceCents": 2658,
-     "inStock": true,
-     "isFirstParty": false,
-     "sellerName": "BioStar",
-     "retailerBarcode": "619659163761",
-     "barcodeState": "disagreed",
-     "score": 16,
-     "reasonRankedLower": "its model number does not share a long prefix with the client's part number — and the barcode it publishes disagrees with the client's"
-    },
-    {
-     "itemId": "N82E16820173482",
-     "url": "https://www.newegg.com/sandisk-ultra-dual-drive-luxe-128gb-usb-3-2-gen-1-gray-silver/p/N82E16820173482",
-     "title": "SanDisk 128GB Ultra Dual Drive Luxe USB Type-C Flash Drive (SDDDC4-128G-G46)",
-     "brand": "SanDisk",
-     "model": "SDDDC4-128G-G46",
-     "priceCents": 3204,
-     "inStock": true,
-     "isFirstParty": false,
-     "sellerName": "BioStar",
-     "retailerBarcode": "619659179069",
-     "barcodeState": "disagreed",
-     "score": 16,
-     "reasonRankedLower": "its model number does not share a long prefix with the client's part number — and the barcode it publishes disagrees with the client's"
-    },
-    {
-     "itemId": "0BD-000B-002P0",
-     "url": "https://www.newegg.com/sandisk-ultra-128gb-usb-3-0/p/0BD-000B-002P0",
-     "title": "SanDisk 128GB Ultra CZ48 USB 3.0 Flash Drive, Speed Up to 130MB/s (SDCZ48-128G-U46)",
-     "brand": "SanDisk",
-     "model": "SDCZ48-128G-U46",
-     "priceCents": 2598,
-     "inStock": true,
-     "isFirstParty": false,
-     "sellerName": "BioStar",
-     "retailerBarcode": "619659113568",
-     "barcodeState": "disagreed",
-     "score": 16,
-     "reasonRankedLower": "its model number does not share a long prefix with the client's part number — and the barcode it publishes disagrees with the client's"
-    },
-    {
-     "itemId": "N82E16820173464",
-     "url": "https://www.newegg.com/sandisk-ultra-dual-drive-go-128gb-usb-3-2-gen-1-black/p/N82E16820173464",
-     "title": "SanDisk 128GB Ultra Dual Drive Go USB Type-C Flash Drive (SDDDC3-128G-G46)",
-     "brand": "SanDisk",
-     "model": "SDDDC3-128G-G46",
-     "priceCents": 3134,
-     "inStock": true,
-     "isFirstParty": false,
-     "sellerName": "BioStar",
-     "retailerBarcode": null,
-     "barcodeState": "unprobed",
-     "score": 16,
-     "reasonRankedLower": "its model number does not share a long prefix with the client's part number — its page was never opened, so nothing about its barcode is known"
-    }
-   ],
-   "failure": null,
-   "searchesUnfetched": 0,
-   "searchesNotResultsPage": 0,
-   "probesUnanswered": 0,
-   "outcome": "unconfirmed",
-   "identity": {
-    "partNumber": "08232",
-    "brand": "Sandisk",
-    "title": "Sandisk 128 GB flash drive",
-    "provenance": "barcode-derived",
-    "corroboratedBy": []
-   },
-   "queriesTried": [
-    "Sandisk 128GB",
-    "128GB"
-   ],
-   "requests": 0,
-   "queryTrail": [
-    {
-     "query": "Sandisk 128GB",
-     "candidateCount": 36
-    },
-    {
-     "query": "128GB",
-     "candidateCount": 36
-    }
-   ],
-   "stoppedAtLimit": true,
-   "brandNotCompared": true
-  }
+  "missing": "https://www.newegg.com/p/pl?d=Sandisk%2008232"
  },
  {
   "barcode": "663296420367",
@@ -3389,7 +3576,7 @@
     "sellerName": null,
     "imageUrl": null,
     "retailerBarcode": "731304329374",
-    "score": 39,
+    "score": 41,
     "unverifiableReason": null
    },
    "alternatives": [
@@ -3422,19 +3609,37 @@
     "corroboratedBy": []
    },
    "queriesTried": [
-    "APC BN450M"
+    "APC BN450M",
+    "BN450M",
+    "APC 32937",
+    "APC 120V"
    ],
    "requests": 0,
    "queryTrail": [
     {
      "query": "APC BN450M",
      "candidateCount": 2
+    },
+    {
+     "query": "BN450M",
+     "candidateCount": 0
+    },
+    {
+     "query": "APC 32937",
+     "candidateCount": 0
+    },
+    {
+     "query": "APC 120V",
+     "candidateCount": 0
     }
    ]
   },
   "asked": [
    "https://www.google.com/search?q=%22731304329374%22",
    "https://www.newegg.com/p/pl?d=APC%20BN450M",
+   "https://www.newegg.com/p/pl?d=BN450M",
+   "https://www.newegg.com/p/pl?d=APC%2032937",
+   "https://www.newegg.com/p/pl?d=APC%20120V",
    "https://www.newegg.com/apc-bn450m-nema-5-15r-nema-5-15r/p/N82E16842301682"
   ]
  },

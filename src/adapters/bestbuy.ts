@@ -1,11 +1,9 @@
 import type {
-  CategoryReading,
+  Competitor,
   ListingPageResult,
-  ListingReader,
   ParsedCandidate,
   ParsedProduct,
   QuerySupport,
-  RetailerAdapter,
 } from "./types.js";
 import { ldJsonBlocks } from "../ld-json.js";
 import { isNotNew } from "../ranking.js";
@@ -583,28 +581,28 @@ const QUERY_SUPPORT: QuerySupport = {
   partNumberPunctuationMatters: false,
 };
 
-export const bestbuyAdapter: RetailerAdapter & ListingReader & CategoryReading =
-  {
-    slug: "bestbuy",
-    querySupport: QUERY_SUPPORT,
-    // Jody's politeness rule of two to four pages at once, at its top: the
-    // registry's figure arrives with the job and wins over this.
-    pacing: { pagesAtOnce: 4 },
-    // A delivered page took one to three minutes, and about a third of attempts
-    // failed inside the vendor; 150 s per attempt is what the investigation ran.
-    fetchProfile: { country: "us", timeoutMs: 150_000 },
-    // It answers a search, so its candidates come from searching.
-    productIndex: null,
-    buildSearchUrl: (query) =>
-      `https://www.bestbuy.com/site/searchpage.jsp?st=${encodeURIComponent(query)}`,
-    parseSearchResults,
-    isLookAlikesOnly,
-    parseProductPage,
-    hosts: ["www.bestbuy.com", "bestbuy.com"],
-    readListingPage,
-    // 🔴 **No category reads.** A category page hydrates only its first few
-    // cards: the committed Wireless & Bluetooth Mice page states 947 products
-    // and carries 4 readable listings (`bestbuy-category-sponsored`). A read of
-    // it would report a handful of prices for a page of 18 products.
-    categoryReader: null,
-  };
+export const bestbuyAdapter: Competitor = {
+  slug: "bestbuy",
+  querySupport: QUERY_SUPPORT,
+  // Jody's politeness rule of two to four pages at once, at its top: the
+  // registry's figure arrives with the job and wins over this.
+  pacing: { pagesAtOnce: 4 },
+  requestsPerProduct: 3.28,
+  // A delivered page took one to three minutes, and about a third of attempts
+  // failed inside the vendor; 150 s per attempt is what the investigation ran.
+  fetchProfile: { country: "us", timeoutMs: 150_000 },
+  // It answers a search, so its candidates come from searching.
+  productIndex: null,
+  buildSearchUrl: (query) =>
+    `https://www.bestbuy.com/site/searchpage.jsp?st=${encodeURIComponent(query)}`,
+  parseSearchResults,
+  isLookAlikesOnly,
+  parseProductPage,
+  hosts: ["www.bestbuy.com", "bestbuy.com"],
+  readListingPage,
+  // 🔴 **No category reads.** A category page hydrates only its first few
+  // cards: the committed Wireless & Bluetooth Mice page states 947 products
+  // and carries 4 readable listings (`bestbuy-category-sponsored`). A read of
+  // it would report a handful of prices for a page of 18 products.
+  categoryReader: null,
+};

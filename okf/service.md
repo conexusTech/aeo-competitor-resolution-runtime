@@ -207,11 +207,16 @@ store: a search of it, the search-engine look-up, the client's catalogue page. W
 past the limit is "past the limit", never "failed": not asked, so not a failure, not on
 the trail, and no reason for a second try. The finding says so in `stoppedAtLimit`.
 Outside it are the vendor's repeats of one page (three attempts), the one second try of a
-failed item, which is a look-up of its own, and Costco's index, once a run. So an item
-costs at most 12 pages, 20 at Newegg, times those attempts.
+failed item, which is a look-up of its own, Costco's index, once a run, and the page kept
+as evidence of a finding (`Capturer`), one request more where it is a picture. So an item
+costs at most 12 pages, 20 at Newegg, and one for that picture, times those attempts.
+Evidence is never bought of a listing the limit left unopened. That one goes to a person
+with no barcode, price or stock: a search result can show a used copy as new. A run is
+announced at its store's own mean, `requestsPerProduct`: 5.01 at Newegg, 3.51 at Amazon,
+3.28 at Best Buy, 2.72 at B&H and 0.67 at Costco for one look-up.
 
-🔑 **Every field of the seam is required** but four,
-`barcodeAnswersMayBeUnrelated`, `marketplaceCodesMayBeTheSellers` (Newegg's
+🔑 **Every field of the seam is required** but five,
+`barcodeAnswersMayBeUnrelated`, `partNumberAnswersMayBeUnrelated` (Newegg's only, below), `marketplaceCodesMayBeTheSellers` (Newegg's
 only: a marketplace listing's model and barcode may be its seller's own),
 `isLookAlikesOnly` (Best Buy's only, below) and `pacing.perLookUp` (Newegg's only),
 each absent where it is not so. The next adapter must
@@ -333,7 +338,7 @@ by the barcode this retailer's own page publishes; nothing else they find reache
 client's own path, which then runs with what the look-up's limit has left, and buys none
 of their pages again. Only where that path does not find the item do they count again: a second-hand
 listing whose page publishes the barcode is the item, with no price, once no new
-listing's page is left unread; a search or page that went unanswered makes a miss a
+listing's page is left unread or, until the second try, unopened; a search or page that went unanswered makes a miss a
 failure; and a listing of the item's brand stating a known part number, with no barcode
 published, goes to a person.
 Absent or `null` means nothing is known. A finding proven on Amazon carries the
@@ -343,6 +348,9 @@ model its page states, which is where the next store's known part number comes f
 236 such pages held products when asked at another address (2026-12-25). Those re-asks
 were over half of its requests, so they are gone (`resolution-keeps-to-the-request-limit`),
 the empty answer is taken as one, and its five searches go to five different questions.
+It also fills a page with other makers' products for any number, so only a listing of the
+client's brand and part number ends its plan sooner, and the client's name is asked before
+the number the barcode gives (`partNumberAnswersMayBeUnrelated`).
 
 **Its part numbers are asked without their punctuation.** A Newegg seller can list
 `SDCZ73-512G-A46` as `SDCZ73512GA46`, which the first does not find. So where nothing
@@ -553,9 +561,9 @@ carried.
   barcode. So a first-party listing outranks a marketplace one for probing: a
   first-party match is strong evidence while a marketplace mismatch is weak.
 - ⚠️ **The cost rate has never been checked against an invoice.** The run meter
-  prices requests at $1 per 1,000, measured at 4.70 requests per row without a
-  manufacturer part number — about $42 for a full 8,926-row list. Treat it as an
-  estimate, never as a price.
+  prices requests at $1 per 1,000 — about $45 for a full 8,926-row list at
+  Newegg, and $6 at Costco (`requestsPerProduct`). Treat it as an estimate, never
+  as a price.
 - **41.5% verified is a sample of 53 rows** — 0.6% of the one real client file.
 
 ## Layout

@@ -213,13 +213,13 @@ them changes answer; the replay reproduces every row exactly.
 
 #### Scenario: What a run will cost is stated before it starts, and never as a price
 
-- GIVEN a list where some items have a part number and some do not
+- GIVEN a list for one competitor
 - WHEN the run is estimated
-- THEN the two paths are priced at their separately measured request rates
+- THEN each product is priced at the requests measured for that competitor, never at another's
 - AND an empty list estimates zero rather than dividing by zero
 - AND the money figure is labelled an estimate wherever it is reported
 
-**Checked by:** resolution-estimate-branches-per-item, resolution-estimate-zero-for-empty, resolution-money-rate-is-unvalidated
+**Checked by:** resolution-estimate-per-store, resolution-estimate-zero-for-empty, resolution-money-rate-is-unvalidated
 
 #### Scenario: The parsers work against the retailer's real markup
 
@@ -646,7 +646,7 @@ terms forbid this use.
 - AND where its page cannot be read, the client's other words are still asked, and a new listing they find that agrees is proven
 - AND where they find none, the item is a failure that the run's retry asks for again, and stays one if it still cannot be read
 - AND likewise where one of the client's own searches went unanswered: the refurbished listing is not proven, and the retry asks again
-- AND where the refurbished listing took the last page the look-up had and a new one found by the item's other searches is unopened, the item fails once: the run's second try opens the new one
+- AND where the look-up's limit left a new listing found by the item's own searches unopened, whichever search found the refurbished one, the item fails once: the run's second try opens the new one, and opens again neither the refurbished one nor any it read another barcode on
 - AND where every new listing the item had pages for was read and none agrees, the refurbished listing is proven, with no price
 - AND where neither is proven, the listing sent to a person is chosen as before, whatever order the pages were opened in
 
@@ -1033,11 +1033,12 @@ the largest, about 3 MB.
 - WHEN it is resolved
 - THEN it never makes a search or opens a product page past those, whatever is left to ask: a search of the store, the search-engine look-up and the client's own catalogue page are each a search
 - AND what is past the limit was not asked: never a failure, and never among the searches reported
-- AND a listing found and not proven goes to a person as before, and so does the best one where the limit left it unopened, with its barcode unknown
+- AND a listing found and not proven goes to a person as before, and so does the best one where the limit left it unopened, with its barcode unknown and no price or stock figure, because a search result can show a used copy as new
 - AND where one of its pages went unread, that one waits for the run's second try, as any unread page does
-- AND the vendor's repeats of one page, the one second try of a failed item, which is a look-up of its own, and Costco's product list, read once a run, are outside the limit
+- AND the second try opens no listing whose page the run already read under another barcode
+- AND the vendor's repeats of one page, the one second try of a failed item, which is a look-up of its own, Costco's product list, read once a run, and the page kept as evidence of a finding are outside the limit
 
-**Checked by:** resolution-limit-holds, resolution-limit-keeps-proven
+**Checked by:** resolution-limit-holds, resolution-limit-keeps-proven, resolution-unopened-has-no-price
 
 #### Scenario: A finding says that the limit ended its look-up
 - GIVEN an item nothing proved
@@ -1050,9 +1051,9 @@ the largest, about 3 MB.
 
 #### Scenario: A finding for a person says that the brands were not compared
 - GIVEN a listing offered to a person
-- WHEN the client's list gives no brand for the item, or the listing states none ("Generic" is none)
+- WHEN the client's list gives no brand for the item, or the listing states none ("Generic" is none) and its title does not begin with the client's
 - THEN the finding says the two were not compared
-- AND a proven one, a miss, and one where both name a brand never say so
+- AND a proven one, a miss, and one where they were compared never say so
 
 **Checked by:** resolution-says-brands-were-not-compared
 
@@ -1063,6 +1064,17 @@ the largest, about 3 MB.
 - AND its home page, given in place of an answer, is still no answer, and the run's second try asks again
 
 **Checked by:** resolution-newegg-asks-once
+
+#### Scenario: Every search planned at Newegg is asked until a listing is the item's brand and part number
+- GIVEN an item whose first searches at Newegg came back as full pages of other products
+- WHEN the item is resolved
+- THEN the searches planned for it are still asked, as far as its five go: the client's part number, the client's name, then the number its barcode gives
+- AND the product any one of them finds is proven
+- AND only a listing of the client's brand whose model is exactly one of the item's part numbers ends the plan sooner: never another brand's with the same number, nor any where the client gave no brand, nor how many listings came back, nor a model holding some of the barcode's digits
+- AND where other stores proved two part numbers, the client's name takes the fifth search, not the number its barcode gives
+- AND at every other store the plan ends, and is ordered, as before
+
+**Checked by:** resolution-newegg-asks-its-whole-plan
 
 ⚠️ Newegg's "0 items" can be wrong: 101 of 236 such pages held products when asked
 at another address (2026-12-25). Asking again was over half of its requests, so the

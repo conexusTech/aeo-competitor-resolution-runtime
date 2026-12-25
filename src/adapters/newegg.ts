@@ -15,14 +15,12 @@ import type {
   CategoryCard,
   CategoryPageResult,
   CategoryReader,
-  CategoryReading,
+  Competitor,
   ListingCategory,
   ListingPageResult,
-  ListingReader,
   ParsedCandidate,
   ParsedProduct,
   QuerySupport,
-  RetailerAdapter,
 } from "./types.js";
 import type { PerLookUp } from "../look-up-limit.js";
 import { isNotNew } from "../ranking.js";
@@ -59,6 +57,7 @@ const QUERY_SUPPORT: QuerySupport = {
   marketplaceCodesMayBeTheSellers: true,
   partNumberNeedsBrand: false,
   partNumberPunctuationMatters: true,
+  partNumberAnswersMayBeUnrelated: true,
 };
 
 interface InitialState {
@@ -637,22 +636,22 @@ export const neweggCategoryReader: CategoryReader = {
  */
 export const NEWEGG_PER_LOOK_UP: PerLookUp = { searches: 5, pages: 5 };
 
-export const neweggAdapter: RetailerAdapter & ListingReader & CategoryReading =
-  {
-    slug: "newegg",
-    querySupport: QUERY_SUPPORT,
-    // Three, as before the registry carried a figure (the lead, 2026-11-10).
-    pacing: { pagesAtOnce: 3, perLookUp: NEWEGG_PER_LOOK_UP },
-    // From the US, or another country's shop can answer: see `foreignShop`. The
-    // wait is the vendor's own.
-    fetchProfile: { country: "us", timeoutMs: null },
-    // It answers a search, so its candidates come from searching.
-    productIndex: null,
-    buildSearchUrl: (query) =>
-      `https://www.newegg.com/p/pl?d=${encodeURIComponent(query)}`,
-    parseSearchResults,
-    parseProductPage,
-    hosts: ["newegg.com", "www.newegg.com"],
-    readListingPage,
-    categoryReader: neweggCategoryReader,
-  };
+export const neweggAdapter: Competitor = {
+  slug: "newegg",
+  querySupport: QUERY_SUPPORT,
+  // Three, as before the registry carried a figure (the lead, 2026-11-10).
+  pacing: { pagesAtOnce: 3, perLookUp: NEWEGG_PER_LOOK_UP },
+  requestsPerProduct: 5.01,
+  // From the US, or another country's shop can answer: see `foreignShop`. The
+  // wait is the vendor's own.
+  fetchProfile: { country: "us", timeoutMs: null },
+  // It answers a search, so its candidates come from searching.
+  productIndex: null,
+  buildSearchUrl: (query) =>
+    `https://www.newegg.com/p/pl?d=${encodeURIComponent(query)}`,
+  parseSearchResults,
+  parseProductPage,
+  hosts: ["newegg.com", "www.newegg.com"],
+  readListingPage,
+  categoryReader: neweggCategoryReader,
+};

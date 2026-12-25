@@ -165,7 +165,14 @@ export class Capturer {
    */
   async offer(resolution: Resolution): Promise<CaptureRecord> {
     const at = (this.deps.now?.() ?? new Date()).toISOString();
-    const url = resolution.match?.url ?? null;
+    const { match, outcome: found, stoppedAtLimit } = resolution;
+    // 🔴 Nor one the look-up's limit left unopened, whose barcode is unknown:
+    // this would buy the page the limit refused, and compare nothing.
+    const neverOpened =
+      stoppedAtLimit === true &&
+      found === "unconfirmed" &&
+      match?.retailerBarcode === null;
+    const url = neverOpened ? null : (match?.url ?? null);
 
     // No chosen page: nothing to be evidence of. Recorded as disabled rather
     // than failed — nothing went wrong.

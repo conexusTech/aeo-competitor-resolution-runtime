@@ -802,41 +802,28 @@ figure and a lie — and coverage is the number this whole product reports.
 
 ---
 
-### Check: resolution-estimate-branches-per-item
+### Check: resolution-estimate-per-store
 
 **Requirement:** What a run will cost is stated before it starts, and never as a price
-**Surface:** `estimateRun`
-**Automated:** `test/run.spec.ts` — "prices the two paths differently", "prices the measured 8,926-row list at the figure on record"
+**Surface:** `estimateRun`, and `requestsPerProduct` of each adapter
+**Automated:** `test/cost-estimate.spec.ts`; `test/run.spec.ts` — "prices a list at its own store's figure"
 
 **Do**
 
 ```bash
-npx vitest run test/run.spec.ts -t "prices"
+npx vitest run test/cost-estimate.spec.ts test/run.spec.ts -t "what a product costs|its own store"
 ```
 
 **Expect**
 
-The with-part-number path prices at `100 × requestsPerItemWithPartNumber` and
-the derived path at `100 × requestsPerItemDerivedIdentity`, with the second
-dearer than the first. The real 8,926-row list prices **between $48 and $50**,
-at Newegg's five searches and five pages a look-up, the largest limit any store has.
+All pass. Each store's figure is recomputed, to two decimals, from what one look-up asks for each
+of 300 Micro Center products there (`test/fixtures/requests-per-product.json`: how many products
+asked how many searches and pages, replayed from pages saved on 2026-12-25; 291 at Best Buy and
+297 at B&H, whose other pages were not saved). None of those counts is past the store's limit
+today, so a limit that changes reddens it.
 
-🔴 **This section carried the literals `200` and `470` and the range `$41–$43`
-until 2026-09-12, and every one of them was stale.** The derived-identity
-constant was corrected from 4.7 to 6.7 on 2026-09-11; `test/run.spec.ts` was
-corrected in the same change and now multiplies the constant instead of
-repeating it — this permanent document was not, so it contradicted both the
-code and the very test it cites. Found by a review pass, not by a gate.
-
-⚠️ **So the figures above are deliberately expressed as the arithmetic rather
-than as numbers.** A literal here is a second copy of the constant, which is
-the defect the constant exists to prevent. The dollar range stays a number
-because it is the thing a rate change must surface — and it is the one figure
-to update, in the same motion, if `usdPer1000Requests` is ever validated
-against an invoice.
-
-A single blended rate would report the same number for any mix of list, which
-is precisely what an operator is asking about.
+⚠️ A mean of one look-up, not a ceiling: the second try of a failed item and a picture kept as
+evidence come on top. One figure for every store, Newegg's, had Costco at seven times its cost.
 
 ---
 
@@ -2697,13 +2684,14 @@ the refurbished one.
 
 **Requirement:** A refurbished listing is proven only where every new one was read and did not agree
 **Surface:** `newFirst`, `secondHandFailure` and `rememberedAgreement` in `src/resolve.ts`; `runList`
-**Automated:** `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts`; `test/known-at-another-store.spec.ts` — "a used listing settles nothing while a search went unanswered"
+**Automated:** `test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts`; `test/known-at-another-store.spec.ts` — "a used listing settles nothing while a search went unanswered"; `test/keeps-to-the-request-limit.spec.ts` — "a used copy settles nothing while a new listing is unopened"
 
 **Do**
 
 ```bash
 npx vitest run test/a-new-listing-is-read-before-a-second-hand-one-is-proven.spec.ts
 npx vitest run test/known-at-another-store.spec.ts -t "while a search went unanswered"
+npx vitest run test/keeps-to-the-request-limit.spec.ts -t "while a new listing is unopened"
 ```
 
 **Expect**
@@ -2722,7 +2710,9 @@ on the new listing with its price, by the run's retry. With the account refused 
 the third request no used listing is filed. With every search answered, a used
 listing alone is still the item, with no price. Another store's words count the same:
 unanswered, they hold back a used listing the client's words prove, and on the retry
-the used one is not lost to new listings of other products. 🔴 Mutations: ignoring
+the used one is not lost to new listings of other products. A used copy found by their part number
+is held back once too while the limit leaves a new listing of the client's own searches unopened:
+the second try opens that one and no page again, and proves it. 🔴 Mutations: ignoring
 unanswered searches, unread pages or a failed identity lookup in `newMayBeUnseen`, or
 remembering a used page without its barcodes, each redden a named test.
 
@@ -4094,7 +4084,8 @@ more to ask and more to open than it may makes exactly three searches and opens 
 pages, five and five at Newegg, Costco's list apart. The client's catalogue page and the
 search-engine look-up are among the searches. What was not asked is no failed search, no unread
 page and not on the trail. A failed item's second try has the same limit again, so an item costs
-12 pages at most, 20 at Newegg. 🔴 Mutations: one page more, one search more, and a page bought
+12 pages at most, 20 at Newegg, and opens no page the first read under another barcode. An item
+nothing says how to search for stays a failure at its limit. 🔴 Mutations: one page more, one search more, and a page bought
 outside the limit each redden a named test.
 
 ---
@@ -4127,9 +4118,30 @@ store, by the searches and pages each proof needed:
 | B&H | 3 and 3 | 117 of 117 | 817 | 150 |
 | Amazon | 3 and 3 | 179 of 183 | 1,053 | 120 |
 | Costco | 3 and 3 | 1 of 1 | 202 | 18 |
-| Newegg | 5 and 5 | 116 of 127 | 1,498 | 113 |
+| Newegg | 5 and 5 | 117 of 127 | 1,504 | 112 |
 
-At four and four Newegg keeps 110 for 1,294 requests, and at three and three 91 for 1,047.
+At four and four Newegg keeps 110 for 1,299 requests, and at three and three 91 for 1,050.
+
+---
+
+### Check: resolution-unopened-has-no-price
+
+**Requirement:** One look-up of a product keeps to its store's limit of requests
+**Surface:** `evidence` in `src/resolve.ts`
+**Automated:** `test/keeps-to-the-request-limit.spec.ts` — "the best listing it never opened goes to a person", "so does one that only looks like the product"
+
+**Do**
+
+```bash
+npx vitest run test/keeps-to-the-request-limit.spec.ts -t "never opened goes to a person|only looks like the product"
+```
+
+**Expect**
+
+Two pass, one for the best listing and one for a listing with only the product's part number in
+its title. Each search result states $10.00 and in stock. The finding carries the listing with its
+barcode, price, price source and stock all null. 🔴 Mutation: the search result's price kept
+reddens both.
 
 ---
 
@@ -4169,8 +4181,8 @@ npx vitest run test/keeps-to-the-request-limit.spec.ts -t "the brands were not c
 **Expect**
 
 All pass. A listing for a person carries `brandNotCompared: true` where the client gave no brand
-or the listing states none. Where both do, and on a proven finding or a miss, there is no such
-field.
+or the listing states none. Where both do, where a listing under no brand has a title that begins
+with the client's, and on a proven finding or a miss, there is no such field.
 
 ---
 
@@ -4191,6 +4203,35 @@ npx vitest run test/keeps-to-the-request-limit.spec.ts -t "Newegg is asked each 
 Two pass. "0 items" from Newegg's strict search costs one request, is reported as 0 listings and
 leaves a miss with no failure. Its home page is no answer: the item fails, for the run's second
 try.
+
+---
+
+### Check: resolution-newegg-asks-its-whole-plan
+
+**Requirement:** Every search planned at Newegg is asked until a listing is the item's brand and part number
+**Surface:** the plan's loop in `resolveItem`, `planSearch` and `hasConclusiveCandidate`
+**Automated:** `test/keeps-to-the-request-limit.spec.ts` — "Newegg's plan is asked until a listing is the item's brand and part number"
+
+**Do**
+
+```bash
+npx vitest run test/keeps-to-the-request-limit.spec.ts -t "Newegg's plan is asked until"
+```
+
+**Expect**
+
+All pass. After two searches answered with 36 or 70 other products each, and after one holding
+another product whose model has four of the barcode's digits, the client's name and the number
+taken from the barcode are still asked, and whichever finds the product proves it. A miss is clean
+with all four on its trail. A listing of the client's brand whose model is the part number ends
+the plan after one. Another maker's with that number does not (SteelSeries's 61606 is also an
+Uttermost lamp), nor one the client gave no brand for, or a dash: the name proves the item. With
+two part numbers from other stores the name is the fifth search. Best Buy still ends its plan past
+60 listings, or at such a model, whoever makes it. 🔴 Mutations: either stop back at Newegg, the
+brand not checked, or the name asked last, each redden a named test.
+
+⚠️ The order was measured on 179 products: the name ahead of the number from the barcode proves one
+more (Koss's KPH7V) and loses none.
 
 ---
 

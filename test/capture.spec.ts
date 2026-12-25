@@ -391,6 +391,53 @@ describe("capturing a resolution's page", () => {
     expect(capturer.spent).toBe(0);
   });
 
+  it("🔴 buys no page of a match the look-up never opened", async () => {
+    // The page its limit refused, whose barcode nobody would then compare.
+    const { capturer, fetcher, upload } = await build();
+    const unopened = { ...otherPage, retailerBarcode: null };
+    const record = await capturer.offer(
+      resolution({
+        match: unopened,
+        outcome: "unconfirmed",
+        stoppedAtLimit: true,
+      }),
+    );
+    expect(record).toMatchObject({
+      state: "skipped_disabled",
+      sourceUrl: null,
+    });
+    expect(fetcher.calls).toEqual([]);
+    expect(upload.sent).toEqual([]);
+    expect(capturer.spent).toBe(0);
+  });
+
+  it("keeps the page of one it asked for: it publishes another barcode, none, or was not read", async () => {
+    const { capturer, fetcher } = await build();
+    await capturer.offer(
+      resolution({
+        match: otherPage,
+        outcome: "unconfirmed",
+        stoppedAtLimit: true,
+      }),
+    );
+    const url = `${otherPage.url}-2`;
+    await capturer.offer(
+      resolution({
+        match: { ...otherPage, url, retailerBarcode: null },
+        outcome: "unconfirmed",
+      }),
+    );
+    const { match } = resolution();
+    await capturer.offer(
+      resolution({
+        match: match && { ...match, retailerBarcode: null },
+        outcome: "unverifiable",
+        stoppedAtLimit: true,
+      }),
+    );
+    expect(fetcher.calls).toHaveLength(3);
+  });
+
   it("captures nothing when the job asked for none", async () => {
     const { capturer, fetcher, upload } = await build({
       policy: CAPTURE_DISABLED,

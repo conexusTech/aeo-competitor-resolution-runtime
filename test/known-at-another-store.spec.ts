@@ -665,16 +665,25 @@ describe("a second-hand listing that agrees, found by what another store states"
     expect(shop.opened()).toEqual(["N1", "USED", "N1"]);
   });
 
-  it("a listing of the client's own words nobody opened does not hold it back", async () => {
-    // As it holds back none that path finds: four no longer sold had its pages.
-    const own = cards(5, "G", { model: CUT, brand: "AMD" });
+  it("🔴 a listing of the client's own words nobody opened holds it back once", async () => {
+    // Those no longer sold have the pages of both tries, and one is left.
+    const own = cards(6, "G", { model: CUT, brand: "AMD" });
+    const gone = Object.fromEntries(
+      own.slice(0, 5).map(({ itemId }) => [itemId, "gone" as const]),
+    );
     const shop = retailer(
       NO_BARCODE,
       { [FULL]: [used("USED")], [`AMD ${CUT}`]: own },
-      { USED: page(UPC), G0: "gone", G1: "gone", G2: "gone", G3: "gone" },
+      { USED: page(UPC), ...gone },
     );
-    const r = await shop.resolve(known);
-    expect(shop.opened()).toEqual(["USED", "G0", "G1", "G2", "G3"]);
+    const first = await shop.resolve(known);
+    expect(first).toMatchObject({ outcome: "not-found", match: null });
+    expect(first.failure).toMatch(/page was never opened/);
+    const [r] = await shop.run(known);
+    expect(shop.opened()).toEqual([
+      ...["USED", "G0", "G1", "G2", "G3"],
+      ...["G0", "G1", "G2", "G3", "G4"],
+    ]);
     expect(r).toMatchObject({ outcome: "verified", match: { itemId: "USED" } });
   });
 

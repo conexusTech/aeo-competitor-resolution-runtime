@@ -1,15 +1,13 @@
 import type {
   BarcodePrice,
-  CategoryReading,
+  Competitor,
   ListingPageResult,
-  ListingReader,
   ParsedCandidate,
   ParsedProduct,
   ProductIndex,
   ProductIndexEntry,
   ProductIndexQuery,
   QuerySupport,
-  RetailerAdapter,
 } from "./types.js";
 import { ldJsonBlocks } from "../ld-json.js";
 import { isPreOwned } from "../ranking.js";
@@ -910,27 +908,27 @@ const QUERY_SUPPORT: QuerySupport = {
   partNumberPunctuationMatters: false,
 };
 
-export const costcoAdapter: RetailerAdapter & ListingReader & CategoryReading =
-  {
-    slug: "costco",
-    querySupport: QUERY_SUPPORT,
-    // Jody's politeness rule of two to four pages at once, at its top: the
-    // registry's figure arrives with the job and wins over this.
-    pacing: { pagesAtOnce: 4 },
-    // 🔴 Product pages take 60-150 s through the vendor, which waits out a
-    // 60-second timer for an element of Costco's previous page design before
-    // answering; 280 s per attempt, as the investigation settled on after
-    // 150 s timed out.
-    fetchProfile: { country: "us", timeoutMs: 280_000 },
-    productIndex: COSTCO_PRODUCT_INDEX,
-    buildSearchUrl: (query) =>
-      `${COSTCO_ORIGIN}/s?keyword=${encodeURIComponent(query)}`,
-    parseSearchResults,
-    parseProductPage,
-    hosts: ["www.costco.com"],
-    readListingPage,
-    // 🔴 **No category reads.** Costco's category pages arrive as the same
-    // client-rendered shell as its searches — no product in the body a
-    // server-side read can see.
-    categoryReader: null,
-  };
+export const costcoAdapter: Competitor = {
+  slug: "costco",
+  querySupport: QUERY_SUPPORT,
+  // Jody's politeness rule of two to four pages at once, at its top: the
+  // registry's figure arrives with the job and wins over this.
+  pacing: { pagesAtOnce: 4 },
+  requestsPerProduct: 0.67,
+  // 🔴 Product pages take 60-150 s through the vendor, which waits out a
+  // 60-second timer for an element of Costco's previous page design before
+  // answering; 280 s per attempt, as the investigation settled on after
+  // 150 s timed out.
+  fetchProfile: { country: "us", timeoutMs: 280_000 },
+  productIndex: COSTCO_PRODUCT_INDEX,
+  buildSearchUrl: (query) =>
+    `${COSTCO_ORIGIN}/s?keyword=${encodeURIComponent(query)}`,
+  parseSearchResults,
+  parseProductPage,
+  hosts: ["www.costco.com"],
+  readListingPage,
+  // 🔴 **No category reads.** Costco's category pages arrive as the same
+  // client-rendered shell as its searches — no product in the body a
+  // server-side read can see.
+  categoryReader: null,
+};

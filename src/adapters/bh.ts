@@ -2,14 +2,12 @@ import type {
   CategoryCard,
   CategoryPageResult,
   CategoryReader,
-  CategoryReading,
+  Competitor,
   ListingCategory,
   ListingPageResult,
-  ListingReader,
   ParsedCandidate,
   ParsedProduct,
   QuerySupport,
-  RetailerAdapter,
 } from "./types.js";
 import { ldJsonBlocks } from "../ld-json.js";
 import { isNotNew, isPreOwned } from "../ranking.js";
@@ -927,12 +925,13 @@ const QUERY_SUPPORT: QuerySupport = {
   partNumberPunctuationMatters: false,
 };
 
-export const bhAdapter: RetailerAdapter & ListingReader & CategoryReading = {
+export const bhAdapter: Competitor = {
   slug: "bh",
   querySupport: QUERY_SUPPORT,
   // Jody's politeness rule of two to four pages at once, at its top: the
   // registry's figure arrives with the job and wins over this.
   pacing: { pagesAtOnce: 4 },
+  requestsPerProduct: 2.72,
   // B&H answered in seconds and only 1 attempt in 120 failed; 150 s per
   // attempt, as Best Buy, is generous rather than tight.
   fetchProfile: { country: "us", timeoutMs: 150_000 },

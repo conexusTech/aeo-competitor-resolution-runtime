@@ -23,46 +23,14 @@ import {
 } from "./resolve.js";
 
 /**
- * Measured request cost per row, from the handover's own 53-row run.
+ * What the money figure rests on. How many requests a product costs is each
+ * store's own (`Competitor.requestsPerProduct`).
  *
- * ⚠️ **`USD_PER_1000_REQUESTS` has never been checked against an invoice.** The
- * request COUNTS are measured; the money is not. A figure derived from it is an
- * estimate and must never be presented to a client as a price.
- *
- * 🔴 **These are MEANS, not ceilings.** A miss costs more than a hit: a verified
- * row stops when a candidate is proven, a not-found row asks all it may. So a
- * list with a worse hit rate than the spike's 53 rows costs more per row than
- * this predicts. The ceiling is in `main.ts`.
+ * ⚠️ **It has never been checked against an invoice.** The request COUNTS are
+ * measured; the money is not. A figure derived from it is an estimate and must
+ * never be presented to a client as a price.
  */
-export const COST = {
-  /**
-   * With a part number in hand: one search, roughly one probe.
-   *
-   * ⚠️ **NOT measured, and deliberately left alone.** The 53-row run this
-   * module is derived from carries **no part numbers at all**, so every one of
-   * its rows took the derived-identity path. This figure comes from the
-   * handover's §8 as the baseline it compared inference against — reasoned,
-   * not observed.
-   *
-   * 🔴 **It was tempting to "also bump this one" when the sibling below was
-   * corrected, and that would have been the worse error**: laundering an
-   * unmeasured number into a measured-looking one, in a block whose whole claim
-   * is that its figures are traceable. It stays at 2 until a list WITH part
-   * numbers is run.
-   */
-  requestsPerItemWithPartNumber: 2,
-  /**
-   * Without one: a search-engine lookup, the retailer searches, and the pages,
-   * each kind held to what one look-up may buy (`look-up-limit.ts`).
-   *
-   * 🔑 Recomputed from the 53 rows by a check (`test/cost-estimate.spec.ts`):
-   * **3.49 searches + 2.00 product pages = 5.49**. Before the limit it was 6.7.
-   * The rows are Newegg's, whose limit is the largest, so every other store
-   * costs less than this says.
-   */
-  requestsPerItemDerivedIdentity: 5.49,
-  usdPer1000Requests: 1,
-} as const;
+export const COST = { usdPer1000Requests: 1 } as const;
 
 export interface RunProgress {
   readonly completed: number;
@@ -219,16 +187,12 @@ export function estimateUsd(requests: number): number {
   return (requests / 1000) * COST.usdPer1000Requests;
 }
 
-/** What a list will cost before anything is fetched. */
+/** What a list will cost at one store, before anything is fetched. */
 export function estimateRun(
   itemCount: number,
-  itemsWithPartNumber: number,
+  requestsPerProduct: number,
 ): { requests: number; usd: number } {
-  const withPart = Math.min(itemsWithPartNumber, itemCount);
-  const without = itemCount - withPart;
-  const requests =
-    withPart * COST.requestsPerItemWithPartNumber +
-    without * COST.requestsPerItemDerivedIdentity;
+  const requests = itemCount * requestsPerProduct;
   return { requests, usd: estimateUsd(requests) };
 }
 

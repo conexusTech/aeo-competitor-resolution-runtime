@@ -122,6 +122,23 @@ Nothing read, nothing posted, budget untouched. 🔑 Recorded as skipped rather
 than failed: there was no competitor page to be evidence of, and nothing went
 wrong.
 
+### Check: capture-skips-a-page-never-opened
+
+**Requirement:** A listing the look-up never opened keeps nothing
+**Surface:** `Capturer.offer`
+**Automated:** `test/capture.spec.ts` — "buys no page of a match the look-up never opened", "keeps the page of one it asked for"
+
+**Do**
+
+Offer an `unconfirmed` resolution that stopped at its limit and whose match has no barcode. Then
+offer one with another barcode, one whose page was asked for and not read, and an `unverifiable`
+one.
+
+**Expect**
+
+The first is skipped with no url: nothing read, nothing posted, budget untouched. The other three
+are captured. 🔴 Mutation: offering the first as any other match buys its page.
+
 ### Check: capture-refuses-over-budget-before-spending
 
 **Requirement:** The budget is spent before anything else is

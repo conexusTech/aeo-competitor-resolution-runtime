@@ -86,8 +86,8 @@ export interface ResolutionAlternative {
  *
  * ⚠️ **A product judgement about a screen, not a property of the data**, and
  * recorded as such. Beyond a handful the list is unprobed candidates a
- * reviewer cannot act on confidently — the probe ceiling is eight and the
- * measured count is 2.70, so five is already past what a run usually opened.
+ * reviewer cannot act on confidently — a look-up opens at most three pages,
+ * five at Newegg, so five is already as many as it can have opened.
  */
 export const MAX_ALTERNATIVES = 5;
 

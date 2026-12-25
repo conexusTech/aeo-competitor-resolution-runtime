@@ -966,13 +966,13 @@ describe("a barcode read once is known for the rest of the run", () => {
    * 🔴 **The check that actually earns the pre-scan's scope, and the first
    * version of this file did not have it.** A mutation limiting the pre-scan
    * to the pages an item may open — which is precisely the defect being fixed —
-   * left the suite GREEN, because the pool above holds two candidates against a budget
-   * of eight and a slice of it changes nothing. The check read as though it
-   * covered the budget and could not see it.
+   * left the suite GREEN, because the pool above holds two candidates against a
+   * budget of three and a slice of it changes nothing. The check read as though
+   * it covered the budget and could not see it.
    *
    * Here the verifying listing is the TENTH of ten, against a budget of three,
-   * which is the shape of the real case: 80 candidates, 8 probes, and the one
-   * that publishes the client's barcode outside the window.
+   * which is the shape of the real case: 80 candidates, and the one that
+   * publishes the client's barcode outside the pages opened.
    */
   it("reaches a remembered listing ranked far below the probe budget", async () => {
     const pool = Array.from({ length: 10 }, (_, i) =>

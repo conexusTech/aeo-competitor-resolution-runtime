@@ -108,6 +108,15 @@ raise a budget that was never the reason.
 
 **Checked by:** capture-skips-an-outcome-with-no-page
 
+#### Scenario: A listing the look-up never opened keeps nothing
+- GIVEN a listing sent to a person that its look-up's limit left unopened
+- WHEN the run offers its evidence
+- THEN nothing is read and nothing is posted: the page kept is a request outside that limit, and this one would buy the page the limit refused without comparing its barcode
+- AND the budget is untouched
+- AND a listing whose page was asked for is kept as before, whatever its page said
+
+**Checked by:** capture-skips-a-page-never-opened
+
 #### Scenario: The budget is spent before anything else is
 - GIVEN a run whose budget is already used up
 - WHEN a further page is offered

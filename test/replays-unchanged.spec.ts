@@ -54,12 +54,12 @@ import {
  *   `5G7AS-USB-A-HUB`). Shown first to be the only difference in all four
  *   records.
  * - `resolution-keeps-to-the-request-limit` holds a look-up to three searches
- *   and three product pages, five and five at Newegg: 20 newegg-53 rows, 9 of
- *   bh-20 and 2 of costco-20. No proven row is lost: four keep their listing on
+ *   and three product pages, five and five at Newegg: 30 newegg-53 rows, 9 of
+ *   bh-20 and 2 of costco-20. No proven row is lost: 14 keep their listing on
  *   fewer searches. Every listing offered to a person is still offered but
- *   812348012672's, whose shorter answer opens a page the corpus does not hold.
- *   Two that stopped at such a gap now end before it, as do three of B&H's. All
- *   that end there say `stoppedAtLimit`. The same change's `brandNotCompared` is
+ *   812348012672's, whose shorter answer opens a page the corpus does not hold;
+ *   four more stop at such a gap as they did. One that did now ends before it, as
+ *   do three of B&H's. All that end there say `stoppedAtLimit`. The same change's `brandNotCompared` is
  *   on every listing offered to a person: these rows send no brand.
  */
 

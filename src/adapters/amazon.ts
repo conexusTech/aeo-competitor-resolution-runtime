@@ -2,14 +2,12 @@ import type {
   CategoryCard,
   CategoryPageResult,
   CategoryReader,
-  CategoryReading,
+  Competitor,
   ListingCategory,
   ListingPageResult,
-  ListingReader,
   ParsedCandidate,
   ParsedProduct,
   QuerySupport,
-  RetailerAdapter,
 } from "./types.js";
 import { isPreOwned } from "../ranking.js";
 import { notInDollars, safeImageUrl } from "./types.js";
@@ -771,21 +769,21 @@ export const amazonCategoryReader: CategoryReader = {
   readCategoryPage,
 };
 
-export const amazonAdapter: RetailerAdapter & ListingReader & CategoryReading =
-  {
-    slug: "amazon",
-    querySupport: QUERY_SUPPORT,
-    // Three, as before the registry carried a figure (the lead, 2026-11-10).
-    pacing: { pagesAtOnce: 3 },
-    // From the US, so its prices are in dollars. The wait is the vendor's own.
-    fetchProfile: { country: "us", timeoutMs: null },
-    // It answers a search, so its candidates come from searching.
-    productIndex: null,
-    buildSearchUrl: (query) =>
-      `https://www.amazon.com/s?k=${encodeURIComponent(query)}`,
-    parseSearchResults,
-    parseProductPage,
-    hosts: ["amazon.com", "www.amazon.com"],
-    readListingPage,
-    categoryReader: amazonCategoryReader,
-  };
+export const amazonAdapter: Competitor = {
+  slug: "amazon",
+  querySupport: QUERY_SUPPORT,
+  // Three, as before the registry carried a figure (the lead, 2026-11-10).
+  pacing: { pagesAtOnce: 3 },
+  requestsPerProduct: 3.51,
+  // From the US, so its prices are in dollars. The wait is the vendor's own.
+  fetchProfile: { country: "us", timeoutMs: null },
+  // It answers a search, so its candidates come from searching.
+  productIndex: null,
+  buildSearchUrl: (query) =>
+    `https://www.amazon.com/s?k=${encodeURIComponent(query)}`,
+  parseSearchResults,
+  parseProductPage,
+  hosts: ["amazon.com", "www.amazon.com"],
+  readListingPage,
+  categoryReader: amazonCategoryReader,
+};

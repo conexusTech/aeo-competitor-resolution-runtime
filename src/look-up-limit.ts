@@ -8,7 +8,9 @@
  *
  * ⚠️ Outside it: the vendor's own repeats of one page (`LIVE_DEFAULTS.attempts`),
  * the one second try `runList` gives an item that failed, which is a look-up of
- * its own, and a store's product index, read once a run for every item.
+ * its own, a store's product index, read once a run for every item, and the page
+ * kept as evidence of a finding (`Capturer`): one request more where it is a
+ * picture, under the job's own budget. That buys no page the limit refused.
  */
 
 import { RequestMeter } from "./fetcher/meter.js";
@@ -74,7 +76,7 @@ export class LookUpLimit {
     /** Whether the body told its reader anything; see `Fetcher.fetch`. */
     readable: (body: string) => boolean,
   ): Promise<Bought> {
-    if (this.left[kind] === 0) {
+    if (this.left[kind] <= 0) {
       this.reached = true;
       return { body: null, why: "past the limit" };
     }

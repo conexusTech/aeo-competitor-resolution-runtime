@@ -25,11 +25,7 @@ import { bestbuyAdapter } from "./adapters/bestbuy.js";
 import { bhAdapter } from "./adapters/bh.js";
 import { costcoAdapter } from "./adapters/costco.js";
 import { neweggAdapter } from "./adapters/newegg.js";
-import type {
-  CategoryReading,
-  ListingReader,
-  RetailerAdapter,
-} from "./adapters/types.js";
+import type { Competitor } from "./adapters/types.js";
 import {
   buildVersion,
   fetcherFromEnv,
@@ -72,8 +68,6 @@ import type { Resolution } from "./resolve.js";
  * job supplies to the adapter that implements it — so adding a retailer is a
  * new adapter file and one entry, never a change to the engine.
  */
-type Competitor = RetailerAdapter & ListingReader & CategoryReading;
-
 const ADAPTERS: Record<string, Competitor> = {
   [neweggAdapter.slug]: neweggAdapter,
   [amazonAdapter.slug]: amazonAdapter,
@@ -110,16 +104,17 @@ const runDir = (): string =>
 /**
  * What the run is likely to cost, before it buys anything.
  *
- * 🔴 **A MEAN, not a ceiling** (`COST`, `run.ts`): a miss costs more than a hit,
- * because a product is done as soon as a listing is proven.
+ * 🔴 **A MEAN, not a ceiling** (`Competitor.requestsPerProduct`): a miss costs
+ * more than a hit, because a product is done as soon as a listing is proven.
  *
  * The true ceiling is what one try at an item may buy, `PER_LOOK_UP`: 6 pages,
  * and 10 at Newegg (`NEWEGG_PER_LOOK_UP`); twice that for an item that fails and
- * is tried once more after the run. Each page is up to `LIVE_DEFAULTS.attempts`
- * (3) requests, so 36, and 60 at Newegg.
+ * is tried once more after the run; and one page more for each item whose page
+ * is kept as evidence (`Capturer`), which no look-up buys. Each page is up to
+ * `LIVE_DEFAULTS.attempts` (3) requests, so 39, and 63 at Newegg.
  */
-function announce(itemCount: number, adapter: RetailerAdapter): void {
-  const { requests, usd } = estimateRun(itemCount, 0);
+function announce(itemCount: number, adapter: Competitor): void {
+  const { requests, usd } = estimateRun(itemCount, adapter.requestsPerProduct);
   console.log(
     `resolution-runtime ${version()}: ${itemCount} items against ` +
       `${adapter.slug}; ~${requests.toFixed(0)} requests ON AVERAGE ` +

@@ -49,6 +49,7 @@ import {
 import {
   anotherColour,
   brandAgrees,
+  brandWord,
   couldBeTheProduct,
   hasConclusiveCandidate,
   hasPartNumberEvidence,
@@ -117,7 +118,8 @@ export interface ResolutionEvidence {
   readonly model: string | null;
   /**
    * The price the page that settled the pairing states, else the search
-   * result's. `null` where neither shows one.
+   * result's. `null` where neither shows one, the listing is second-hand, or
+   * nothing proved it and nobody opened its page to see that it is not.
    */
   readonly priceCents: number | null;
   /**
@@ -246,7 +248,8 @@ export interface Resolution {
   readonly stoppedAtLimit?: true;
   /**
    * The match is for a person, and the client gave no brand or the listing
-   * states none, so the two were not compared. Absent = they were, or nothing is.
+   * states none, not even at the head of its title, so the two were not
+   * compared. Absent = they were, or nothing is.
    */
   readonly brandNotCompared?: true;
 }
@@ -295,6 +298,7 @@ export interface ProbeMemory {
     barcodes: readonly string[],
     secondHand?: boolean,
     model?: string | null,
+    page?: ParsedProduct | null,
   ): void;
 }
 
@@ -308,6 +312,8 @@ export interface RememberedPage {
   readonly secondHand: boolean;
   /** The model it states, for a listing proven without reading it again. */
   readonly model: string | null;
+  /** All it said, so a look-up that finds it again does not open it again. */
+  readonly page: ParsedProduct | null;
 }
 
 export function createProbeMemory(): ProbeMemory {
@@ -317,9 +323,9 @@ export function createProbeMemory(): ProbeMemory {
     // 🔑 First reading wins. A page re-fetched later in the same run is the
     // same page; letting a later read overwrite an earlier one would make the
     // outcome depend on item order, which is the defect this fixes.
-    remember: (id, barcodes, secondHand = false, model = null) => {
+    remember: (id, barcodes, secondHand = false, model = null, page = null) => {
       if (!seen.has(id))
-        seen.set(id, { barcodes: [...barcodes], secondHand, model });
+        seen.set(id, { barcodes: [...barcodes], secondHand, model, page });
     },
   };
 }
@@ -657,7 +663,11 @@ export async function resolveItem(
     lastAttempt,
   );
   const { outcome, match } = resolution;
-  const comparesBrands = ![request.brand, match?.brand].some(isNoBrand);
+  const brand = request.brand ?? null;
+  const brandsCompared =
+    match === null ||
+    (!isNoBrand(brand) &&
+      (!isNoBrand(match.brand) || brandAgrees(brand, match)));
   return {
     ...resolution,
     ...reportedQueries([...answeredWith.keys()], answeredWith),
@@ -667,8 +677,7 @@ export async function resolveItem(
     ...(outcome !== "verified" &&
       limit.reached && { stoppedAtLimit: true as const }),
     ...(outcome !== "verified" &&
-      match !== null &&
-      !comparesBrands && { brandNotCompared: true as const }),
+      !brandsCompared && { brandNotCompared: true as const }),
   };
 }
 
@@ -1035,14 +1044,20 @@ async function resolveCounted(
         memory?.get(entry.candidate.itemId)?.model ??
         null,
     );
+  /** The page of a listing the run already read another barcode on, or `null`. */
+  const readAsAnother = (candidate: ParsedCandidate): ParsedProduct | null => {
+    const { barcodes = [], page = null } = memory?.get(candidate.itemId) ?? {};
+    return barcodes.length > 0 && agreeingIn(barcodes) === null ? page : null;
+  };
   /**
    * Read every barcode one listing's page publishes, buying the page unless
-   * it was read apart already. Past the limit nothing is recorded of it.
+   * it was read apart already, or as another product's by this run. Past the
+   * limit nothing is recorded of it.
    */
   const probe = async (
     candidate: ParsedCandidate,
   ): Promise<readonly string[] | null> => {
-    const held = openedApart.get(candidate.url) ?? null;
+    const held = openedApart.get(candidate.url) ?? readAsAnother(candidate);
     const product = held ?? (await readListing(limit, adapter, candidate.url));
     if (product === "unopened") return null;
     if (held === null) probes++;
@@ -1079,6 +1094,7 @@ async function resolveCounted(
       published,
       isNotNew(product),
       product.model ?? null,
+      product,
     );
     probed.set(candidate.url, published);
     return published;
@@ -1101,9 +1117,9 @@ async function resolveCounted(
    * first few entries would reproduce the defect in the fix.
    *
    * 🔴 Only an AGREEING value returns. A remembered barcode that disagrees is
-   * left to the probe loop, which will re-read the page and report it as the
-   * disagreement it is; promoting it here would turn one item's evidence into
-   * another item's false pairing.
+   * left to the probe loop, which reports it as the disagreement it is, from
+   * the page as it was read; promoting it here would turn one item's evidence
+   * into another item's false pairing.
    */
   const rememberedAgreement = (
     ranked: readonly { candidate: ParsedCandidate; score: number }[],
@@ -1369,8 +1385,8 @@ async function resolveCounted(
         const known = agreeingIn(remembered);
         let page = pages.get(url);
         if (known === null && page === undefined) {
-          // One of a name's few pages is not spent on another product again.
-          if (name !== null && remembered.length > 0) continue;
+          // No page is spent on another product again.
+          if (remembered.length > 0) continue;
           if (probed.has(url) || openedApart.has(url)) continue;
           if (pagesLeft === 0) continue;
           const read = await readListing(limit, adapter, url);
@@ -1380,7 +1396,7 @@ async function resolveCounted(
           openedApart.set(url, read);
           // 🔑 Only a second-hand page is remembered: it is a fallback at most,
           // and the item's own retry must not lose it to other listings.
-          if (read !== null && read !== "gone" && isNotNew(read))
+          if (read !== null && read !== "gone" && isSecondHand(candidate))
             memory?.remember(
               candidate.itemId,
               barcodesOn(read),
@@ -1511,13 +1527,30 @@ async function resolveCounted(
   /**
    * Whether a new listing may exist that nobody saw: a page unread, a search
    * unanswered, or one never asked because identifying the item failed. A
-   * second-hand listing settles nothing until then. Not one past the limit: a
-   * second try ends there too, but for `secondHandFailure`'s.
+   * second-hand listing settles nothing until then.
    */
   const newMayBeUnseen = (): boolean =>
     identityUnfetched ||
     unreadNew.size + unreadApart.size > 0 ||
     tally.unfetched + tally.notAResultsPage > 0;
+  /**
+   * Or one the item's own searches found, left unopened by the limit. 🔑 Until
+   * the retry, which opens none this one read another barcode on, nor the
+   * second-hand one: what those leave goes to the new listings. After it, no more.
+   */
+  const newLeftUnopened = (): boolean =>
+    !lastAttempt &&
+    [...pool.values()].some(
+      (candidate) =>
+        isCandidate(candidate) &&
+        !probed.has(candidate.url) &&
+        !isSecondHand(candidate) &&
+        !setAside.includes(candidate),
+    );
+  /** Why a second-hand listing that agrees is not the item yet. */
+  const onlySecondHand = (why: string): string =>
+    `only a second-hand listing's barcode agrees, and a new listing may ` +
+    `be unseen: ${why}`;
 
   /**
    * The item not found — or verified, with no price, on the second-hand listing
@@ -1532,6 +1565,10 @@ async function resolveCounted(
       probes,
       requests: limit.requests,
     };
+    if (secondHandApart !== null && newLeftUnopened()) {
+      failure ??= onlySecondHand("its page was not opened");
+      return { ...found, outcome: "not-found", failure };
+    }
     if (secondHandApart === null || newMayBeUnseen())
       return { ...found, outcome: "not-found", failure };
     const { candidate, page, agreeing } = secondHandApart;
@@ -1652,9 +1689,7 @@ async function resolveCounted(
         fetchFailed
           ? `could not establish what this item is: a source needed to identify ` +
               `it could not be fetched, so no search was attempted`
-          : limit.reached // searched for already, by other stores' part numbers
-            ? null
-            : `no searchable identity could be derived for this item and the ` +
+          : `no searchable identity could be derived for this item and the ` +
               `retailer does not accept a barcode search, so no search was ` +
               `attempted`,
       );
@@ -1667,6 +1702,16 @@ async function resolveCounted(
       own === null || gtinMatches(request.barcode, own)
         ? []
         : [own, `${itemBrand ?? ""} ${own}`];
+    // 🔴 There, only the item's own part number under the client's brand ends the
+    // plan: a SteelSeries headset and an Uttermost lamp are both 61606. The limit
+    // caps what that costs.
+    const asksItAll =
+      adapter.querySupport.partNumberAnswersMayBeUnrelated === true;
+    const clientBrand = request.brand ?? "";
+    const mayEndIt = (candidate: ParsedCandidate): boolean =>
+      isCandidate(candidate) &&
+      (!asksItAll ||
+        (brandWord(clientBrand) !== "" && brandAgrees(clientBrand, candidate)));
     for (const query of queries) {
       if (!canQuery(adapter.querySupport, query)) continue;
       // The barcode stage's query has been asked; never twice.
@@ -1683,15 +1728,15 @@ async function resolveCounted(
 
       if (
         hasConclusiveCandidate(
-          [...pool.values()].filter(isCandidate),
+          [...pool.values()].filter(mayEndIt),
           partNumbers,
-          request.barcode,
+          asksItAll ? null : request.barcode,
         )
       ) {
         break;
       }
       // A runaway generic query.
-      if (pool.size > options.candidateFlood * 4) break;
+      if (!asksItAll && pool.size > options.candidateFlood * 4) break;
     }
   }
 
@@ -1992,27 +2037,11 @@ async function resolveCounted(
    * 🔴 **It is the fallback** (the lead, 2026-12-24): a refurbished copy
    * carries the new product's barcode, so where a new listing may be unseen the
    * item is a failure, which the run's retry asks for again.
-   *
-   * 🔑 So is one whose page took the last the limit gave before a new listing the
-   * item's own searches found: the run remembers it, and the retry's goes there.
    */
   const secondHandFailure = (candidate: ParsedCandidate): string | null => {
     if (!isSecondHand(candidate)) return null;
-    const newLeftUnopened =
-      !lastAttempt &&
-      probed.has(candidate.url) &&
-      ranked.some(
-        ({ candidate: other }) =>
-          !probed.has(other.url) &&
-          !isSecondHand(other) &&
-          !setAside.includes(other),
-      );
-    if (!newLeftUnopened && !newMayBeUnseen()) return null;
-    const why = newLeftUnopened ? "its page was not opened" : missFailure();
-    return (
-      `only a second-hand listing's barcode agrees, and a new listing may ` +
-      `be unseen: ${why ?? ""}`
-    );
+    if (newLeftUnopened()) return onlySecondHand("its page was not opened");
+    return newMayBeUnseen() ? onlySecondHand(missFailure() ?? "") : null;
   };
 
   /** A pairing proven, or the failure a second-hand one is for now. */
@@ -2626,7 +2655,8 @@ function priceOfAgreeingBarcode(
  *
  * 🔴 **A second-hand listing keeps its pairing and has no price or stock**, as
  * an Amazon page offering only a used copy has none: they are the used copy's,
- * never the new product's.
+ * never the new product's. 🔴 Nor has one for a person whose page nobody opened:
+ * its card may show a used copy as new (2026-12-25).
  *
  * @param page The listing's product page as this item read it, or
  * `undefined` where it was never read (a pairing proven from the run's memory,
@@ -2659,7 +2689,9 @@ function evidence(
       ? matchedPrice
       : (page?.priceCents ?? null);
   const pagePrice = secondHand ? null : statedPrice;
-  const cardPrice = secondHand ? null : candidate.priceCents;
+  const unopened = page === undefined && outcome !== "verified";
+  const noOffer = secondHand || unopened;
+  const cardPrice = noOffer ? null : candidate.priceCents;
   // 🔴 Held to the gateway's limits: every string here is a competitor's.
   return withinEvidenceLimits({
     itemId: candidate.itemId,
@@ -2681,7 +2713,7 @@ function evidence(
         : cardPrice !== null
           ? "search_results_page"
           : null,
-    inStock: secondHand ? null : (page?.inStock ?? candidate.inStock),
+    inStock: noOffer ? null : (page?.inStock ?? candidate.inStock),
     // 🔑 The page's seller class first: a Best Buy card past the first few
     // states none, and its page does.
     isFirstParty: page?.isFirstParty ?? candidate.isFirstParty,
