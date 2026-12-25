@@ -74,9 +74,9 @@ export const MAX_QUERY_LENGTH = 500;
  *
  * 🔑 **One ceiling for both lists, because they describe the same attempts**,
  * one as bare strings and one with each attempt's count. An item asks at most
- * thirteen (six, two part numbers other stores state, one fallback, three part
+ * fourteen (six, two part numbers other stores state, one fallback, three part
  * numbers without their punctuation, and the barcode or, where none is
- * answered, the name another store uses), so this is never
+ * answered, the name another store uses and what it shares), so this is never
  * reached by a working plan; it is held so a
  * defect that grew the list cannot cost the batch its finding rides in.
  */

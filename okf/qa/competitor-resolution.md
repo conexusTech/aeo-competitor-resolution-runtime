@@ -3856,13 +3856,13 @@ what opens it.
 ### Check: resolution-miss-asked-by-the-known-name
 
 **Requirement:** A miss is asked by the name another store uses
-**Surface:** `shortName`, `listingsNamed`, and `nameQuery` and `askApart` in `resolveItem`
-**Automated:** `test/known-at-another-store.spec.ts` — "a miss is asked by the name another store uses, where a store answers no barcode"; `test/run.spec.ts` — "the true ceiling is the 124 pages main.ts states, at Newegg"
+**Surface:** `shortName`, `sharedName`, `listingsNamed`, and `nameQueries` and `askApart` in `resolveItem`
+**Automated:** `test/known-at-another-store.spec.ts` — "a miss is asked by the name another store uses, where a store answers no barcode", "and then by the words that name shares with the client's own"; `test/run.spec.ts` — "the true ceiling is the 132 pages main.ts states, at Newegg"
 
 **Do**
 
 ```bash
-npx vitest run test/known-at-another-store.spec.ts -t "asked by the name another store uses" && npx vitest run test/run.spec.ts -t "true ceiling"
+npx vitest run test/known-at-another-store.spec.ts -t "asked by the name another store uses|the words that name shares" && npx vitest run test/run.spec.ts -t "true ceiling"
 ```
 
 **Expect**
@@ -3875,17 +3875,31 @@ price; a search or a page nobody answered is a failure. A listing already found 
 person is not lost to that failure: it is filed on the second try, unless one of the
 item's own questions went unanswered too. A listing opened by name that states the
 client's part number or a known one, and no barcode, goes to a person; one the run read
-another barcode on uses up no page; the store's own comes before a seller's. An item can
-cost 28 pages with every search answered at once, four of them these. 🔴 Mutations: removing the page limit, the failure on
-a search nobody answered, the second-try rule, the part-number test or the skip of a
-listing already read, each redden a named test.
+another barcode on uses up no page; the store's own comes before a seller's.
+
+PreSonus's Eris 3.5BT, not among the 36 listed for that name, is found by "PreSonus ERIS
+3.5BT" and proven. That second question is asked only where the first proved nothing and
+left one of the three pages, never where the store was asked it, and never where the names
+share one word with no digit, or only a colour or "USB". It is the client's brand, then up
+to four words in the name's order. Unanswered, it is what the name's own search is. An item
+can cost 29 pages with every search answered at once, five of them these.
+
+🔴 Mutations: removing the page limit, the failure on a search nobody answered, the
+second-try rule, the part-number test or the skip of a listing already read; asking the
+second question first, whatever the first proved or with no page left; giving it pages of
+its own; one word with no digit, words that say nothing, the brand twice or more than four
+words, each redden a named test.
+
+⚠️ **Known limit:** measured on 43 products Newegg sells, either question lists 36, and the
+three pages prove 27 of them, against 25 by the name alone. With three pages of its own the
+second would prove 3 more (2026-12-25).
 
 ---
 
 ### Check: resolution-known-name-asked-only-without-barcode-search
 
 **Requirement:** A store that answers barcodes, or lists its products, is asked nothing more
-**Surface:** `nameQuery` in `resolveItem`
+**Surface:** `nameQueries` in `resolveItem`
 **Automated:** `test/known-at-another-store.spec.ts` — "which answers barcodes, is asked exactly what it was", "the known name's two pages take none of the client's three", "is looked up once where both names are one"
 
 **Do**
@@ -3962,7 +3976,7 @@ All pass. The spelled-out form is asked only after the name as written answered 
 
 **Requirement:** A search Newegg answers with nothing from its strict search is asked another way
 **Surface:** `isStrictEmpty` and `strictSearch` in the Newegg adapter, and `ask` in `resolveItem`
-**Automated:** `test/a-strict-empty-is-asked-another-way.spec.ts` — "which of Newegg's searches answered", "a strict empty is asked at another address"; `test/run.spec.ts` — "the true ceiling is the 124 pages main.ts states, at Newegg"
+**Automated:** `test/a-strict-empty-is-asked-another-way.spec.ts` — "which of Newegg's searches answered", "a strict empty is asked at another address"; `test/run.spec.ts` — "the true ceiling is the 132 pages main.ts states, at Newegg"
 
 **Do**
 
@@ -3991,7 +4005,7 @@ live in about 1,200 pages.
 
 **Requirement:** Every search planned at Newegg is asked until a listing is the item's brand and part number
 **Surface:** the plan's loop in `resolveItem`, and `hasConclusiveCandidate`
-**Automated:** `test/a-strict-empty-is-asked-another-way.spec.ts` — "the whole plan is asked until a listing is the item's part number"; `test/run.spec.ts` — "the true ceiling is the 124 pages main.ts states, at Newegg"
+**Automated:** `test/a-strict-empty-is-asked-another-way.spec.ts` — "the whole plan is asked until a listing is the item's part number"; `test/run.spec.ts` — "the true ceiling is the 132 pages main.ts states, at Newegg"
 
 **Do**
 
@@ -4008,7 +4022,7 @@ it. A miss is clean with all four on its trail. A listing of the client's brand 
 is the part number ends the plan after one. Another maker's with that number does not, nor
 one the client gave no brand for, or a dash: the name is asked and proves the item. The same
 store without other addresses still ends it past 60 listings, or at such a model, whoever
-makes it. An item can still cost 124 pages: that figure never counted on any stop.
+makes it. An item can still cost 132 pages: that figure never counted on any stop.
 🔴 Mutations: either stop back at Newegg, or either gone elsewhere; the brand not checked,
 or a missing one taken as agreeing, each redden a named test.
 

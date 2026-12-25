@@ -526,7 +526,7 @@ describe("estimateRun", () => {
     expect(asked).toHaveLength(27);
   });
 
-  it("the true ceiling is the 124 pages main.ts states, at Newegg", async () => {
+  it("the true ceiling is the 132 pages main.ts states, at Newegg", async () => {
     const cards = (prefix: string, length: number, title: string) =>
       Array.from({ length }, (_, i) => ({
         ...candidate,
@@ -561,7 +561,7 @@ describe("estimateRun", () => {
         partNumber: "BX80768265KF-X1", // 15 characters, the last piece cut
         productName: "ULTRA 7 WF CPU",
         knownPartNumbers: ["Core-Ultra", "Arrow-Lake"],
-        knownName: "Intel Unlocked Desktop Processor",
+        knownName: "Intel Unlocked Ultra Desktop CPU",
       },
       {
         ...neweggAdapter,
@@ -577,14 +577,16 @@ describe("estimateRun", () => {
             ? []
             : query === "BX80768265KF"
               ? cards("T", 5, "Another CPU")
-              : query === "Intel Unlocked Desktop Processor"
-                ? cards("N", 5, "Intel Unlocked Desktop Processor")
-                : query === "ARROWLAKE"
-                  ? cards("W", 5, "Another Arrow Lake CPU")
-                  : [
-                      ...cards("P", 12, "Intel Ultra 7 WF CPU"),
-                      ...cards("R", 2, "CPU (Renewed)"),
-                    ];
+              : query === "Intel Unlocked Ultra Desktop CPU"
+                ? cards("N", 2, "Intel Unlocked Desktop CPU") // one page left
+                : query === "Intel Ultra CPU"
+                  ? cards("V", 5, "Intel Unlocked Desktop CPU")
+                  : query === "ARROWLAKE"
+                    ? cards("W", 5, "Another Arrow Lake CPU")
+                    : [
+                        ...cards("P", 12, "Intel Ultra 7 WF CPU"),
+                        ...cards("R", 2, "CPU (Renewed)"),
+                      ];
         },
         parseProductPage: () => ({
           barcode: "036000291452",
@@ -612,7 +614,7 @@ describe("estimateRun", () => {
       productPages: count("/p/P") + count("/p/R"),
       cutPartNumberPages: count("/p/T"),
       plainPartNumberPages: count("/p/W"),
-      namePages: count("/p/N"),
+      namePages: count("/p/N") + count("/p/V"),
     }).toEqual({
       identity: 1,
       searches:
@@ -620,14 +622,14 @@ describe("estimateRun", () => {
           MAX_QUERY_ATTEMPTS +
           1 + // the part number without its cut end
           (1 + MAX_KNOWN_PART_NUMBERS) + // each without its punctuation
-          1) * // by the name another store uses
+          2) * // by the name another store uses, and what it shares
         (1 + others.length),
       productPages: APART_PAGES + DEFAULT_OPTIONS.maxProbes + 1 + 1,
       cutPartNumberPages: APART_PAGES,
       plainPartNumberPages: APART_PAGES,
       namePages: NAME_PAGES,
     });
-    expect(asked).toHaveLength(124);
+    expect(asked).toHaveLength(132);
     expect(r).toMatchObject({ outcome: "not-found", failure: null });
   });
 

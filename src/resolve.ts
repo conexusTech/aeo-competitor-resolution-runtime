@@ -45,6 +45,7 @@ import {
   plainPartNumber,
   planSearch,
   sameQuery,
+  sharedName,
   shortName,
   spelledOutName,
   trimmedPartNumber,
@@ -740,24 +741,36 @@ function plainQueries(
   );
 }
 
+/** The name another store's proven listing uses, as it is asked: whole, then shared. */
+function namesAsked(request: ResolveRequest): string[] {
+  const known = request.knownName ?? "";
+  const shared = sharedName(
+    known,
+    request.productName ?? "",
+    request.brand ?? "",
+  );
+  return [shortName(known), ...(shared === null ? [] : [shared])];
+}
+
 /**
- * The name another store's proven listing uses, where it is worth asking: at a
- * retailer that answers no barcode and has no product index, which is looked
- * up by that name already, and never where it was asked before.
+ * Those worth asking: at a retailer that answers no barcode and has no product
+ * index, which is looked up by that name already, and never one asked before.
  */
-function nameQuery(
+function nameQueries(
   request: ResolveRequest,
   adapter: RetailerAdapter,
   answeredWith: ReadonlyMap<string, number | null>,
-): string | null {
+): string[] {
   const { productIndex, querySupport } = adapter;
-  if (productIndex !== null || querySupport.barcodeIsSearchable) return null;
-  const query = shortName(request.knownName ?? "");
-  return lettersAndDigits(query).length >= MIN_PAGE_MODEL_CHARS &&
-    canQuery(querySupport, query) &&
-    ![...answeredWith.keys()].some((asked) => sameQuery(asked, query))
-    ? query
-    : null;
+  if (productIndex !== null || querySupport.barcodeIsSearchable) return [];
+  return namesAsked(request).filter(
+    (query, i, all) =>
+      lettersAndDigits(query).length >= MIN_PAGE_MODEL_CHARS &&
+      canQuery(querySupport, query) &&
+      ![...answeredWith.keys(), ...all.slice(0, i)].some((asked) =>
+        sameQuery(asked, query),
+      ),
+  );
 }
 
 /**
@@ -1317,8 +1330,8 @@ async function resolveCounted(
   let forAPerson: { candidate: ParsedCandidate; page: ParsedProduct } | null =
     null;
   /**
-   * What the part numbers without their punctuation, and another store's name,
-   * left unanswered, of `tally`.
+   * What the part numbers without their punctuation, and another store's name
+   * and its shared words, left unanswered, of `tally`.
    */
   let askedLastUnheard: Omit<Tally, "strictOnly"> = {
     unanswered: 0,
@@ -1367,7 +1380,8 @@ async function resolveCounted(
    * retailer's own offers come first, a marketplace one carrying its seller's
    * barcode; else the retailer's order. Asked by a name, `NAME_PAGES` at most,
    * and "the rest" are those whose title holds half of it, best first
-   * (`listingsNamed`), without any the run read another barcode on.
+   * (`listingsNamed`), without any the run read another barcode on: all of one
+   * answer before the next question, which is asked only for the pages left.
    */
   const askApart = async (
     queries: readonly string[],
@@ -1453,6 +1467,18 @@ async function resolveCounted(
       return null;
     };
 
+    const provenInOrder = (listings: readonly ParsedCandidate[]) => {
+      const rest = listings.filter((c) => !isExact(c) && isWorthAPage(c));
+      const ordered = [
+        ...exactOf(listings),
+        ...(name === null ? rest : listingsNamed(name, brand, rest)),
+      ];
+      return provenAmong([
+        ...ordered.filter((c) => !isSecondHand(c)),
+        ...ordered.filter(isSecondHand),
+      ]);
+    };
+
     const found: ParsedCandidate[] = [];
     for (const query of queries) {
       const answer =
@@ -1472,17 +1498,14 @@ async function resolveCounted(
         exactOf(openable.filter((c) => !isSecondHand(c))).slice(0, 1),
       );
       if (proven !== null) return proven;
-      found.push(...openable);
+      if (name === null) {
+        found.push(...openable);
+        continue;
+      }
+      const named = await provenInOrder(openable);
+      if (named !== null || pagesLeft === 0) return named;
     }
-    const rest = found.filter((c) => !isExact(c) && isWorthAPage(c));
-    const ordered = [
-      ...exactOf(found),
-      ...(name === null ? rest : listingsNamed(name, brand, rest)),
-    ];
-    return provenAmong([
-      ...ordered.filter((c) => !isSecondHand(c)),
-      ...ordered.filter(isSecondHand),
-    ]);
+    return provenInOrder(found);
   };
 
   // 🔑 **What another store proved, before identity, as the barcode is**: a
@@ -1644,7 +1667,7 @@ async function resolveCounted(
     // Another store's name, where it is asked, is asked further down.
     if (
       queries.length === 0 &&
-      nameQuery(request, adapter, answeredWith) === null
+      nameQueries(request, adapter, answeredWith).length === 0
     ) {
       // 🔴 **This returned a clean `not-found` with no `failure`, and the
       // gateway maps that to item state `not_carried` — which its own constants
@@ -1838,7 +1861,7 @@ async function resolveCounted(
             ? "the client's product name"
             : query === phrase?.trim()
               ? "a phrase from search results"
-              : query === shortName(request.knownName ?? "")
+              : namesAsked(request).includes(query)
                 ? "the name another store uses"
                 : "a query derived from its barcode";
       if (!kinds.includes(kind)) kinds.push(kind);
@@ -2298,23 +2321,23 @@ async function resolveCounted(
           .some((stated) => plain.some((query) => stated.includes(query))),
     );
   }
-  // And last the name another store uses: the client's own is shorthand, and
-  // four products Newegg sells were found by nothing else (2026-12-24).
-  const byName = nameQuery(request, adapter, answeredWith);
-  if (match === null && byName !== null) {
-    tried.push(byName);
+  // And last the name another store uses, then what it shares with the client's:
+  // that one is shorthand, and products Newegg sells were found by nothing else.
+  const byName = nameQueries(request, adapter, answeredWith);
+  if (match === null && byName.length > 0) {
     const partNumbersKnown = [
       request.partNumber ?? "",
       ...(request.knownPartNumbers ?? []),
     ];
     match = await askApart(
-      [byName],
+      byName,
       (model) => pageModelNames(model, partNumbersKnown) === "exact",
       request.knownName,
     );
+    tried.push(...byName.filter((query) => answers.has(query)));
   }
   // 🔴 Their pages are all they buy: `orLookAlike` opens no other listing of them.
-  for (const query of byName === null ? plain : [...plain, byName]) {
+  for (const query of [...plain, ...byName]) {
     const opened = answers.get(query)?.filter((c) => openedApart.has(c.url));
     answers.set(query, opened ?? null);
   }

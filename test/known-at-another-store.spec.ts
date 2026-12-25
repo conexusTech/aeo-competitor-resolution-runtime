@@ -2011,10 +2011,23 @@ describe("a miss is asked by the name another store uses, where a store answers 
   const WRONG = card("WRONG", {
     title: `Insta360 Luna ${LUNA.partNumber}`,
   });
-  describe.each([
+  describe.each<
+    [
+      string,
+      Readonly<Record<string, readonly ParsedCandidate[] | null>>,
+      Readonly<Record<string, null>>,
+      Partial<ResolveRequest>?,
+    ]
+  >([
     ["search", { [QUERY]: null }, {}],
     ["page", { [QUERY]: [named("NAMED")] }, { NAMED: null }],
-  ] as const)("a %s by name that nobody answers", (_, byName, unread) => {
+    [
+      "search by the words the names share, not one",
+      { "Insta360 Luna Ultra": null },
+      {},
+      { productName: "LUNA ULTRA" },
+    ],
+  ])("a %s by name that nobody answers", (_, byName, unread, over = {}) => {
     it.each([
       ["a look-alike", "LOOK", { [LUNA.partNumber]: [LOOK] }],
       [
@@ -2025,7 +2038,7 @@ describe("a miss is asked by the name another store uses, where a store answers 
     ])(
       "🔴 is a failure first, and on the last try leaves %s to a person",
       async (_, itemId, own) => {
-        const row = { ...LUNA, knownPartNumbers: [FULL] };
+        const row = { ...LUNA, ...over, knownPartNumbers: [FULL] };
         const pages = { [itemId]: page(null), ...unread };
         const shop = retailer(NO_BARCODE, { ...own, ...byName }, pages);
         const first = await shop.resolve(row);
@@ -2046,14 +2059,20 @@ describe("a miss is asked by the name another store uses, where a store answers 
             { ...own, ...byName, [`Insta360 ${LUNA.partNumber}`]: answer },
             { ...pages, DEAD: null },
           ).run(row);
-          expect(unheard).toMatchObject({ outcome: "not-found", match: null });
+          expect(unheard).toMatchObject({
+            outcome: "not-found",
+            match: null,
+          });
           expect(unheard?.failure).not.toBeNull();
         }
       },
     );
 
     it("🔴 with nothing found for a person, is a failure on the last try too", async () => {
-      const [filed] = await retailer(NO_BARCODE, byName, unread).run(LUNA);
+      const [filed] = await retailer(NO_BARCODE, byName, unread).run({
+        ...LUNA,
+        ...over,
+      });
       expect(filed).toMatchObject({ outcome: "not-found", match: null });
       expect(filed?.failure).not.toBeNull();
     });
@@ -2061,7 +2080,7 @@ describe("a miss is asked by the name another store uses, where a store answers 
     it("🔴 leaves a look-alike in place of a listing with another barcode, which no retry asks again", async () => {
       const own = { [LUNA.partNumber]: [WRONG], [FULL]: [LOOK] };
       const pages = { LOOK: page(null), ...unread };
-      const row = { ...LUNA, knownPartNumbers: [FULL] };
+      const row = { ...LUNA, ...over, knownPartNumbers: [FULL] };
       const wrongOnly = { ...own, ...byName, [FULL]: [] };
       expect(
         await retailer(NO_BARCODE, wrongOnly, pages).resolve(row),
@@ -2113,13 +2132,19 @@ describe("a miss is asked by the name another store uses, where a store answers 
     const shop = retailer(NO_BARCODE, {});
     const row = { ...LUNA, partNumber: null, productName: "LUNA ULTRA CRTR" };
     const { queriesTried, failure } = await shop.resolve(row);
-    expect(queriesTried.at(-1)).toBe(QUERY);
+    expect(queriesTried.slice(-2)).toEqual([QUERY, "Insta360 Luna Ultra"]);
     expect(failure).toContain("the client's product name");
     expect(failure).toContain(
       `the name another store uses (${queriesTried.length} search(es)) and never by part number`,
     );
     const without = await shop.resolve({ ...row, knownName: null });
     expect(without.failure).not.toContain("another store");
+
+    // Only what was asked: three pages leave none for the shared words.
+    const listed = { [QUERY]: ["A", "B", "C"].map((id) => named(id)) };
+    const spent = await retailer(NO_BARCODE, listed).resolve(row);
+    expect(spent.queriesTried.at(-1)).toBe(QUERY);
+    expect(spent.failure).toContain(`(${spent.queriesTried.length} search`);
   });
 
   it("is asked where the client's row gives nothing to ask by", async () => {
@@ -2138,6 +2163,164 @@ describe("a miss is asked by the name another store uses, where a store answers 
     // Not found by it, nobody knows what the item is.
     const miss = await retailer(NO_BARCODE, {}).resolve(row);
     expect(miss.failure).toMatch(/only by the name another store uses \(1 /);
+  });
+});
+
+describe("and then by the words that name shares with the client's own", () => {
+  // Newegg sells it, and lists 36 others for the name (2026-12-25).
+  const ERIS = {
+    brand: "PreSonus",
+    partNumber: "2777500122",
+    productName: "ERIS 3.5BT STD MNTR SET",
+    knownName:
+      "PreSonus ERIS 3.5BT Active Bluetooth Media Reference Monitors (Pair)",
+  } as const;
+  const NAME = "PreSonus ERIS 3.5BT Active Bluetooth Media Reference";
+  const SHARED = "PreSonus ERIS 3.5BT";
+  const right = card("RIGHT", {
+    title: "PreSonus Eris 3.5BT Gen 2 3.5-Inch Bluetooth Media Monitors",
+  });
+  const other = (id: string) =>
+    card(id, {
+      title: `PreSonus Eris Active Bluetooth Reference Monitor ${id}`,
+    });
+  const asksOf = async (over: Partial<ResolveRequest>) =>
+    (await retailer(NO_BARCODE, {}).resolve({ ...ERIS, ...over })).queriesTried;
+
+  it("🔴 finds what the name alone does not, proven by its page", async () => {
+    const shop = retailer(
+      NO_BARCODE,
+      {
+        [NAME]: [card("MIXER", { title: "PreSonus StudioLive Mixer" })],
+        [SHARED]: [other("A"), right],
+      },
+      { RIGHT: page(UPC) },
+    );
+    const r = await shop.resolve(ERIS);
+    expect(r).toMatchObject({
+      outcome: "verified",
+      match: { itemId: "RIGHT", retailerBarcode: UPC },
+    });
+    expect(r.queriesTried.slice(-2)).toEqual([NAME, SHARED]);
+    expect(r.requests).toBe(shop.asked.length);
+  });
+
+  it.each([
+    [
+      "the client's brand first, not the name's",
+      { brand: "Presonus Audio" },
+      "Presonus Audio ERIS 3.5BT",
+    ],
+    [
+      "the name's first word where the client gives none",
+      { brand: null },
+      SHARED,
+    ],
+    ["and where it gives a dash", { brand: "-" }, SHARED],
+    [
+      "four words at most, in the name's order",
+      {
+        brand: "Synology",
+        productName: "NAS 2-BAY DS725+ DISKSTATION ENCLOSURE",
+        knownName: "Synology DiskStation DS725+ 2-Bay NAS Enclosure",
+      },
+      "Synology DiskStation DS725+ 2-Bay NAS",
+    ],
+    [
+      "a word either name cuts short",
+      {
+        brand: "Belkin",
+        productName: "FOLD MAG QI2 CHARGERS",
+        knownName: "Belkin Foldable Magnetic Travel Charger",
+      },
+      "Belkin Foldable Magnetic Charger",
+    ],
+    [
+      "one word, where it has a digit",
+      {
+        brand: "Ubiquiti",
+        productName: "G6 TURRET",
+        knownName: "Ubiquiti UniFi G6 UHD Outdoor Camera",
+      },
+      "Ubiquiti G6",
+    ],
+  ])("asks %s", async (_, over, query) => {
+    expect((await asksOf(over)).at(-1)).toBe(query);
+  });
+
+  it.each([
+    ["only one is shared, with no digit", { productName: "ERIS MNTR" }],
+    ["none is", { productName: "STD MNTR SET" }],
+    ["they are cut to two letters", { productName: "ER AC MNTR" }],
+    [
+      "they are a colour, a size or a pack",
+      {
+        productName: "NEW BLACK USB PACK FOR PC",
+        knownName: "PreSonus Audio Box, New Black USB Pack for Mac",
+      },
+    ],
+    ["the client gives no name", { productName: null }],
+    [
+      "the brand is all they share",
+      {
+        brand: "Lian Li",
+        productName: "LIAN LI CASE",
+        knownName: "Lian Li Lancool Tower",
+      },
+    ],
+    ["it is the name itself", { brand: "PRESONUS", knownName: SHARED }],
+    ["the client's own path asked it", { productName: "PRESONUS eris 3.5bt" }],
+  ])("asks nothing where %s", async (_, over) => {
+    const known = { ...ERIS, ...over }.knownName;
+    expect((await asksOf(over)).at(-1)).toBe(
+      known === ERIS.knownName
+        ? NAME
+        : known.replace(",", "").split(" ").slice(0, 7).join(" "),
+    );
+  });
+
+  it("🔴 is not asked where the name proved the item, or a store answers barcodes", async () => {
+    const proven = retailer(
+      NO_BARCODE,
+      { [NAME]: [{ ...right, model: ERIS.partNumber }] },
+      { RIGHT: page(UPC) },
+    );
+    const r = await proven.resolve(ERIS);
+    expect(r.outcome).toBe("verified");
+    expect(r.queriesTried.at(-1)).toBe(NAME);
+    for (const support of [BARCODE_FIRST, NEEDS_BRAND, MAY_BE_UNRELATED])
+      expect(
+        (await retailer(support, {}).resolve(ERIS)).queriesTried,
+      ).not.toContain(SHARED);
+  });
+
+  it("🔴 shares the name's three pages", async () => {
+    const shop = retailer(NO_BARCODE, {
+      [NAME]: ["A", "B"].map(other),
+      [SHARED]: ["C", "D", "E"].map(other),
+    });
+    const r = await shop.resolve(ERIS);
+    expect(shop.asked.slice(-5)).toEqual([
+      `search:${NAME}`,
+      "https://r.test/p/A",
+      "https://r.test/p/B",
+      `search:${SHARED}`,
+      "https://r.test/p/C",
+    ]);
+    expect(r).toMatchObject({ outcome: "not-found", failure: null, probes: 3 });
+
+    // With none left there is nothing to ask for.
+    const spent = retailer(NO_BARCODE, { [NAME]: ["A", "B", "C"].map(other) });
+    expect((await spent.resolve(ERIS)).queriesTried.at(-1)).toBe(NAME);
+  });
+
+  it("🔴 what the first question's pages prove, the second is not asked", async () => {
+    // The last of the three.
+    const listed = [other("A"), other("B"), other("RIGHT")];
+    const shop = retailer(NO_BARCODE, { [NAME]: listed }, { RIGHT: page(UPC) });
+    const r = await shop.resolve(ERIS);
+    expect(r.match?.itemId).toBe("RIGHT");
+    expect(r.queriesTried.at(-1)).toBe(NAME);
   });
 });
 

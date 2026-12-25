@@ -334,7 +334,7 @@ tells such a page and gives the same search's seven other addresses, asked one a
 time until one lists products or comes from the full search. Where none does, the
 search went unanswered: a miss is a failure, the run's retry asks Newegg again (such a
 page is never stored), and what is already in hand for the item is not lost to it.
-Each ask is a request, so an item can cost 124 pages there, against 27 elsewhere.
+Each ask is a request, so an item can cost 132 pages there, against 27 elsewhere.
 
 **And its part numbers are asked without their punctuation.** A Newegg seller can list
 `SDCZ73-512G-A46` as `SDCZ73512GA46`, which the first does not find. So where nothing
