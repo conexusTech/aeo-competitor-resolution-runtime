@@ -85,8 +85,8 @@ export async function takeDailyScreenshots(
   let failed = 0;
   /** Set when the gateway takes no more, or the check is over. */
   let over = false;
-  /** Pictures refused as wrong (400), one after another. */
-  let wrongInARow = 0;
+  /** The status the last picture was refused with; `null` once one is kept. */
+  let refusedWith: number | null = null;
   const mayGoOn = (): boolean =>
     !over &&
     clock.now() < until &&
@@ -148,15 +148,15 @@ export async function takeDailyScreenshots(
     const answer = await client.postCapture(artifact);
     if (answer.kind === "applied") {
       taken++;
-      wrongInARow = 0;
+      refusedWith = null;
       return;
     }
     if (answer.kind !== "refused" || [401, 403].includes(answer.status)) {
       return end(answer);
     }
-    // 🔴 One refused as wrong may be that page's; two in a row are ours.
-    wrongInARow = answer.status === 400 ? wrongInARow + 1 : 0;
-    if (wrongInARow === 2) end(answer);
+    // 🔴 One refusal may be that page's; the same twice in a row is ours.
+    if (answer.status === refusedWith) end(answer);
+    refusedWith = answer.status;
     await tell(url, "not_saved", answer.detail);
   };
 

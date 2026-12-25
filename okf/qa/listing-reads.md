@@ -1684,7 +1684,7 @@ Answer the picture routes 401, 403, 404 and 503, at one page and at three at onc
 
 **Expect**
 
-No picture asked for after the answer, one log line with its status, `completed`. After two 400s in a row none either, and both are told `not_saved`; with a kept one between them all four are asked for. Nothing told of a page our account's refusal cut off. After a stop: the one under way is posted if it arrives in 20 seconds, no other is asked for, and nothing is posted after `completed`. 🔴 Mutations: going on after the answer, a 401 taken as that page's, the first 400 ending them, two apart ending them, a refused failure report passed over, a line for each, the refusal told as the page's, the stop ignored and a late picture posted each redden a named test.
+No picture asked for after the answer, one log line with its status, `completed`. After two 400s, two 413s or two 422s in a row none either, and both are told `not_saved`; a 400 and then a 413 end nothing; with a kept one between them all four are asked for. Nothing told of a page our account's refusal cut off. After a stop: the one under way is posted if it arrives in 20 seconds, no other is asked for, and nothing is posted after `completed`. 🔴 Mutations: going on after the answer, a 401 taken as that page's, the first 400 ending them, two apart ending them, a refused failure report passed over, a line for each, the refusal told as the page's, the stop ignored and a late picture posted each redden a named test.
 
 ### Check: listing-reads-screenshot-only-of-a-product-page
 

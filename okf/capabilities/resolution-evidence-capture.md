@@ -165,7 +165,7 @@ raise a budget that was never the reason.
 - GIVEN a gateway that refuses, cannot be reached, or throws
 - WHEN a page is offered
 - THEN the failure is recorded with its reason
-- AND the budget is handed back, because nothing was stored
+- AND the budget is handed back, because nothing was stored, except for a picture that arrived and was too large to keep
 - AND the finding is reported regardless
 - AND the run continues
 
@@ -237,11 +237,12 @@ raise a budget that was never the reason.
 - WHEN it would be posted, by a run or by a daily check
 - THEN it is not, and it is told as not saved with its size and the most it may be
 - AND the next chosen page is taken as usual
+- AND it counts against the run's budget: it arrived and was paid for, so it does not buy another
 
 **Checked by:** capture-too-large-is-told-not-sent
 
 #### Scenario: What a spent budget left out is counted, not called failed
-- GIVEN chosen items beyond the run's budget, or refused because the organization's limit was spent since the job was built
+- GIVEN chosen items beyond the run's budget, refused because the organization's limit was spent since the job was built, or not asked for because the gateway would have refused them too
 - WHEN the run completes, or hands itself back unfinished
 - THEN the closing event says how many screenshots were left out, 0 included
 - AND none of them is told as a failure
@@ -252,9 +253,20 @@ raise a budget that was never the reason.
 - GIVEN a run with chosen items left, and the gateway refusing a picture because the organization's limit is spent
 - WHEN the next chosen item is offered
 - THEN no picture of it is asked for, and it is counted as left out
-- AND a picture refused for any other reason ends nothing
 
 **Checked by:** capture-spent-limit-buys-no-more
+
+#### Scenario: An answer every other picture would get too ends a run's screenshots
+- GIVEN a run with chosen items left, whose pictures are each paid for before they are posted
+- WHEN the gateway answers one with a 401, a 403 or a 404, does not answer it after the usual resends, or refuses two in a row, of two pages, with the same status
+- THEN no other picture is bought, one log line states the answer, and the rest are counted as left out
+- AND the pictures so refused are told as not saved, and one already on its way is not posted
+- AND a refusal between two that are kept, or two for different reasons, ends nothing
+
+⚠️ The gateway also answers 404 for a product removed from the list while the run goes on,
+so one such product ends that run's screenshots. A daily check has the same rule.
+
+**Checked by:** capture-ends-on-an-answer-all-would-get
 
 ## What this capability does NOT claim
 

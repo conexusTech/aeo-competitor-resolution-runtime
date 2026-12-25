@@ -380,7 +380,11 @@ export type ReportOutcome =
  */
 export type CaptureUpload =
   | { readonly kind: "stored"; readonly storageKey: string }
-  | { readonly kind: "refused"; readonly detail: string }
+  | {
+      readonly kind: "refused";
+      readonly status: number;
+      readonly detail: string;
+    }
   | { readonly kind: "unreachable"; readonly detail: string };
 
 /** Why a chosen screenshot was not taken, in the gateway's own two codes. */
@@ -692,6 +696,7 @@ export class GatewayClient {
           return {
             done: {
               kind: "refused",
+              status: response.status,
               detail:
                 `the gateway accepted the capture with status ` +
                 `${response.status} and returned no storage key`,
@@ -709,7 +714,9 @@ export class GatewayClient {
         if (response.status >= 500 || ceiling) {
           return { again: detail, retryAfter };
         }
-        return { done: { kind: "refused", detail } };
+        return {
+          done: { kind: "refused", status: response.status, detail },
+        };
       },
     );
     return "done" in sent

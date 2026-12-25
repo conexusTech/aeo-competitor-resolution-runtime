@@ -152,7 +152,7 @@ describe("the capturer tells of a chosen screenshot that failed", () => {
 
   it("as one that could not be saved, when the gateway did not take it", async () => {
     const refusals: CaptureUploadOutcome[] = [
-      { kind: "refused", detail: "status 400: sha256 mismatch" },
+      { kind: "refused", status: 400, detail: "status 400: sha256 mismatch" },
       { kind: "unreachable", detail: "status 503: storage is down" },
     ];
     for (const outcome of refusals) {
@@ -202,6 +202,7 @@ describe("the capturer tells of a chosen screenshot that failed", () => {
       upload: () =>
         Promise.resolve({
           kind: "refused",
+          status: 429,
           detail: `status 429: {"code":"${CAPTURE_QUOTA_EXHAUSTED}"}`,
         }),
     });
@@ -227,7 +228,8 @@ describe("the capturer tells of a chosen screenshot that failed", () => {
     const left = capturer.remaining;
     expect((await capturer.offer(found("A"))).state).toBe("failed");
     expect(posted).toEqual([]);
-    expect(capturer.remaining).toBe(left);
+    // 🔴 It arrived, so it was paid for: handed back, it would buy another.
+    expect(capturer.remaining).toBe(left - 1);
     expect(told).toEqual([
       expect.objectContaining({
         clientSku: "A",
@@ -257,9 +259,10 @@ describe("the capturer tells of a chosen screenshot that failed", () => {
       upload: () =>
         Promise.resolve(
           ++posted === 1
-            ? { kind: "refused", detail: "status 400: not this one" }
+            ? { kind: "refused", status: 400, detail: "status 400: no" }
             : {
                 kind: "refused",
+                status: 429,
                 detail: `status 429: {"code":"${CAPTURE_QUOTA_EXHAUSTED}"}`,
               },
         ),
@@ -271,6 +274,146 @@ describe("the capturer tells of a chosen screenshot that failed", () => {
     expect(capturer.leftOut).toBe(3);
     expect(capturer.remaining).toBe(0);
     expect(told.map((f) => f.clientSku)).toEqual(["A"]);
+  });
+
+  describe("🔴 a refusal every other picture would get too ends the run's pictures", () => {
+    const refused = (status: number): CaptureUploadOutcome => ({
+      kind: "refused",
+      status,
+      detail: `status ${status}: no`,
+    });
+    const kept: CaptureUploadOutcome = { kind: "stored", storageKey: "k" };
+    /** Six chosen pages, one picture at a time, posted for these answers in turn. */
+    const six = async (
+      answers: readonly (CaptureUploadOutcome | Error)[],
+      pageOf = (sku: string) => `${PAGE}?Item=${sku}`,
+    ) => {
+      const bought: string[] = [];
+      const { capturer, told, log } = await build({
+        fetcher: {
+          ...shooting(),
+          fetchScreenshot: (url) => {
+            bought.push(url);
+            return Promise.resolve({ bytes: PNG, attempts: 1 });
+          },
+        },
+        upload: () => {
+          const answer = answers[bought.length - 1] ?? kept;
+          return answer instanceof Error
+            ? Promise.reject(answer)
+            : Promise.resolve(answer);
+        },
+      });
+      for (const sku of ["A", "B", "C", "D", "E", "F"]) {
+        await capturer.offer(found(sku, pageOf(sku)));
+      }
+      return {
+        bought: bought.length,
+        told: told.map((f) => f.clientSku),
+        leftOut: capturer.leftOut,
+        ended: log.filter((line) => line.startsWith("no more screenshots")),
+      };
+    };
+
+    it.each<[string, CaptureUploadOutcome | Error]>([
+      ["401", refused(401)],
+      ["403", refused(403)],
+      ["404", refused(404)],
+      ["no answer", { kind: "unreachable", detail: "status 503: store down" }],
+      ["a request that throws", new Error("the socket exploded")],
+    ])("at once, for %s", async (_, answer) => {
+      const run = await six([answer]);
+      expect(run).toMatchObject({ bought: 1, told: ["A"], leftOut: 5 });
+      expect(run.ended).toHaveLength(1);
+    });
+
+    it.each([400, 413, 422])(
+      "at the second in a row, for a %i",
+      async (status) => {
+        const run = await six([kept, refused(status), refused(status)]);
+        expect(run).toMatchObject({ bought: 3, told: ["B", "C"], leftOut: 3 });
+        expect(run.ended).toEqual([
+          expect.stringContaining(`status ${status}`),
+        ]);
+      },
+    );
+
+    it.each<[string, CaptureUploadOutcome[]]>([
+      [
+        "one refused between two that are kept",
+        [refused(400), kept, refused(400)],
+      ],
+      [
+        "two refused in a row for different reasons",
+        [refused(400), refused(413)],
+      ],
+    ])("CONTROL: not for %s", async (_, answers) => {
+      const run = await six(answers);
+      expect(run).toMatchObject({ bought: 6, leftOut: 0, ended: [] });
+    });
+
+    it("CONTROL: nor for one page two products chose, refused for both", async () => {
+      const run = await six([refused(400), refused(400)], (sku) =>
+        sku === "B" ? `${PAGE}?Item=A` : `${PAGE}?Item=${sku}`,
+      );
+      expect(run).toMatchObject({ bought: 6, leftOut: 0, ended: [] });
+    });
+
+    it("🔴 and one the gateway calls too large is paid for, never handed back", async () => {
+      const { capturer } = await build({
+        upload: () => Promise.resolve(refused(413)),
+      });
+      const left = capturer.remaining;
+      await capturer.offer(found("A"));
+      expect(capturer.remaining).toBe(left - 1);
+    });
+
+    it("CONTROL: nor for two long pages in a row, which the gateway never saw", async () => {
+      const long = new Uint8Array(8 * 1024 * 1024 + 1);
+      const { capturer } = await build({
+        fetcher: {
+          ...shooting(),
+          fetchScreenshot: () => Promise.resolve({ bytes: long, attempts: 1 }),
+        },
+      });
+      for (const sku of ["A", "B", "C"]) {
+        await capturer.offer(found(sku, `${PAGE}?Item=${sku}`));
+      }
+      expect(capturer.records.map((r) => r.state)).toEqual([
+        "failed",
+        "failed",
+        "failed",
+      ]);
+    });
+
+    it("a picture on its way when they end is left out too, never posted", async () => {
+      let arrive = (): void => undefined;
+      const posted: string[] = [];
+      const { capturer, told } = await build({
+        fetcher: {
+          ...shooting(),
+          fetchScreenshot: (url) =>
+            url === PAGE
+              ? Promise.resolve({ bytes: PNG, attempts: 1 })
+              : new Promise((resolve) => {
+                  arrive = () => {
+                    resolve({ bytes: PNG, attempts: 1 });
+                  };
+                }),
+        },
+        upload: ({ artifact }) => {
+          posted.push(artifact.sourceUrl);
+          return Promise.resolve(refused(401));
+        },
+      });
+      const late = capturer.offer(found("B", `${PAGE}?Item=B`));
+      await capturer.offer(found("A"));
+      arrive();
+      expect((await late).state).toBe("skipped_quota");
+      expect(posted).toEqual([PAGE]);
+      expect(told.map((f) => f.clientSku)).toEqual(["A"]);
+      expect(capturer.leftOut).toBe(1);
+    });
   });
 
   it("🔴 an older gateway's 404 is logged once, and the next failure is still told", async () => {
@@ -385,8 +528,9 @@ describe("a dispatched run", () => {
     readonly script?: FetchScript;
     readonly stopTakingItemsAfterSec?: number;
     readonly clock?: FakeClock;
+    readonly capture?: () => Response;
   }) => {
-    const gateway = gatewayDouble({
+    const job = {
       runId: DISPATCH.resolutionRunId,
       retailerSlug: "fake",
       items: [0, 1, 2].map((i) => ({
@@ -398,7 +542,8 @@ describe("a dispatched run", () => {
       ...(args.stopTakingItemsAfterSec === undefined
         ? {}
         : { stopTakingItemsAfterSec: args.stopTakingItemsAfterSec }),
-    });
+    };
+    const gateway = gatewayDouble(job, undefined, args.capture);
     await runDispatchedJob({
       dispatch: DISPATCH,
       client: gateway.client,
@@ -436,6 +581,22 @@ describe("a dispatched run", () => {
     const gateway = await run({ budget: 3 });
     expect(ending(gateway, "completed")?.["captures_skipped"]).toBe(0);
   });
+
+  it.each([401, 503])(
+    "🔴 and those left out because the gateway answered one with a %i",
+    async (status) => {
+      const gateway = await run({
+        budget: 3,
+        capture: () => new Response("no", { status }),
+      });
+      // A 503 is the same picture sent again, never another one.
+      expect(new Set(gateway.captures.map((c) => c["client_sku"])).size).toBe(
+        1,
+      );
+      expect(gateway.failures).toHaveLength(1);
+      expect(ending(gateway, "completed")?.["captures_skipped"]).toBe(2);
+    },
+  );
 
   it("says it on `yielded` too", async () => {
     const clock = new FakeClock();

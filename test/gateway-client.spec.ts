@@ -706,6 +706,19 @@ describe("posting a capture", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("says which status it was refused with, for the run's own rule", async () => {
+    for (const code of [400, 401, 403, 404, 413]) {
+      expect(await post([status(code)]).send()).toMatchObject({
+        kind: "refused",
+        status: code,
+      });
+    }
+    expect(await post([ok({ applied: 1 })]).send()).toMatchObject({
+      kind: "refused",
+      status: 200,
+    });
+  });
+
   it("retries a 5xx and succeeds when it clears", async () => {
     const { send, calls } = post([
       status(503),

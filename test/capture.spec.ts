@@ -523,7 +523,11 @@ describe("capturing a resolution's page", () => {
    */
   it("journals nothing for a capture the gateway did not accept", async () => {
     const { capturer } = await build({
-      upload: fakeUpload({ kind: "refused", detail: "quota exhausted" }),
+      upload: fakeUpload({
+        kind: "refused",
+        status: 400,
+        detail: "quota exhausted",
+      }),
     });
     const record = await capturer.offer(resolution());
 
@@ -532,17 +536,24 @@ describe("capturing a resolution's page", () => {
     expect(await journal()).toEqual([]);
   });
 
-  it("records a failure when the gateway cannot be reached, and refunds", async () => {
+  it("records a failure when the gateway cannot be reached", async () => {
+    const { capturer } = await build({
+      upload: fakeUpload({ kind: "unreachable", detail: "ECONNRESET" }),
+    });
+    const record = await capturer.offer(resolution());
+    expect(record.state).toBe("failed");
+    expect(record.failureReason).toBe("ECONNRESET");
+    expect(capturer.spent).toBe(0);
+  });
+
+  it("refunds a page the gateway refused, so the next item has its chance", async () => {
     const { capturer } = await build({
       policy: { ...ENABLED, budget: 1 },
-      upload: fakeUpload({ kind: "unreachable", detail: "ECONNRESET" }),
+      upload: fakeUpload({ kind: "refused", status: 400, detail: "not this" }),
     });
 
     const first = await capturer.offer(resolution({ clientSku: "SKU-001" }));
     expect(first.state).toBe("failed");
-    expect(first.failureReason).toBe("ECONNRESET");
-    // 🔑 Refunded: nothing was stored, so the next item still gets its chance.
-    // Without this a gateway blip would silently consume a whole quota.
     const second = await capturer.offer(resolution({ clientSku: "SKU-002" }));
     expect(second.state).toBe("failed");
     expect(capturer.spent).toBe(0);
@@ -594,7 +605,7 @@ describe("capturing a resolution's page", () => {
       },
       async () => {
         const { capturer } = await build({
-          upload: fakeUpload({ kind: "refused", detail: "400" }),
+          upload: fakeUpload({ kind: "refused", status: 400, detail: "400" }),
         });
         return capturer.offer(resolution());
       },

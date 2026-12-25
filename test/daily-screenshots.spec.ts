@@ -503,6 +503,37 @@ describe("a screenshot that could not be taken", () => {
     expect(run.events().at(-1)?.["type"]).toBe("completed");
   });
 
+  it.each([413, 422])(
+    "🔴 ends them the same way when two in a row are refused with a %i",
+    async (status) => {
+      const run = check(shots(OTHER, ANOTHER, `${OTHER}1`, `${OTHER}2`), {
+        answer: ({ route }) =>
+          route === "captures" ? new Response("no", { status }) : undefined,
+      });
+      await run.done;
+      expect(run.fetcher.shots).toHaveLength(2);
+      expect(run.failures()).toHaveLength(2);
+      expect(ends(run.log)).toEqual([
+        expect.stringContaining(`status ${status}`),
+      ]);
+      expect(run.events().at(-1)?.["type"]).toBe("completed");
+    },
+  );
+
+  it("goes on where two in a row are refused each for another reason", async () => {
+    const run = check(shots(OTHER, ANOTHER, `${OTHER}1`), {
+      answer: ({ route, body }) =>
+        route === "captures"
+          ? new Response("no", {
+              status: body["source_url"] === ANOTHER ? 413 : 400,
+            })
+          : undefined,
+    });
+    await run.done;
+    expect(run.fetcher.shots).toHaveLength(3);
+    expect(ends(run.log)).toEqual([]);
+  });
+
   it("goes on where the one after a refused one is kept", async () => {
     const run = check(shots(OTHER, ANOTHER, `${OTHER}1`, `${OTHER}2`), {
       answer: ({ route, body }) =>

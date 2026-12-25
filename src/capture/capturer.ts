@@ -49,11 +49,18 @@ import {
 
 export const CAPTURE_JOURNAL = "captures.jsonl";
 
+/** What a picture larger than the gateway keeps is refused with, by it or us. */
+const TOO_LARGE = 413;
+
 /** What the gateway answers when handed a capture. */
 export type CaptureUploadOutcome =
   | { readonly kind: "stored"; readonly storageKey: string }
   /** Refused in a way no retry fixes — a shape disagreement, or a full quota. */
-  | { readonly kind: "refused"; readonly detail: string }
+  | {
+      readonly kind: "refused";
+      readonly status: number;
+      readonly detail: string;
+    }
   /** Could not be reached. The budget is refunded; the record says `failed`. */
   | { readonly kind: "unreachable"; readonly detail: string };
 
@@ -146,6 +153,9 @@ export class Capturer {
   private saidNotTold = false;
   /** One telling the gateway never answers waits about eight minutes. */
   private stoppedTelling = false;
+  /** The last picture refused; `null` once one is kept. */
+  private refused: { readonly status: number; readonly url: string } | null =
+    null;
 
   readonly records: CaptureRecord[] = [];
 
@@ -173,7 +183,10 @@ export class Capturer {
     return this.budget.remaining;
   }
 
-  /** Chosen screenshots left out because a budget was spent, so far. */
+  /**
+   * Chosen screenshots left out so far: a budget was spent, or the gateway
+   * would have refused them too.
+   */
   get leftOut(): number {
     return tallyCaptures(this.records).skipped_quota;
   }
@@ -288,15 +301,11 @@ export class Capturer {
       return this.remember({ ...already, clientSku: resolution.clientSku, at });
     }
 
-    // 🔑 The budget is taken here — before the page is read and before anything
-    // is posted. Asked afterwards it would be a report rather than a budget.
-    const answer = this.budget.request();
-    if (answer.kind !== "allowed") {
-      return this.remember({
+    const skipped = (state: "skipped_disabled" | "skipped_quota") =>
+      this.remember({
         clientSku: resolution.clientSku,
         barcode: resolution.barcode,
-        state:
-          answer.kind === "disabled" ? "skipped_disabled" : "skipped_quota",
+        state,
         sourceUrl: url,
         storageKey: null,
         byteSize: null,
@@ -304,6 +313,14 @@ export class Capturer {
         failureReason: null,
         at,
       });
+
+    // 🔑 The budget is taken here — before the page is read and before anything
+    // is posted. Asked afterwards it would be a report rather than a budget.
+    const answer = this.budget.request();
+    if (answer.kind !== "allowed") {
+      return skipped(
+        answer.kind === "disabled" ? "skipped_disabled" : "skipped_quota",
+      );
     }
 
     let body: string | Uint8Array;
@@ -351,6 +368,9 @@ export class Capturer {
       });
     }
 
+    // They ended while this one was on its way.
+    if (this.budget.isClosed) return skipped("skipped_quota");
+
     const artifact = artifactFrom({
       sourceUrl: url,
       body,
@@ -368,7 +388,7 @@ export class Capturer {
               barcode: resolution.barcode,
               artifact,
             })
-          : { kind: "refused", detail: tooLarge };
+          : { kind: "refused", status: TOO_LARGE, detail: tooLarge };
     } catch (error) {
       // ⚠️ The upload seam is allowed to throw; a capture is not allowed to
       // take the run down with it. See the module docblock.
@@ -376,16 +396,26 @@ export class Capturer {
     }
 
     if (outcome.kind !== "stored") {
-      this.budget.refund();
-      // 🔴 The organization's own limit, spent since the job was built: a budget
-      // that ran out, not a screenshot that went wrong, and every picture bought
-      // after this one would be refused too.
-      const limitSpent = outcome.detail.includes(CAPTURE_QUOTA_EXHAUSTED);
-      if (limitSpent) this.budget.close();
+      // 🔴 One too large arrived and was paid for: handed back, it buys another.
+      if (outcome.kind !== "refused" || outcome.status !== TOO_LARGE) {
+        this.budget.refund();
+      }
       this.log(
         `capture failed for ${resolution.clientSku} (${url}): ` +
           `${outcome.detail}`,
       );
+      // 🔴 The organization's own limit, spent since the job was built: a budget
+      // that ran out, not a screenshot that went wrong.
+      const limitSpent = outcome.detail.includes(CAPTURE_QUOTA_EXHAUSTED);
+      const ends =
+        limitSpent || (tooLarge === null && this.endsTheRest(url, outcome));
+      if (ends && !this.budget.isClosed) {
+        this.budget.close();
+        this.log(
+          `no more screenshots in this run: the gateway would refuse the ` +
+            `others too (${outcome.detail})`,
+        );
+      }
       return this.remember({
         clientSku: resolution.clientSku,
         barcode: resolution.barcode,
@@ -414,9 +444,27 @@ export class Capturer {
     // Journalled only now — after the gateway's answer. Written before it, a
     // container dying in the window would mark a page stored that never was,
     // and a resume would skip evidence nobody holds.
+    this.refused = null;
     await this.journal(record);
     this.accepted.set(url, record);
     return this.remember(record);
+  }
+
+  /**
+   * Whether every other picture would get this answer too: each is paid for
+   * before it is posted. One refusal may be that page's own; the same one twice
+   * in a row, for two pages, is not. `takeDailyScreenshots` has the same rule.
+   */
+  private endsTheRest(
+    url: string,
+    outcome: Exclude<CaptureUploadOutcome, { kind: "stored" }>,
+  ): boolean {
+    if (outcome.kind === "unreachable") return true;
+    const { status } = outcome;
+    if ([401, 403, 404].includes(status)) return true;
+    const before = this.refused;
+    this.refused = { status, url };
+    return before?.status === status && before.url !== url;
   }
 
   private remember(record: CaptureRecord): CaptureRecord {

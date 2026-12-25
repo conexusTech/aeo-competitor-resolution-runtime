@@ -48,10 +48,12 @@ export interface GatewayDouble {
  * @param job The body served for the run's job.
  * @param answer How to answer each event. `hold` keeps the request open until
  * `release()` — or for ever, which is a gateway that never answers.
+ * @param capture What each picture is answered with; stored when absent.
  */
 export function gatewayDouble(
   job: Record<string, unknown>,
   answer: (event: Record<string, unknown>) => Answer = () => "apply",
+  capture?: () => Response,
 ): GatewayDouble {
   const events: Record<string, unknown>[] = [];
   const answered: Record<string, unknown>[] = [];
@@ -81,12 +83,15 @@ export function gatewayDouble(
       return Promise.resolve(new Response(JSON.stringify({ recorded: true })));
     }
     if (url.endsWith("/captures")) {
-      const capture = record(JSON.parse(body));
-      captures.push(capture);
+      captures.push(record(JSON.parse(body)));
       return Promise.resolve(
-        new Response(JSON.stringify({ storage_key: `k/${captures.length}` }), {
-          status: 201,
-        }),
+        capture?.() ??
+          new Response(
+            JSON.stringify({ storage_key: `k/${captures.length}` }),
+            {
+              status: 201,
+            },
+          ),
       );
     }
     const event = record(JSON.parse(body));

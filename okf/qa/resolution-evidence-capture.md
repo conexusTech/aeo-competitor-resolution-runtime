@@ -427,16 +427,16 @@ skip evidence nobody holds. **Mutation-tested** by journalling the failure too.
 
 **Do**
 
-With a budget of one, make the gateway unreachable and offer two pages. Also
+With a budget of one, refuse a page with a 400 and offer it for two items. Also
 refund an unspent budget twice.
 
 **Expect**
 
 Both recorded `failed`, nothing spent, and the ledger never negative.
 
-🔑 Nothing was stored, so nothing should be charged — without the refund a bad
-half-hour of gateway errors would silently eat a whole organization's quota and
-skip evidence for everything after it. **Both mutation-tested.**
+🔑 Nothing was stored, so nothing should be charged — without the refund one page
+the gateway will not take would cost another item its evidence. **Both
+mutation-tested.**
 
 ### Check: capture-survives-a-transport-that-throws
 
@@ -795,4 +795,18 @@ Have a chosen page's picture be one byte over 8 MB, and the next exactly 8 MB, i
 
 **Expect**
 
-The first is not posted, is told `not_saved` with both figures, and takes nothing from the budget; the second is posted. 🔴 Mutations: either path posting it, and the limit one byte lower or higher, each redden a named test.
+The first is not posted, is told `not_saved` with both figures, and takes one from a run's budget, as one the gateway answers 413 does; the second is posted. 🔴 Mutations: either path posting it, the budget handed back, and the limit one byte lower or higher, each redden a named test.
+
+### Check: capture-ends-on-an-answer-all-would-get
+
+**Requirement:** An answer every other picture would get too ends a run's screenshots
+**Surface:** `Capturer.offer`, `GatewayClient.postCapture`, `runDispatchedJob`
+**Automated:** `test/a-failed-screenshot-is-told.spec.ts`, `test/gateway-client.spec.ts`
+
+**Do**
+
+Offer six chosen pages, the first answered 401, 403, 404, not at all, or by a request that throws; or one kept and the next two answered 400, 413 or 422. As controls: a 400 between two kept, a 400 then a 413, one page two products chose refused for both, and three pictures in a row too large to post. End them while another picture is on its way. Run a dispatched job of three chosen items against a gateway answering every picture 401, and 503.
+
+**Expect**
+
+One picture bought and five left out for the first five; three bought and three left out for the next three, both refused ones told. All six bought in each control. The one on its way is left out and never posted. `captures_skipped` 2 on `completed`, one failure told. 🔴 Mutations: each status off the list, the unanswered one ending nothing, any two refusals ending them, the same page twice ending them, a kept one not starting the count again, our own too-large counted, and the one on its way posted each redden a named test.

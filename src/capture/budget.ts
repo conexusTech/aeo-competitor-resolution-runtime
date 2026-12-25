@@ -49,10 +49,10 @@ export class CaptureBudget {
   /**
    * Hand a capture back when it never happened.
    *
-   * 🔑 Called when the *upload* failed, not when the page could not be read: a
-   * capture the gateway never received consumed no storage, so charging the run
-   * for it would let a bad half-hour of gateway 500s silently eat a whole
-   * organization's quota and skip evidence for the items that came after.
+   * 🔑 Called when the page could not be read or the gateway kept nothing: it
+   * consumed no storage, so charging the run for it would skip evidence for the
+   * items that came after. 🔴 **Not for a picture too large to keep**: it
+   * arrived and was paid for, and handed back it would buy another.
    *
    * ⚠️ A failed capture is still **recorded** as `failed` — refunding the
    * budget is not the same as pretending it did not happen.
@@ -62,11 +62,16 @@ export class CaptureBudget {
   }
 
   /**
-   * No more this run: the organization's own limit is spent, whatever is left
-   * of this one. ⚠️ A flag, because a capture under way may still be refunded.
+   * No more this run, whatever is left of the budget: the organization's own
+   * limit is spent, or the gateway would refuse every other one. ⚠️ A flag,
+   * because a capture under way may still be refunded.
    */
   close(): void {
     this.closed = true;
+  }
+
+  get isClosed(): boolean {
+    return this.closed;
   }
 
   get spent(): number {
