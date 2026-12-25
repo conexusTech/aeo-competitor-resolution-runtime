@@ -108,6 +108,7 @@ function reader(limit: number): ListingReader & CategoryReading {
     slug: "fake",
     hosts: ["r.test"],
     productPath: /^\/p\//,
+    describeProduct: () => null,
     pacing: { pagesAtOnce: limit },
     fetchProfile: { country: null, timeoutMs: null },
     readListingPage: () => ({

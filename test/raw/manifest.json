@@ -270,6 +270,20 @@
       "gzBytes": 807
     },
     {
+      "name": "bestbuy-pdp-m310-described",
+      "why": "the same product page, distilled with what a page read by its address says of it: its own address, brand, model number and photo, which bestbuy-pdp-m310 was cut before",
+      "facts": {
+        "url": "https://www.bestbuy.com/product/logitech-m310-wireless-optical-ambidextrous-mouse-wireless-silver/J7H7ZLV3V9/sku/1297054",
+        "sku": "1297054",
+        "brand": "Logitech",
+        "model": "910-001675",
+        "source": "meriwether-data-scraper recon/captures/bestbuy-upc/cache/pdp-048218fefa46f159.html",
+        "capturedThrough": "the vendor, country us, by the Best Buy investigation (row investigate-bestbuy-competitor)",
+        "distilled": "Distilled by scripts/distil-bestbuy.mjs, whose four parsers were proven to give identical output on the raw capture and on this file; test/bestbuy-fixtures.spec.ts checks that no session value remains."
+      },
+      "gzBytes": 1227
+    },
+    {
       "name": "bestbuy-pdp-marketplace-bk350",
       "why": "a marketplace listing's product page: the seller's name is on the page (JSON-LD offers.seller) and nowhere on the search card; sold out, with a price",
       "facts": {

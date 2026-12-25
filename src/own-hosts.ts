@@ -44,3 +44,18 @@ export function isProductAddress(
     store.productPath.test(new URL(raw).pathname)
   );
 }
+
+/**
+ * The address a page gives as its own, or `null` where it gives none.
+ *
+ * 🔑 **The nearest thing to where a page landed**, which the proxy does not say.
+ * All 647 whole product pages saved of the five stores give one, on their own US
+ * host.
+ */
+export function statedAddress(html: string): string | null {
+  for (const [tag] of html.matchAll(/<link\b[^<>]*>/gi)) {
+    if (!/\srel=["']canonical["']/i.test(tag)) continue;
+    return /\shref=["']([^"']*)["']/i.exec(tag)?.[1] ?? null;
+  }
+  return null;
+}

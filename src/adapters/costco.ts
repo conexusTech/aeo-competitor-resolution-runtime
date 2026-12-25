@@ -2,6 +2,7 @@ import type {
   BarcodePrice,
   Competitor,
   ListingPageResult,
+  PageProduct,
   ParsedCandidate,
   ParsedProduct,
   ProductIndex,
@@ -11,7 +12,7 @@ import type {
 } from "./types.js";
 import { ldJsonBlocks } from "../ld-json.js";
 import { isPreOwned } from "../ranking.js";
-import { notInDollars } from "./types.js";
+import { notInDollars, safeImageUrl } from "./types.js";
 
 /**
  * The Costco adapter, read through Costco's public website only, signed out.
@@ -254,6 +255,10 @@ interface PageItem {
    */
   readonly barcodePrices: readonly BarcodePrice[] | null;
   readonly title: string | null;
+  readonly url: string | null;
+  readonly brand: string | null;
+  readonly model: string | null;
+  readonly imageUrl: string | null;
 }
 
 function toItem(v: unknown): Item | null {
@@ -267,6 +272,16 @@ function toItem(v: unknown): Item | null {
     membershipRequired: isObj(v) && v["isMembershipReqd"] === true,
     priceInCartOnly: isObj(v) && num(v["dispPriceInCartOnly"]) === 1,
   };
+}
+
+/** The "Model" a product's attributes state: 158 of 184 saved pages do. */
+function modelOf(product: Json): string | null {
+  for (const group of arr(product, "productAttributes")) {
+    for (const attribute of arr(group, "object")) {
+      if (strAt(attribute, "key") === "Model") return strAt(attribute, "value");
+    }
+  }
+  return null;
 }
 
 /** The product page's own product, or `null` when the body is not one. */
@@ -378,6 +393,11 @@ function pageItem(html: string): PageItem | null {
       ? upcs.map((barcode) => ({ barcode, priceCents: priceOf(barcode) }))
       : null,
     title: strAt(ld, "name") ?? items[0]?.title ?? null,
+    url: strAt(ld, "url"),
+    brand: strAt(obj(ld, "brand"), "name"),
+    // 🔴 Of several items the page states one's, the one shown first.
+    model: items.length > 1 ? null : modelOf(product),
+    imageUrl: safeImageUrl(strAt(ld, "image")),
   };
 }
 
@@ -464,6 +484,22 @@ export function readListingPage(html: string): ListingPageResult {
       inStock: null,
       category: null,
     },
+  };
+}
+
+/** What a page `readListingPage` read says it sells. */
+export function describeProduct(html: string): PageProduct | null {
+  const page = pageItem(html);
+  if (page === null || page.foreign !== null) return null;
+  return {
+    url: page.url,
+    title: page.title,
+    brand: page.brand,
+    partNumber: page.model,
+    sellerName: SELLER,
+    isFirstParty: true,
+    imageUrl: page.imageUrl,
+    secondHand: isPreOwned(page.title ?? ""),
   };
 }
 
@@ -928,6 +964,7 @@ export const costcoAdapter: Competitor = {
   hosts: ["www.costco.com"],
   productPath: /^\/(p\/.+\/\d+\/?|[^/]+\.product\.\d+\.html)$/i,
   readListingPage,
+  describeProduct,
   // 🔴 **No category reads.** Costco's category pages arrive as the same
   // client-rendered shell as its searches — no product in the body a
   // server-side read can see.

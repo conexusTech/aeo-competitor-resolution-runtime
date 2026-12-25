@@ -701,6 +701,24 @@ export interface ListingPageReading {
 }
 
 /**
+ * What a product page says it sells: a reading's `product` (`aeo-backend`
+ * `ListingReadingProductDto`). `null` for whatever the page does not state.
+ */
+export interface PageProduct {
+  /** Its own address, as a search result of this store carries it. */
+  readonly url: string | null;
+  readonly title: string | null;
+  readonly brand: string | null;
+  readonly partNumber: string | null;
+  readonly sellerName: string | null;
+  /** Sold by the store itself. */
+  readonly isFirstParty: boolean | null;
+  readonly imageUrl: string | null;
+  /** Used, refurbished or open-box. `false`: nothing on the page says so. */
+  readonly secondHand: boolean;
+}
+
+/**
  * What a reader made of a body.
  *
  * Four answers, because the caller files four different things:
@@ -749,6 +767,11 @@ export interface ListingReader {
   readonly fetchProfile: FetchProfile;
   /** Raw product-page body -> what it says. Pure. */
   readListingPage(html: string): ListingPageResult;
+  /**
+   * What a page `readListingPage` read says it sells, for a page a person named
+   * by its address: nothing else is known of it. `null` for any other body.
+   */
+  describeProduct(html: string): PageProduct | null;
 }
 
 /** One product a category page lists, and what its card says. */

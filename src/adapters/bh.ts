@@ -5,11 +5,13 @@ import type {
   Competitor,
   ListingCategory,
   ListingPageResult,
+  PageProduct,
   ParsedCandidate,
   ParsedProduct,
   QuerySupport,
 } from "./types.js";
 import { ldJsonBlocks } from "../ld-json.js";
+import { statedAddress } from "../own-hosts.js";
 import { isNotNew, isPreOwned } from "../ranking.js";
 import { notInDollars, safeImageUrl } from "./types.js";
 
@@ -387,6 +389,10 @@ interface PageItem {
   /** The leaf of the item's primary category path, or `null`. */
   readonly category: ListingCategory | null;
   readonly secondHand: boolean;
+  readonly url: string | null;
+  readonly brand: string | null;
+  readonly model: string | null;
+  readonly imageUrl: string | null;
   /** Why its shop or its offer is not in dollars, or `null`. */
   readonly foreign: string | null;
 }
@@ -553,6 +559,10 @@ function pageItem(html: string): PageItem | null {
     title: strAt(core, "shortDescription"),
     category: categoryOf(item),
     secondHand,
+    url: absolute(strAt(core, "detailsUrl")),
+    brand: brandOf(item),
+    model: strAt(core, "manufacturerCatalogNumber"),
+    imageUrl: imageOf(item),
     foreign: foreignShop(pre) ?? notInDollars(offerCurrencies),
   };
 }
@@ -677,6 +687,22 @@ export function readListingPage(html: string): ListingPageResult {
   };
 }
 
+/** What a page `readListingPage` read says it sells. */
+export function describeProduct(html: string): PageProduct | null {
+  const page = pageItem(html);
+  if (page === null || page.foreign !== null) return null;
+  return {
+    url: page.url,
+    title: page.title,
+    brand: page.brand,
+    partNumber: page.model,
+    sellerName: SELLER,
+    isFirstParty: true,
+    imageUrl: page.imageUrl,
+    secondHand: isNotNew(page),
+  };
+}
+
 /**
  * The response type B&H's app states for a category page. A search page
  * states `/api/navigation/search`.
@@ -720,9 +746,6 @@ function exactCategoryId(url: URL): string | null {
   return CATEGORY_PATH.exec(path)?.[1] ?? null;
 }
 
-const CANONICAL_LINK =
-  /<link\b(?=[^>]*\brel=["']canonical["'])[^>]*\bhref=["']([^"']*)["'][^>]*>/i;
-
 /**
  * 🔑 The address a B&H category page says is its own: its `<link
  * rel="canonical">`.
@@ -738,8 +761,8 @@ function canonicalCategoryUrl(
   categoryUrl: string | undefined,
 ): string | null {
   if (categoryUrl === undefined) return null;
-  const href = CANONICAL_LINK.exec(html)?.[1];
-  if (href === undefined) return null;
+  const href = statedAddress(html);
+  if (href === null) return null;
   let stated: URL;
   let asked: URL;
   try {
@@ -945,5 +968,6 @@ export const bhAdapter: Competitor = {
   hosts: ["www.bhphotovideo.com"],
   productPath: /^\/c\/product\/\d+-[A-Z]+(\/.*)?$/i,
   readListingPage,
+  describeProduct,
   categoryReader: bhCategoryReader,
 };

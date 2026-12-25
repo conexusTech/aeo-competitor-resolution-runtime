@@ -5,6 +5,7 @@ import type {
   Competitor,
   ListingCategory,
   ListingPageResult,
+  PageProduct,
   ParsedCandidate,
   ParsedProduct,
   QuerySupport,
@@ -311,6 +312,22 @@ export function parseSearchResults(html: string): ParsedCandidate[] | null {
   return out.length === 0 ? null : out;
 }
 
+/** The rows of the product-details table, each label in lower case. */
+function* detailRows(
+  html: string,
+): Generator<{ readonly label: string; readonly value: string }> {
+  for (const row of html.matchAll(DETAIL_ROW)) {
+    yield {
+      label: textOf(row[1] ?? "")
+        .toLowerCase()
+        .replace(/[:：]\s*$/, ""),
+      // 🔴 The iPad Air page leads every value with an `&lrm;` ENTITY, not the
+      // character `textOf` strips: read as text it would be part of the value.
+      value: textOf((row[2] ?? "").replace(/&(?:lrm|rlm);/g, " ")),
+    };
+  }
+}
+
 /**
  * What a product page publishes, or `null` where the body is not one.
  *
@@ -332,17 +349,9 @@ export function parseProductPage(html: string): ParsedProduct | null {
   const values: string[] = [];
   /** Each part-number label's first value, by label. */
   const models = new Map<string, string>();
-  DETAIL_ROW.lastIndex = 0;
-  let row: RegExpExecArray | null;
-  while ((row = DETAIL_ROW.exec(html)) !== null) {
-    const label = textOf(row[1] ?? "")
-      .toLowerCase()
-      .replace(/[:：]\s*$/, "");
+  for (const { label, value } of detailRows(html)) {
     if (MODEL_LABELS.includes(label) && !models.has(label)) {
-      // 🔴 The iPad Air page leads every value with an `&lrm;` ENTITY, not the
-      // character `textOf` strips: read as text it would be part of the model.
-      const model = textOf((row[2] ?? "").replace(/&(?:lrm|rlm);/g, " "));
-      if (model !== "") models.set(label, model);
+      if (value !== "") models.set(label, value);
       continue;
     }
     if (!BARCODE_LABELS.has(label)) continue;
@@ -351,7 +360,7 @@ export function parseProductPage(html: string): ParsedProduct | null {
     // one of the two. Handing the raw field on would be worse than dropping
     // it: the two concatenate to 24 digits, core to nothing, and read as a
     // barcode that DISAGREES rather than as nothing to compare.
-    for (const token of textOf(row[2] ?? "").split(/\s+/)) {
+    for (const token of value.split(/\s+/)) {
       if (token !== "" && !values.includes(token)) values.push(token);
     }
   }
@@ -583,6 +592,12 @@ function offerInStock(offer: string): boolean | null {
   return null;
 }
 
+/** The ASIN the page says it is of. */
+function asinOf(html: string): string | null {
+  const tag = ASIN_INPUT.exec(html)?.[0] ?? "";
+  return VALUE_ATTRIBUTE.exec(tag)?.[1]?.trim() || null;
+}
+
 /**
  * What a listing's own page says, for a read run.
  *
@@ -639,19 +654,65 @@ export function readListingPage(html: string): ListingPageResult {
     };
   }
 
-  const asinTag = ASIN_INPUT.exec(html)?.[0];
-  const asin =
-    asinTag === undefined ? undefined : VALUE_ATTRIBUTE.exec(asinTag)?.[1];
   return {
     kind: "page",
     page: {
-      pageItemId: asin === undefined || asin.trim() === "" ? null : asin.trim(),
+      pageItemId: asinOf(html),
       barcode: product.barcode,
       additionalBarcodes: product.additionalBarcodes,
       priceCents,
       inStock,
       category: product.category,
     },
+  };
+}
+
+/** The featured offer's seller, in the box that says who sells it. */
+const MERCHANT = 'id="merchantInfoFeature_feature_div"';
+const MERCHANT_NAME = /offer-display-feature-text-message[^>]*>([^<]*)</;
+
+const MAIN_IMAGE = 'id="landingImage"';
+
+/**
+ * What a page `readListingPage` read says it sells.
+ *
+ * ⚠️ The brand is the details table's: the line under the title says "Amazon
+ * Renewed" of a renewed Logitech.
+ */
+export function describeProduct(html: string): PageProduct | null {
+  const product = parseProductPage(html);
+  if (product === null) return null;
+  const asin = asinOf(html);
+  const title = textOf(product.title ?? "");
+  let brand: string | null = null;
+  for (const { label, value } of detailRows(html)) {
+    if (label !== "brand" && label !== "brand name") continue;
+    brand = value || null;
+    break;
+  }
+
+  const offer = featuredOffer(html) ?? "";
+  const merchant = offer.indexOf(MERCHANT);
+  const seller =
+    merchant < 0
+      ? undefined
+      : MERCHANT_NAME.exec(offer.slice(merchant, merchant + 4000))?.[1];
+  const sellerName = textOf(seller ?? "") || null;
+
+  const at = html.indexOf(MAIN_IMAGE);
+  const image =
+    at < 0 ? "" : html.slice(html.lastIndexOf("<img", at), at + 2000);
+  return {
+    url: asin === null ? null : `https://www.amazon.com/dp/${asin}`,
+    title: title || null,
+    brand,
+    partNumber: product.model ?? null,
+    sellerName,
+    isFirstParty: sellerName === null ? null : sellerName === "Amazon.com",
+    imageUrl: safeImageUrl(/^<img\b[^>]*?\ssrc="([^"]*)"/.exec(image)?.[1]),
+    secondHand:
+      isPreOwned(title) ||
+      (offer.includes(USED_ONLY_BUYBOX) && offerPriceCents(offer) === null),
   };
 }
 
@@ -787,5 +848,6 @@ export const amazonAdapter: Competitor = {
   productPath:
     /^(\/-\/[a-z]{2})?((\/[^/]+)?\/dp|\/gp\/product)\/[A-Z0-9]{10}(\/.*)?$/i,
   readListingPage,
+  describeProduct,
   categoryReader: amazonCategoryReader,
 };

@@ -1213,6 +1213,11 @@ export const MAX_READINGS_PER_EVENT = 250;
 export interface ReadListing {
   readonly itemId: string;
   readonly url: string;
+  /**
+   * A page a person named by its address: the reading also says what the page
+   * sells. Its `itemId` is then the gateway's id for the ask, not the store's.
+   */
+  readonly describeProduct?: true;
 }
 
 /**
@@ -1592,7 +1597,13 @@ export function parseReadJob(body: unknown, readRunId: string): ReadJob {
     }
     ids.add(itemId);
     urls.add(url);
-    parsed.push({ itemId, url });
+    parsed.push({
+      itemId,
+      url,
+      ...(Reflect.get(entry, "describeProduct") === true
+        ? { describeProduct: true as const }
+        : {}),
+    });
   }
 
   const categories = parseCategories(

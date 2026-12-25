@@ -34,6 +34,11 @@ whole job before anything is bought. These are the gateway's own four
 conditions and its own host lists, so a listing the gateway sends to be read is
 one this runtime will read.
 
+A listing may carry `describeProduct: true`: a page a person named by its address, to
+pair a product with. Its `itemId` is then the gateway's id for the ask, not the
+store's number, and an address this runtime will not open fails that page alone, not
+the job.
+
 The job may also carry `pagesAtOnce`, the competitor's figure from the
 gateway's retailer registry. Absent or `null`, the reader's own applies.
 Either is held to at most 4.
@@ -73,6 +78,11 @@ Each page of `captures` gives one more post, `source_url` exactly as the job gav
 | `priceCents` | the offer's price, or `null` if none is offered; never 0 | `null` | `null` |
 | `inStock` | `true` / `false`, or `null` if no availability is stated | `null` | `null` |
 | `failure` | `null` | `not-found: …` | `fetch-failed: …`, `not-a-product-page: …` or `unreadable-offer: …` |
+
+The reading of a page asked for with `describeProduct` carries one field more where the
+page was read, and no other reading has it: `product`, `{ url, title, brand, partNumber,
+sellerName, isFirstParty, imageUrl, secondHand }`. Each is `null` where the page does not
+state it, except `secondHand`, which is `false` where nothing on the page says so.
 
 - `not-found` — the vendor relayed a **404 or 410** for the page, or the retailer's own page says it no longer sells the listing (B&H's discontinued-item page, since `bh-reads-discontinued-items`, 2026-12-21).
 - `fetch-failed` — any other status, or no response at all. A 401 or a 402 on the last attempt, or a 200 carrying such a refusal, is our account refused: no reading at all, and the batch ends (last scenario).
@@ -436,6 +446,35 @@ asked. So the address and this job's own reading are the guard: a page an earlie
 read has its address checked and nothing more.
 
 **Checked by:** listing-reads-screenshot-only-of-a-product-page, listing-reads-product-addresses
+
+#### Scenario: A page a person named says what it sells
+- GIVEN a listing the gateway asks to have described
+- WHEN its page is read
+- THEN the reading is the ordinary one, named by the id the gateway gave, with the page's own number in `pageItemId`
+- AND it also says the page's address, title, brand, part number, seller and photo, whether the store itself sells it, and whether it is second-hand
+- AND what the page does not state is `null`, never guessed
+- AND the page is asked for once, with no other request
+- AND no other listing's reading changes
+
+⚠️ A brand, part number or seller longer than the gateway keeps is `null`, not cut: a cut
+part number is another part number. A Costco page of several items states one item's
+model, so there it is `null`.
+
+**Checked by:** listing-reads-described-page, listing-reads-described-page-at-each-store, listing-reads-described-page-limits
+
+#### Scenario: A page a person named is described only as a product's in the store's US store
+- GIVEN a listing the gateway asks to have described
+- WHEN its address is not a product page's on the store's own US host
+- THEN it is reported as `not-a-product-page` and never opened, and the job's other listings are read
+- WHEN the page that arrived gives an address elsewhere as its own, is another country's store, or is no product page
+- THEN it is reported as `not-a-product-page`, with no title, photo, price or anything else from it
+
+⚠️ The proxy does not say where a page landed after a redirect. What stands in for it is
+the page's own word: its canonical link, which all 647 whole product pages saved of the
+five stores carry on their own US host, and the checks every reading already has. A page
+that gives no address of its own is judged by those checks alone.
+
+**Checked by:** listing-reads-described-page-address, listing-reads-described-page-landed-elsewhere
 
 #### Scenario: Reading changes nothing about resolution
 - GIVEN the 53-row replay of the launch retailer

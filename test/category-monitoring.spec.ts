@@ -134,6 +134,7 @@ const reader = (
   slug: "fake",
   hosts: [HOST],
   productPath: /^\/p\//,
+  describeProduct: () => null,
   pacing: { pagesAtOnce: 4 },
   fetchProfile: { country: "us", timeoutMs: 1_000 },
   readListingPage: (html) => {

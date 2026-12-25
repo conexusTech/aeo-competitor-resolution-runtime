@@ -18,6 +18,7 @@ import type {
   Competitor,
   ListingCategory,
   ListingPageResult,
+  PageProduct,
   ParsedCandidate,
   ParsedProduct,
   QuerySupport,
@@ -178,46 +179,17 @@ export function parseSearchResults(html: string): ParsedCandidate[] | null {
     if (seen.has(itemId)) continue;
     seen.add(itemId);
 
-    const description = asRecord(cell["Description"]);
-    const urlKeywords =
-      description === null ? null : str(description["UrlKeywords"]);
-    const seller = asRecord(cell["Seller"]);
-    const sellerName = seller === null ? null : str(seller["SellerName"]);
-    const manufactory = asRecord(cell["ItemManufactory"]);
-
-    /**
-     * The product thumbnail.
-     *
-     * 🔑 **Newegg publishes a FILENAME, not a URL** — `"ImageName":
-     * "26-197-401-10.jpg"` — so the CDN prefix is ours to supply. `nb300`
-     * is the 300px box; the same file exists at other sizes under sibling
-     * prefixes, and a list row wants the small one.
-     *
-     * ⚠️ Built rather than trusted: the filename is scraped, so it goes
-     * through the same guard as a scraped absolute URL, and a name carrying a
-     * slash or a scheme cannot smuggle a different host past the prefix.
-     */
-    const newImage = asRecord(cell["NewImage"]);
-    const imageName = newImage === null ? null : str(newImage["ImageName"]);
-    const imageUrl =
-      imageName === null || /[\\/:?#]/.test(imageName)
-        ? null
-        : safeImageUrl(
-            `https://c1.neweggimages.com/productimage/nb300/${imageName}`,
-          );
+    const sellerName = sellerOf(cell);
 
     out.push({
       itemId,
-      imageUrl,
+      imageUrl: imageOf(cell),
       // Newegg marks no result as a partial answer.
       partialMatch: false,
-      url:
-        urlKeywords === null
-          ? `https://www.newegg.com/p/${itemId}`
-          : `https://www.newegg.com/${urlKeywords}/p/${itemId}`,
+      url: urlOf(cell, itemId),
       model: str(cell["Model"]),
-      title: (description === null ? null : str(description["Title"])) ?? "",
-      brand: manufactory === null ? null : str(manufactory["Manufactory"]),
+      title: titleOf(cell) ?? "",
+      brand: brandOf(cell),
       priceCents:
         typeof cell["FinalPrice"] === "number"
           ? Math.round(cell["FinalPrice"] * 100)
@@ -252,9 +224,44 @@ export function parseSearchResults(html: string): ParsedCandidate[] | null {
 const itemDetail = (html: string): Record<string, unknown> | null =>
   asRecord(asRecord(extractInitialState(html))?.["ItemDetail"]);
 
-/** The title of a product page's `ItemDetail` or a card's `ItemCell`. */
-const titleOf = (item: Record<string, unknown> | null): string | null =>
+// What a product page's `ItemDetail` and a card's `ItemCell` say alike.
+
+type Item = Record<string, unknown> | null;
+
+const titleOf = (item: Item): string | null =>
   str(asRecord(item?.["Description"])?.["Title"]);
+
+const brandOf = (item: Item): string | null =>
+  str(asRecord(item?.["ItemManufactory"])?.["Manufactory"]);
+
+const sellerOf = (item: Item): string | null =>
+  str(asRecord(item?.["Seller"])?.["SellerName"]);
+
+function urlOf(item: Item, itemId: string): string {
+  const words = str(asRecord(item?.["Description"])?.["UrlKeywords"]);
+  return words === null
+    ? `https://www.newegg.com/p/${itemId}`
+    : `https://www.newegg.com/${words}/p/${itemId}`;
+}
+
+/**
+ * The product thumbnail.
+ *
+ * 🔑 **Newegg publishes a FILENAME, not a URL** — `"ImageName":
+ * "26-197-401-10.jpg"` — so the CDN prefix is ours to supply. `nb300` is the
+ * 300px box; the same file exists at other sizes under sibling prefixes, and a
+ * list row wants the small one.
+ *
+ * ⚠️ Built rather than trusted: the filename is scraped, so it goes through the
+ * same guard as a scraped absolute URL, and a name carrying a slash or a scheme
+ * cannot smuggle a different host past the prefix.
+ */
+function imageOf(item: Item): string | null {
+  const name = str(asRecord(item?.["NewImage"])?.["ImageName"]);
+  return name === null || /[\\/:?#]/.test(name)
+    ? null
+    : safeImageUrl(`https://c1.neweggimages.com/productimage/nb300/${name}`);
+}
 
 /**
  * The fields resolution needs from a product page, or `null` where the body has
@@ -451,6 +458,29 @@ export function readListingPage(html: string): ListingPageResult {
       inStock: preOwned ? null : inStock,
       category: breadcrumbCategory(html),
     },
+  };
+}
+
+/** What a page `readListingPage` read says it sells: all 255 saved pages do. */
+export function describeProduct(html: string): PageProduct | null {
+  const detail = foreignShop(html) === null ? itemDetail(html) : null;
+  if (detail === null) return null;
+  const itemId = str(detail["ParentItem"]) ?? str(detail["Item"]);
+  const sellerName = sellerOf(detail);
+  return {
+    url: itemId === null ? null : urlOf(detail, toPublicItemId(itemId)),
+    title: titleOf(detail),
+    brand: brandOf(detail),
+    partNumber: str(detail["Model"]),
+    sellerName,
+    // A page naming no seller is Newegg's own offer, as on a card.
+    isFirstParty:
+      asRecord(detail["Seller"]) === null ? null : sellerName === null,
+    imageUrl: imageOf(detail),
+    secondHand: isNotNew({
+      title: titleOf(detail),
+      secondHand: statesSecondHand(detail),
+    }),
   };
 }
 
@@ -654,5 +684,6 @@ export const neweggAdapter: Competitor = {
   hosts: ["newegg.com", "www.newegg.com"],
   productPath: /^(\/[^/]+)?\/p\/(?=[^/]*\d)[A-Z0-9-]+\/?$/i,
   readListingPage,
+  describeProduct,
   categoryReader: neweggCategoryReader,
 };

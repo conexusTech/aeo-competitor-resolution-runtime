@@ -78,6 +78,9 @@ export const EVIDENCE_LIMITS = {
   itemId: 128,
 } as const;
 
+/** `INSIGHTS_LISTING_URL_MAX_LENGTH`: a listing's address. */
+export const MAX_LISTING_URL_LENGTH = 1000;
+
 /** `ResolutionQueryAttemptDto.query`: one entry of a finding's query trail. */
 export const MAX_QUERY_LENGTH = 500;
 

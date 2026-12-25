@@ -1652,3 +1652,73 @@ Check a product page's address in each form the five stores use; a search, a cat
 **Expect**
 
 The first and the last are product pages' addresses, the others none. 🔴 Mutation: any path before Amazon's `/dp/` reddens a named test.
+
+### Check: listing-reads-described-page
+
+**Requirement:** A page a person named says what it sells
+**Surface:** `parseReadJob`, `runReadJob`
+**Automated:** test/a-page-by-its-address.spec.ts
+
+**Do**
+
+Read one page asked for with `describeProduct: true`; the same page with the field absent, `false`, `"true"` and `1`.
+
+**Expect**
+
+One request each. The first reading is named by the id it was given and carries `product`; the others have exactly the fields an ordinary reading has. 🔴 Mutations: `product` on every reading, and any truthy value taken as the ask, each redden a named test.
+
+### Check: listing-reads-described-page-at-each-store
+
+**Requirement:** A page a person named says what it sells
+**Surface:** `describeProduct` of every adapter
+**Automated:** test/a-page-by-its-address.spec.ts
+
+**Do**
+
+Describe a saved product page of each of the five stores; one with nothing stated; used, renewed and refurbished ones; a Costco page of several items; an Amazon page sold by Amazon and one by a seller.
+
+**Expect**
+
+What each page states, `null` for what it does not, `secondHand` true for the three, no part number for the several items. 🔴 Mutations: one item's model as a Costco page's, any attribute as the model, a used-only buy box as new, every Amazon seller as Amazon, and Newegg's own offer guessed each redden a named test.
+
+### Check: listing-reads-described-page-limits
+
+**Requirement:** A page a person named says what it sells
+**Surface:** `runReadJob`
+**Automated:** test/a-page-by-its-address.spec.ts
+
+**Do**
+
+Read a page whose brand is 161 characters, part number 129, seller 256, title 600, and whose own address is not a product page's.
+
+**Expect**
+
+The title cut to 512, the rest `null`, the price still read. 🔴 Mutations: a name past its limit sent, the title sent whole, and the address taken whatever it is each redden a named test.
+
+### Check: listing-reads-described-page-address
+
+**Requirement:** A page a person named is described only as a product's in the store's US store
+**Surface:** `runReadJob`, `isProductAddress`
+**Automated:** test/a-page-by-its-address.spec.ts
+
+**Do**
+
+Name the store's own redirecting address (`/gp/redirect.html/dp/…`), another country's store, another country's page on the store's own host, another site and a search; then one of them beside an ordinary listing.
+
+**Expect**
+
+`not-a-product-page`, "did not open as a product page in the store's US store" and why; no request for it; the ordinary listing read. 🔴 Mutations: no address check, the host alone as the rule, and the job refused for it each redden a named test.
+
+### Check: listing-reads-described-page-landed-elsewhere
+
+**Requirement:** A page a person named is described only as a product's in the store's US store
+**Surface:** `runReadJob`, `statedAddress`
+**Automated:** test/a-page-by-its-address.spec.ts
+
+**Do**
+
+Answer with a product page whose canonical link is on another site, on another country's store, and an address nobody can read; with another country's page on the store's own host; with a 404 and a 500. Look for the link in 40,000 unclosed tags.
+
+**Expect**
+
+`not-a-product-page` for the first four, with no `product` and no price; no `product` for a page that is gone or did not open; the last answers in under a second. An ordinary listing's reading does not turn on the canonical link. 🔴 Mutations: the link not looked at, looked at for every reading, and a search that runs on past a broken tag each redden a named test.

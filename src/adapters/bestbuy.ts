@@ -1,6 +1,7 @@
 import type {
   Competitor,
   ListingPageResult,
+  PageProduct,
   ParsedCandidate,
   ParsedProduct,
   QuerySupport,
@@ -123,6 +124,29 @@ function productUrl(raw: string | null, skuId: string): string | null {
   return raw.includes("/sku/") ? raw : `${raw.replace(/\/$/, "")}/sku/${skuId}`;
 }
 
+/** The address of this SKU's own page, as a card or a page states it. */
+function urlOf(product: Json, skuId: string): string | null {
+  const urls = obj(product, "url");
+  return (
+    productUrl(strAt(urls, "skuSpecificUrl"), skuId) ??
+    productUrl(strAt(urls, "pdp"), skuId)
+  );
+}
+
+/**
+ * 🔴 `manufacturer.modelNumber` only. The flixcar content url in
+ * `operationalAttributes` names a model too, and it is the product GROUP's: SKU
+ * 1297054 is 910-001675 while its flixcar url names 910-001917, the blue
+ * variant.
+ */
+const modelOf = (product: Json): string | null =>
+  strAt(obj(product, "manufacturer"), "modelNumber");
+
+function imageOf(product: Json): string | null {
+  const image = obj(product, "primaryImage");
+  return safeImageUrl(strAt(image, "piscesHref") ?? strAt(image, "href"));
+}
+
 /**
  * `ADD_TO_CART` is in stock and `SOLD_OUT` is not. Anything else — a pre-order,
  * "check stores", a state not seen — is unknown, never assumed either way.
@@ -221,11 +245,7 @@ function toCandidate(
   if (product === null || skuId === null) return null;
   const card = cards.get(skuId);
 
-  const urls = obj(product, "url");
-  const url =
-    productUrl(strAt(urls, "skuSpecificUrl"), skuId) ??
-    productUrl(strAt(urls, "pdp"), skuId) ??
-    productUrl(card?.href ?? null, skuId);
+  const url = urlOf(product, skuId) ?? productUrl(card?.href ?? null, skuId);
   const title = strAt(obj(product, "name"), "short") ?? card?.title ?? null;
   // Nothing to probe, or nothing a reviewer could recognise it by.
   if (url === null || title === null) return null;
@@ -233,15 +253,10 @@ function toCandidate(
   const price = obj(product, "price");
   const classification = strAt(obj(product, "seller"), "classification");
   const isFirstParty = firstPartyOf(classification);
-  const image = obj(product, "primaryImage");
   return {
     itemId: skuId,
     url,
-    // 🔴 `manufacturer.modelNumber` only. The flixcar content url in
-    // `operationalAttributes` names a model too, and it is the product
-    // GROUP's: SKU 1297054 is 910-001675 while its flixcar url names
-    // 910-001917, the blue variant.
-    model: strAt(obj(product, "manufacturer"), "modelNumber"),
+    model: modelOf(product),
     title,
     brand: strAt(product, "brand"),
     priceCents:
@@ -255,7 +270,7 @@ function toCandidate(
     // seller — that name is on the product page, and the page that proves the
     // pairing supplies it.
     sellerName: isFirstParty === true ? "Best Buy" : null,
-    imageUrl: safeImageUrl(strAt(image, "piscesHref") ?? strAt(image, "href")),
+    imageUrl: imageOf(product),
     // 🔑 Best Buy's look-alikes never reach here: a `dvsOnly` page answers
     // `[]` and an `isTermMatch: false` document is dropped.
     partialMatch: false,
@@ -356,7 +371,7 @@ export function parseSearchResults(html: string): ParsedCandidate[] | null {
 }
 
 /** What the page says about its own product. */
-interface PageProduct {
+interface OwnProduct {
   readonly skuId: string;
   readonly upcs: readonly string[];
   /** The page carries a UPC field at all, even an empty one. */
@@ -368,6 +383,10 @@ interface PageProduct {
   /** `1P` Best Buy, `3P` a marketplace seller, `null` unstated. */
   readonly isFirstParty: boolean | null;
   readonly secondHand: boolean;
+  readonly url: string | null;
+  readonly brand: string | null;
+  readonly model: string | null;
+  readonly imageUrl: string | null;
   /** Why its offer is not in dollars, or `null`: see `notInDollars`. */
   readonly foreign: string | null;
 }
@@ -413,7 +432,7 @@ function barcodesIn(raw: unknown, into: string[]): void {
  * those either — which is also how a non-product body is refused. Where the
  * page's own JSON-LD names a SKU that is among them, that SKU wins.
  */
-function pageProduct(html: string): PageProduct | null {
+function pageProduct(html: string): OwnProduct | null {
   const parts: Json[] = [];
   for (const data of extractApolloData(html)) {
     const part = obj(data, "productBySkuId");
@@ -495,6 +514,10 @@ function pageProduct(html: string): PageProduct | null {
       (firstPartyOf(classification) === true ? "Best Buy" : null),
     isFirstParty: firstPartyOf(classification),
     secondHand: mine.some(statesSecondHand),
+    url: first((p) => urlOf(p, skuId)),
+    brand: first((p) => strAt(p, "brand")),
+    model: first(modelOf),
+    imageUrl: first(imageOf),
     // The only statement of currency a Best Buy page makes; its search pages
     // make none.
     foreign: notInDollars(offers.map((offer) => strAt(offer, "priceCurrency"))),
@@ -567,6 +590,22 @@ export function readListingPage(html: string): ListingPageResult {
   };
 }
 
+/** What a page `readListingPage` read says it sells. */
+export function describeProduct(html: string): PageProduct | null {
+  const product = pageProduct(html);
+  if (product === null || product.foreign !== null) return null;
+  return {
+    url: product.url,
+    title: product.title,
+    brand: product.brand,
+    partNumber: product.model,
+    sellerName: product.sellerName,
+    isFirstParty: product.isFirstParty,
+    imageUrl: product.imageUrl,
+    secondHand: isNotNew(product),
+  };
+}
+
 /**
  * 🔑 **Best Buy answers a barcode search**, measured on the 20-row sample: a
  * 12-digit UPC returned 1 or 2 text-matched results for 11 rows, and the first
@@ -602,6 +641,7 @@ export const bestbuyAdapter: Competitor = {
   productPath:
     /^\/(product\/[^/]+\/[^/]+(\/sku\/\d+)?\/?|site\/([^/]+\/)?\d+\.p(\/.*)?)$/i,
   readListingPage,
+  describeProduct,
   // 🔴 **No category reads.** A category page hydrates only its first few
   // cards: the committed Wireless & Bluetooth Mice page states 947 products
   // and carries 4 readable listings (`bestbuy-category-sponsored`). A read of

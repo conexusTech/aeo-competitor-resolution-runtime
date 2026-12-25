@@ -313,6 +313,7 @@ describe("the read run sends the reader's profile", () => {
       slug: "fake",
       hosts: ["r.test"],
       productPath: /^\/p\//,
+      describeProduct: () => null,
       pacing: { pagesAtOnce: 3 },
       fetchProfile: PROFILE,
       readListingPage: () => ({ kind: "not-a-product-page", detail: "test" }),

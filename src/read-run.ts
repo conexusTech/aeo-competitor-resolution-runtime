@@ -51,7 +51,7 @@ import {
   takeDailyScreenshots,
   type ScreenshotPort,
 } from "./daily-screenshots.js";
-import { isOwnHostUrl, isProductAddress } from "./own-hosts.js";
+import { isOwnHostUrl, isProductAddress, statedAddress } from "./own-hosts.js";
 import {
   MAX_PAGES_AT_ONCE,
   pagesAtOnce,
@@ -59,6 +59,7 @@ import {
   type CategoryReading,
   type ListingCategory,
   type ListingReader,
+  type PageProduct,
 } from "./adapters/types.js";
 import {
   categoryKey,
@@ -83,7 +84,12 @@ import {
   type ReadListing,
   type ReportOutcome,
 } from "./gateway/client.js";
-import { priceWithinLimits } from "./wire-limits.js";
+import {
+  EVIDENCE_LIMITS,
+  MAX_LISTING_URL_LENGTH,
+  boundText,
+  priceWithinLimits,
+} from "./wire-limits.js";
 import {
   NEVER_STOPPED,
   SHUTDOWN,
@@ -180,6 +186,8 @@ export interface PageReading extends ReadingBase {
    * watched listing could be priced from.
    */
   readonly category: ListingCategory | null;
+  /** Only on a page a person named: see `ReadListing.describeProduct`. */
+  readonly product?: PageProduct | null;
 }
 
 /**
@@ -365,6 +373,19 @@ async function attemptListing(
   fetcher: Fetcher,
   now: () => Date,
 ): Promise<Attempt> {
+  // 🔴 Never opened: a redirecting address is on the store's own host too.
+  if (listing.describeProduct && !isProductAddress(listing.url, reader)) {
+    return {
+      reading: failed(
+        listing,
+        now(),
+        READ_FAILURE.notAProductPage,
+        `${NOT_IN_US_STORE} (its address is not one of the store's product pages)`,
+      ),
+      throttled: false,
+      refused: false,
+    };
+  }
   let body: string;
   let readAt: Date;
   try {
@@ -401,6 +422,17 @@ function readBody(
   body: string,
   readAt: Date,
 ): ListingReading {
+  // 🔴 The proxy does not say where a page landed. One a person named has no
+  // pairing to be checked against, so its own word is taken for it.
+  const stated = listing.describeProduct ? statedAddress(body) : null;
+  if (stated !== null && !isOwnHostUrl(stated, reader.hosts)) {
+    return failed(
+      listing,
+      readAt,
+      READ_FAILURE.notAProductPage,
+      `${NOT_IN_US_STORE} (the page gives another address as its own)`,
+    );
+  }
   const result = reader.readListingPage(body);
   // The retailer's own page saying it no longer sells the listing: filed as a
   // relayed 404 is, so the gateway hears the page is gone, not unread.
@@ -449,6 +481,29 @@ function readBody(
     failure: null,
     priceSource: PRICE_SOURCE.productPage,
     category: page.category,
+    ...(listing.describeProduct ? { product: productOf(body, reader) } : {}),
+  };
+}
+
+/**
+ * What the page says it sells, held to what the gateway keeps. 🔴 Past its
+ * limit a name is dropped, not cut: a cut part number is another part number.
+ */
+function productOf(body: string, reader: ListingReader): PageProduct | null {
+  const said = reader.describeProduct(body);
+  if (said === null) return null;
+  const within = (value: string | null, max: number): string | null =>
+    value !== null && value.length <= max ? value : null;
+  const url = within(said.url, MAX_LISTING_URL_LENGTH);
+  return {
+    ...said,
+    // A page's own address goes to a person as a link: never one elsewhere.
+    url: url !== null && isProductAddress(url, reader) ? url : null,
+    title:
+      said.title === null ? null : boundText(said.title, EVIDENCE_LIMITS.title),
+    brand: within(said.brand, EVIDENCE_LIMITS.brand),
+    partNumber: within(said.partNumber, EVIDENCE_LIMITS.model),
+    sellerName: within(said.sellerName, EVIDENCE_LIMITS.sellerName),
   };
 }
 
@@ -521,6 +576,9 @@ function requireOwnHosts(
   for (const [index, listing] of job.listings.entries()) {
     // 🔴 The gateway's own rule (`isOwnHostUrl`): https, no userinfo, no
     // port, the exact host — not merely a hostname that matches.
+    // A page a person named is answered as a failed reading, never opened:
+    // see `attemptListing`.
+    if (listing.describeProduct) continue;
     if (!isOwnHostUrl(listing.url, reader.hosts)) refuse(`listing ${index}`);
   }
   // 🔴 A category's pages and its listings' pages are bought on the job's

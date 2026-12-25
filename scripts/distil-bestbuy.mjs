@@ -8,9 +8,10 @@
  * needs its own trim. The rule it keeps is the same one.
  *
  * 🔑 **The distillation is PROVEN equivalent, not asserted.** For every page it
- * runs the committed adapter's three parsers (`parseSearchResults`,
- * `parseProductPage`, `readListingPage`) on the raw body AND on the distilled
- * one and requires identical JSON. A page whose parse differs fails the run.
+ * runs the committed adapter's four parsers (`parseSearchResults`,
+ * `parseProductPage`, `readListingPage`, `describeProduct`) on the raw body AND
+ * on the distilled one and requires identical JSON. A page whose parse differs
+ * fails the run.
  *
  * 🔴 **A whitelist, so session values cannot survive.** A raw Best Buy page
  * carries the request it was served for: `x-forwarded-for` with the vendor's
@@ -134,6 +135,10 @@ const productBySkuId = fields({
   ),
   specificationGroups,
   name: fields({ short: true }),
+  brand: true,
+  manufacturer: fields({ modelNumber: true }),
+  url: fields({ skuSpecificUrl: true, pdp: true }),
+  primaryImage: fields({ piscesHref: true, href: true }),
   price: fields({ customerPrice: true, displayableCustomerPrice: true }),
   seller: fields({ classification: true }),
   fulfillmentOptions: fields({
@@ -243,6 +248,7 @@ const parses = (body) =>
     search: bestbuyAdapter.parseSearchResults(body),
     product: bestbuyAdapter.parseProductPage(body),
     reading: bestbuyAdapter.readListingPage(body),
+    described: bestbuyAdapter.describeProduct(body),
   });
 
 /**

@@ -33,6 +33,7 @@ const READER: ListingReader & CategoryReading = {
   slug: "fake",
   hosts: ["r.test"],
   productPath: /^\/p\//,
+  describeProduct: () => null,
   pacing: { pagesAtOnce: 1 },
   fetchProfile: { country: null, timeoutMs: null },
   readListingPage: (html) => ({
