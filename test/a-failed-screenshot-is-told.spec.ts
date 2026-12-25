@@ -318,7 +318,6 @@ describe("the capturer tells of a chosen screenshot that failed", () => {
     it.each<[string, CaptureUploadOutcome | Error]>([
       ["401", refused(401)],
       ["403", refused(403)],
-      ["404", refused(404)],
       ["no answer", { kind: "unreachable", detail: "status 503: store down" }],
       ["a request that throws", new Error("the socket exploded")],
     ])("at once, for %s", async (_, answer) => {
@@ -327,7 +326,7 @@ describe("the capturer tells of a chosen screenshot that failed", () => {
       expect(run.ended).toHaveLength(1);
     });
 
-    it.each([400, 413, 422])(
+    it.each([400, 404, 413, 422])(
       "at the second in a row, for a %i",
       async (status) => {
         const run = await six([kept, refused(status), refused(status)]);
@@ -347,6 +346,7 @@ describe("the capturer tells of a chosen screenshot that failed", () => {
         "two refused in a row for different reasons",
         [refused(400), refused(413)],
       ],
+      ["one product removed from the list mid-run", [refused(404)]],
     ])("CONTROL: not for %s", async (_, answers) => {
       const run = await six(answers);
       expect(run).toMatchObject({ bought: 6, leftOut: 0, ended: [] });

@@ -805,8 +805,8 @@ The first is not posted, is told `not_saved` with both figures, and takes one fr
 
 **Do**
 
-Offer six chosen pages, the first answered 401, 403, 404, not at all, or by a request that throws; or one kept and the next two answered 400, 413 or 422. As controls: a 400 between two kept, a 400 then a 413, one page two products chose refused for both, and three pictures in a row too large to post. End them while another picture is on its way. Run a dispatched job of three chosen items against a gateway answering every picture 401, and 503.
+Offer six chosen pages, the first answered 401, 403, not at all, or by a request that throws; or one kept and the next two answered 400, 404, 413 or 422. As controls: one 404 alone, a 400 between two kept, a 400 then a 413, one page two products chose refused for both, and three pictures in a row too large to post. End them while another picture is on its way. Run a dispatched job of three chosen items against a gateway answering every picture 401, and 503.
 
 **Expect**
 
-One picture bought and five left out for the first five; three bought and three left out for the next three, both refused ones told. All six bought in each control. The one on its way is left out and never posted. `captures_skipped` 2 on `completed`, one failure told. 🔴 Mutations: each status off the list, the unanswered one ending nothing, any two refusals ending them, the same page twice ending them, a kept one not starting the count again, our own too-large counted, and the one on its way posted each redden a named test.
+One picture bought and five left out for the first four; three bought and three left out for the next four, both refused ones told. All six bought in each control. The one on its way is left out and never posted. `captures_skipped` 2 on `completed`, one failure told. 🔴 Mutations: each status off the list, a 404 on it, the unanswered one ending nothing, any two refusals ending them, the same page twice ending them, a kept one not starting the count again, our own too-large counted, and the one on its way posted each redden a named test.

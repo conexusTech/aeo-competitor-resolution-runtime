@@ -258,13 +258,14 @@ raise a budget that was never the reason.
 
 #### Scenario: An answer every other picture would get too ends a run's screenshots
 - GIVEN a run with chosen items left, whose pictures are each paid for before they are posted
-- WHEN the gateway answers one with a 401, a 403 or a 404, does not answer it after the usual resends, or refuses two in a row, of two pages, with the same status
+- WHEN the gateway answers one with a 401 or a 403, does not answer it after the usual resends, or refuses two in a row, of two pages, with the same status
 - THEN no other picture is bought, one log line states the answer, and the rest are counted as left out
 - AND the pictures so refused are told as not saved, and one already on its way is not posted
 - AND a refusal between two that are kept, or two for different reasons, ends nothing
 
 ⚠️ The gateway also answers 404 for a product removed from the list while the run goes on,
-so one such product ends that run's screenshots. A daily check has the same rule.
+so one 404 ends nothing here. A daily check ends on the first: there a removed product is
+still taken, and a 404 is a gateway that asked for no such page.
 
 **Checked by:** capture-ends-on-an-answer-all-would-get
 

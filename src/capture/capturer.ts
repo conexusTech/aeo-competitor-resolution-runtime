@@ -453,7 +453,9 @@ export class Capturer {
   /**
    * Whether every other picture would get this answer too: each is paid for
    * before it is posted. One refusal may be that page's own; the same one twice
-   * in a row, for two pages, is not. `takeDailyScreenshots` has the same rule.
+   * in a row, for two pages, is not. ⚠️ A 404 too: the gateway answers it for a
+   * product removed from the list mid-run. In `takeDailyScreenshots`, whose
+   * route does not, one is enough.
    */
   private endsTheRest(
     url: string,
@@ -461,7 +463,7 @@ export class Capturer {
   ): boolean {
     if (outcome.kind === "unreachable") return true;
     const { status } = outcome;
-    if ([401, 403, 404].includes(status)) return true;
+    if ([401, 403].includes(status)) return true;
     const before = this.refused;
     this.refused = { status, url };
     return before?.status === status && before.url !== url;
