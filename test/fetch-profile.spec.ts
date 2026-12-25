@@ -11,6 +11,7 @@ import type {
   ListingReader,
   RetailerAdapter,
 } from "../src/adapters/types.js";
+import { pictureProfile } from "../src/capture/types.js";
 import {
   LiveFetcher,
   LIVE_DEFAULTS,
@@ -420,10 +421,14 @@ describe("a screenshot is taken with the competitor's profile too", () => {
   });
 
   for (const adapter of [neweggAdapter, amazonAdapter]) {
-    it(`CONTROL: ${adapter.slug}'s screenshot is asked for from the US, and nothing else changes`, async () => {
+    it(`${adapter.slug}'s screenshot is asked for from the US and has a limit of ours, and nothing else changes`, async () => {
       vendorAnswering(png);
       const url = `https://www.${adapter.slug}.com/p/X`;
-      await new LiveFetcher(opts()).fetchScreenshot(url, adapter.fetchProfile);
+      expect(adapter.fetchProfile.timeoutMs).toBeNull();
+      await new LiveFetcher(opts()).fetchScreenshot(
+        url,
+        pictureProfile(adapter.fetchProfile),
+      );
       await new LiveFetcher(opts()).fetchScreenshot(url);
 
       const shot = `"zone":"z","url":"${url}","format":"raw","data_format":"screenshot"`;
@@ -431,7 +436,7 @@ describe("a screenshot is taken with the competitor's profile too", () => {
         `{${shot},"country":"us"}`,
         `{${shot}}`,
       ]);
-      expect(sent.every((init) => !("signal" in init))).toBe(true);
+      expect(sent.map((init) => "signal" in init)).toEqual([true, false]);
     });
   }
 

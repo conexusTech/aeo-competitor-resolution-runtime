@@ -331,7 +331,8 @@ describe("a resolution run whose account is refused", () => {
       job: { capture: { enabled: true, budget: 5, format: "png" } },
       answer: (url, n) => (n <= 2 ? healthy(url) : 401),
     });
-    expect(sent).toHaveLength(5);
+    // The search, the page, and its picture asked for once.
+    expect(sent).toHaveLength(3);
     expect(captures).toEqual([]);
     expect(filed(events)).toEqual(["SKU-0"]);
     expect(types(events)).toEqual(["resolutions", "completed"]);

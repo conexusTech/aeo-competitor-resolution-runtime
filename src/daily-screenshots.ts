@@ -8,7 +8,11 @@
  */
 
 import type { ListingReader } from "./adapters/types.js";
-import { artifactFrom, tooLargeToKeep } from "./capture/types.js";
+import {
+  artifactFrom,
+  pictureProfile,
+  tooLargeToKeep,
+} from "./capture/types.js";
 import type { Clock } from "./clock.js";
 import { describeFailure, type Fetcher } from "./fetcher/types.js";
 import type {
@@ -22,16 +26,8 @@ import { boundAfterStop, SHUTDOWN, type StopRequest } from "./stop-signal.js";
 /**
  * How long the pictures may take. A batch's prices are filed only once it
  * completes, and its container is ended after three hours.
- *
- * 🔴 Without `pictureMs` a picture at a store whose pages have no limit of
- * their own (Newegg, Amazon) ends only at Node's: 300 seconds for the first
- * byte, and 300 more between any two. ⚠️ Reasoned, not measured: no full-page
- * picture has been timed. It is six times the gateway's estimate of one, and
- * past the slowest product page measured (150 s, Best Buy's and B&H's limit).
  */
 const LIMITS = {
-  /** For one picture, where the store's pages have no limit of their own. */
-  pictureMs: 180_000,
   /** None is begun this long after the first. */
   allMs: 60 * 60_000,
   /** Nor this long after the job began. */
@@ -71,11 +67,7 @@ export async function takeDailyScreenshots(
     return;
   }
 
-  const { fetchProfile } = deps.reader;
-  const profile = {
-    ...fetchProfile,
-    timeoutMs: fetchProfile.timeoutMs ?? LIMITS.pictureMs,
-  };
+  const profile = pictureProfile(deps.reader.fetchProfile);
   const until = Math.min(
     clock.now() + LIMITS.allMs,
     deps.jobBeganAt + LIMITS.jobMs,

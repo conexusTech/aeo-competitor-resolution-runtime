@@ -111,7 +111,7 @@ export interface Fetcher {
    * `fetch` — a screenshot of a competitor's page is that page.
    *
    * @param attempts Requests it may take, where it is not the fetcher's own
-   * number: a daily check's picture is asked for once.
+   * number: a picture is asked for once, by a look-up and a daily check.
    */
   fetchScreenshot?(
     url: string,

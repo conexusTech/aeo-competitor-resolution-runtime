@@ -15,7 +15,7 @@ import {
   type CaptureFailure,
   type ReportOutcome,
 } from "../src/gateway/client.js";
-import type { Fetcher } from "../src/fetcher/types.js";
+import { FetchFailed, type Fetcher } from "../src/fetcher/types.js";
 import { runDispatchedJob } from "../src/queue-run.js";
 import { GatewayReporter } from "../src/reporting/reporter.js";
 import type { Resolution } from "../src/resolve.js";
@@ -413,6 +413,113 @@ describe("the capturer tells of a chosen screenshot that failed", () => {
       expect(posted).toEqual([PAGE]);
       expect(told.map((f) => f.clientSku)).toEqual(["A"]);
       expect(capturer.leftOut).toBe(1);
+    });
+  });
+
+  describe("🔴 pages the vendor gives no picture of end the run's pictures", () => {
+    const at = (sku: string) => `${PAGE}?Item=${sku}`;
+    /** Offers each page in turn; `down` are the ones no picture comes of. */
+    const offering = async (
+      pages: readonly string[],
+      down: (page: string, ask: number) => boolean,
+    ) => {
+      const asked: string[] = [];
+      const { capturer, told, log } = await build({
+        fetcher: {
+          ...shooting(),
+          fetchScreenshot: (url) => {
+            asked.push(url);
+            return down(url.slice(at("").length), asked.length)
+              ? Promise.reject(new FetchFailed(url, null, 502, 1))
+              : Promise.resolve({ bytes: PNG, attempts: 1 });
+          },
+        },
+      });
+      for (const [i, page] of pages.entries()) {
+        await capturer.offer(found(`SKU-${i}`, at(page)));
+      }
+      return {
+        asked: asked.length,
+        told: told.map((f) => f.reason),
+        leftOut: capturer.leftOut,
+        ended: log.filter((line) => line.startsWith("no more screenshots")),
+      };
+    };
+
+    it("after three in a row, the rest counted as left out", async () => {
+      const run = await offering(["A", "B", "C", "D", "E", "F"], () => true);
+      expect(run).toMatchObject({
+        asked: 3,
+        told: ["page_not_opened", "page_not_opened", "page_not_opened"],
+        leftOut: 3,
+      });
+      expect(run.ended).toHaveLength(1);
+    });
+
+    it("CONTROL: not where a picture came between them", async () => {
+      const run = await offering(
+        ["A", "B", "C", "D", "E", "F"],
+        (page) => page !== "C",
+      );
+      // A and B, then C is kept, then D, E and F end them.
+      expect(run).toMatchObject({ asked: 6, leftOut: 0 });
+      const kept = await offering(
+        ["G", "H", "I", "J", "K"],
+        (page) => page !== "I",
+      );
+      expect(kept).toMatchObject({ asked: 5, leftOut: 0, ended: [] });
+    });
+
+    it("CONTROL: nor for one page three products chose", async () => {
+      const run = await offering(["A", "A", "A", "B"], () => true);
+      expect(run).toMatchObject({ asked: 4, leftOut: 0, ended: [] });
+    });
+
+    it("a picture already on its way is kept: it was paid for, and the gateway takes it", async () => {
+      let arrive = (): void => undefined;
+      const { capturer } = await build({
+        fetcher: {
+          ...shooting(),
+          fetchScreenshot: (url) =>
+            url === at("late")
+              ? new Promise((resolve) => {
+                  arrive = () => {
+                    resolve({ bytes: PNG, attempts: 1 });
+                  };
+                })
+              : Promise.reject(new FetchFailed(url, null, 502, 1)),
+        },
+      });
+      const late = capturer.offer(found("late", at("late")));
+      for (const sku of ["A", "B", "C"]) {
+        await capturer.offer(found(sku, at(sku)));
+      }
+      arrive();
+      expect((await late).state).toBe("captured");
+      expect((await capturer.offer(found("D", at("D")))).state).toBe(
+        "skipped_quota",
+      );
+    });
+
+    it.each([
+      ["180 seconds where the store sets no limit", null, 180_000],
+      ["the store's own limit where it sets one", 150_000, 150_000],
+    ])("each is asked for once, with %s", async (_, own, limit) => {
+      const asked: unknown[] = [];
+      const { capturer } = await build({
+        fetchProfile: { country: "us", timeoutMs: own },
+        fetcher: {
+          ...shooting(),
+          fetchScreenshot: (_url, profile, attempts) => {
+            asked.push({ profile, attempts });
+            return Promise.resolve({ bytes: PNG, attempts: 1 });
+          },
+        },
+      });
+      await capturer.offer(found("A"));
+      expect(asked).toEqual([
+        { profile: { country: "us", timeoutMs: limit }, attempts: 1 },
+      ]);
     });
   });
 

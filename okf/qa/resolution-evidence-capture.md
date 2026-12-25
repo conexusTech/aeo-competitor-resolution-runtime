@@ -810,3 +810,17 @@ Offer six chosen pages, the first answered 401, 403, not at all, or by a request
 **Expect**
 
 One picture bought and five left out for the first four; three bought and three left out for the next four, both refused ones told. All six bought in each control. The one on its way is left out and never posted. `captures_skipped` 2 on `completed`, one failure told. 🔴 Mutations: each status off the list, a 404 on it, the unanswered one ending nothing, any two refusals ending them, the same page twice ending them, a kept one not starting the count again, our own too-large counted, and the one on its way posted each redden a named test.
+
+### Check: capture-ends-when-no-picture-comes
+
+**Requirement:** Pages no picture comes of end a run's screenshots
+**Surface:** `Capturer.offer`, `pictureProfile`
+**Automated:** `test/a-failed-screenshot-is-told.spec.ts`, `test/fetch-profile.spec.ts`
+
+**Do**
+
+Offer six chosen pages whose pictures all fail. As controls: the third of six and the third of five comes, and one page that fails for three products. End them while another picture is on its way. Take one at a store with a limit of its own, and one at a store with none, Newegg's and Amazon's profiles included.
+
+**Expect**
+
+Three asked for and told `page_not_opened`, three counted as left out, one log line. In the controls all are asked for. The one on its way is kept, and the next is left out. One attempt each; 150 seconds and 180 seconds, the request otherwise as it was. 🔴 Mutations: a fourth allowed, the count not started again by a picture, one page counted three times, the one on its way dropped, the fetcher's own three attempts, and no limit of ours each redden a named test.

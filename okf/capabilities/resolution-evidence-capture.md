@@ -242,7 +242,7 @@ raise a budget that was never the reason.
 **Checked by:** capture-too-large-is-told-not-sent
 
 #### Scenario: What a spent budget left out is counted, not called failed
-- GIVEN chosen items beyond the run's budget, refused because the organization's limit was spent since the job was built, or not asked for because the gateway would have refused them too
+- GIVEN chosen items beyond the run's budget, refused because the organization's limit was spent since the job was built, or not asked for because the gateway would have refused them too or no picture came of the pages before them
 - WHEN the run completes, or hands itself back unfinished
 - THEN the closing event says how many screenshots were left out, 0 included
 - AND none of them is told as a failure
@@ -268,6 +268,20 @@ so one 404 ends nothing here. A daily check ends on the first: there a removed p
 still taken, and a 404 is a gateway that asked for no such page.
 
 **Checked by:** capture-ends-on-an-answer-all-would-get
+
+#### Scenario: Pages no picture comes of end a run's screenshots
+- GIVEN a run with chosen items left, whose budget is handed back for a page that could not be read
+- WHEN three pages in a row, three different ones, could not be
+- THEN no other is asked for, one log line says why, and the rest are counted as left out
+- AND those three are told as not opened, and a picture already on its way is kept
+- AND each picture is asked for once, and given up on after its store's own limit, or 180 seconds where the store has none
+
+⚠️ A run is read by one container after another, about an hour each, and each starts the
+count again: a vendor that is down costs each at most three pictures, and three more that
+were under way with four pages at once. A chosen product's picture is asked for once each
+time it is looked up.
+
+**Checked by:** capture-ends-when-no-picture-comes
 
 ## What this capability does NOT claim
 

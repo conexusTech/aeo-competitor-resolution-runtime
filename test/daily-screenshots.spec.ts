@@ -974,7 +974,7 @@ describe("one picture, one request", () => {
     }
   });
 
-  it("CONTROL: a look-up's evidence is still asked for three times", async () => {
+  it("CONTROL: is asked for as often as a page where it was given no number", async () => {
     const { fetcher, sent } = failing();
     await expect(fetcher.fetchScreenshot(OTHER)).rejects.toThrow(FetchFailed);
     expect(sent()).toBe(3);

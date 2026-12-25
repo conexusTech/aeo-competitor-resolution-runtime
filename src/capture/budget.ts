@@ -63,8 +63,9 @@ export class CaptureBudget {
 
   /**
    * No more this run, whatever is left of the budget: the organization's own
-   * limit is spent, or the gateway would refuse every other one. ⚠️ A flag,
-   * because a capture under way may still be refunded.
+   * limit is spent, the gateway would refuse every other one, or no picture
+   * comes of the pages. ⚠️ A flag, because a capture under way may still be
+   * refunded.
    */
   close(): void {
     this.closed = true;

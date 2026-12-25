@@ -32,7 +32,11 @@ import { isOwnHostUrl } from "../own-hosts.js";
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
-import type { Fetcher, FetchProfile } from "../fetcher/types.js";
+import {
+  describeFailure,
+  type Fetcher,
+  type FetchProfile,
+} from "../fetcher/types.js";
 import {
   CAPTURE_QUOTA_EXHAUSTED,
   type CaptureFailure,
@@ -42,6 +46,7 @@ import type { Resolution } from "../resolve.js";
 import { CaptureBudget } from "./budget.js";
 import {
   artifactFrom,
+  pictureProfile,
   tooLargeToKeep,
   type CapturePolicy,
   type CaptureRecord,
@@ -51,6 +56,9 @@ export const CAPTURE_JOURNAL = "captures.jsonl";
 
 /** What a picture larger than the gateway keeps is refused with, by it or us. */
 const TOO_LARGE = 413;
+
+/** Pages in a row that no picture came of, after which a run asks for no more. */
+const MOST_UNREAD = 3;
 
 /** What the gateway answers when handed a capture. */
 export type CaptureUploadOutcome =
@@ -156,6 +164,10 @@ export class Capturer {
   /** The last picture refused; `null` once one is kept. */
   private refused: { readonly status: number; readonly url: string } | null =
     null;
+  /** The gateway would refuse any other: one on its way is not posted. */
+  private takesNoMore = false;
+  /** The pages that could not be read since the last one that was. */
+  private readonly unread = new Set<string>();
 
   readonly records: CaptureRecord[] = [];
 
@@ -184,8 +196,8 @@ export class Capturer {
   }
 
   /**
-   * Chosen screenshots left out so far: a budget was spent, or the gateway
-   * would have refused them too.
+   * Chosen screenshots left out so far: a budget was spent, the gateway would
+   * have refused them too, or no picture came of the pages before them.
    */
   get leftOut(): number {
     return tallyCaptures(this.records).skipped_quota;
@@ -333,9 +345,12 @@ export class Capturer {
         //
         // ⚠️ **The markup is NOT also fetched.** It would be a second paid
         // request for bytes this branch discards.
+        //
+        // 🔴 **Asked once, and with a limit**: every ask is paid for.
         const shot = await this.deps.fetcher.fetchScreenshot?.(
           url,
-          this.deps.fetchProfile,
+          pictureProfile(this.deps.fetchProfile),
+          1,
         );
         if (shot === undefined) {
           throw new Error(
@@ -353,8 +368,16 @@ export class Capturer {
       }
     } catch (error) {
       // The page cannot be re-read. The budget is handed back: nothing was
-      // stored, so nothing should be charged.
+      // stored, so nothing should be charged. 🔴 So the budget never ends a run
+      // whose pictures all fail: this does.
       this.budget.refund();
+      this.unread.add(url);
+      if (this.unread.size === MOST_UNREAD) {
+        this.end(
+          `no picture came of ${MOST_UNREAD} pages in a row ` +
+            `(${describeFailure(error)})`,
+        );
+      }
       return this.remember({
         clientSku: resolution.clientSku,
         barcode: resolution.barcode,
@@ -368,8 +391,8 @@ export class Capturer {
       });
     }
 
-    // They ended while this one was on its way.
-    if (this.budget.isClosed) return skipped("skipped_quota");
+    this.unread.clear();
+    if (this.takesNoMore) return skipped("skipped_quota");
 
     const artifact = artifactFrom({
       sourceUrl: url,
@@ -407,14 +430,9 @@ export class Capturer {
       // 🔴 The organization's own limit, spent since the job was built: a budget
       // that ran out, not a screenshot that went wrong.
       const limitSpent = outcome.detail.includes(CAPTURE_QUOTA_EXHAUSTED);
-      const ends =
-        limitSpent || (tooLarge === null && this.endsTheRest(url, outcome));
-      if (ends && !this.budget.isClosed) {
-        this.budget.close();
-        this.log(
-          `no more screenshots in this run: the gateway would refuse the ` +
-            `others too (${outcome.detail})`,
-        );
+      if (limitSpent || (tooLarge === null && this.endsTheRest(url, outcome))) {
+        this.takesNoMore = true;
+        this.end(`the gateway would refuse the others too (${outcome.detail})`);
       }
       return this.remember({
         clientSku: resolution.clientSku,
@@ -448,6 +466,13 @@ export class Capturer {
     await this.journal(record);
     this.accepted.set(url, record);
     return this.remember(record);
+  }
+
+  /** The rest are left out, and counted. Said once. */
+  private end(why: string): void {
+    if (this.budget.isClosed) return;
+    this.budget.close();
+    this.log(`no more screenshots in this run: ${why}`);
   }
 
   /**

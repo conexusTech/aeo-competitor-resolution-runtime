@@ -27,6 +27,7 @@
 
 import { createHash } from "node:crypto";
 
+import type { FetchProfile } from "../fetcher/types.js";
 import { MAX_CAPTURE_BYTES } from "../wire-limits.js";
 
 export const CAPTURE_FORMATS = ["page_html", "png"] as const;
@@ -103,6 +104,20 @@ export interface CaptureArtifact {
   readonly sha256: string;
   readonly capturedAt: string;
 }
+
+/**
+ * How a picture of a store's page is asked for: as its pages are, and with a
+ * limit where they have none (Newegg, Amazon).
+ *
+ * 🔴 Without one it ends only at Node's: 300 seconds for the first byte, and
+ * 300 more between any two. ⚠️ Reasoned, not measured: no full-page picture has
+ * been timed. It is six times the gateway's estimate of one, and past the
+ * slowest product page measured (150 s, Best Buy's and B&H's limit).
+ */
+export const pictureProfile = (pages: FetchProfile): FetchProfile => ({
+  ...pages,
+  timeoutMs: pages.timeoutMs ?? 180_000,
+});
 
 /** What happened, per resolution, recorded whatever the outcome. */
 export interface CaptureRecord {
