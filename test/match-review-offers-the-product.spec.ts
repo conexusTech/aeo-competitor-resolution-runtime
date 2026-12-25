@@ -595,10 +595,11 @@ describe("what Match Review may be offered", () => {
       });
     const OG = "Wyze Cam OG White / 1-Pack - Cameras";
     expect(wyze(OG, true)).toBe(false);
-    // As before: its page unread or silent, the number there, or none to lack.
+    // Nor with the number there, or none to lack: it names no whole one.
+    expect(wyze("Wyze Cam v2 White Cameras", true)).toBe(false);
+    expect(wyze(OG, true, ["FLOODLIGHT CAMERA"])).toBe(false);
+    // As before: its page unread or silent.
     expect(wyze(OG, false)).toBe(true);
-    expect(wyze("Wyze Cam v2 White Cameras", true)).toBe(true);
-    expect(wyze(OG, true, ["FLOODLIGHT CAMERA"])).toBe(true);
   });
 
   // Offered in production on 2026-12-25.
@@ -681,6 +682,66 @@ describe("what Match Review may be offered", () => {
         "CP.MA.00000613.01 FM",
       ],
     ],
+    [
+      "the chip with a letter more, in its title",
+      [
+        "Intel",
+        "BX80768265",
+        "INTEL CORE ULTRA 7 265",
+        "Intel Core Ultra 7 265 KF Desktop Processor BX80768265KF",
+        null,
+      ],
+    ],
+    [
+      "a mouse with another letter, in its title",
+      [
+        "Adesso",
+        "IMOUSE A30",
+        "IMOUSE A30W WRLS BLK",
+        "Adesso iMouse A30B Wireless Mouse with AI CoPilot Shortcut",
+        null,
+      ],
+    ],
+    [
+      "words the client's file cut, and no part number",
+      [
+        "ASUS",
+        "TUF GAMING B650",
+        "TUF GAMING B650M-PLUS W",
+        "ASUS TUF GAMING B650E-E WIFI Motherboard",
+        null,
+      ],
+    ],
+    [
+      "a piece of it four characters long: every Razer headset's",
+      [
+        "Razer",
+        "RZ04-04730200-R",
+        "KRAKEN KITTY V2 USB QRTZ",
+        "Razer Kraken V4 Wireless Gaming Headset",
+        "RZ04",
+      ],
+    ],
+    [
+      "a piece of it with no digit: a colour",
+      [
+        "Logitech",
+        "981-BLACK-X1",
+        "ZONE VIBE 100 WRLS",
+        "Logitech Zone Vibe 125 Headset",
+        "BLACK",
+      ],
+    ],
+    [
+      "another maker's part number but for an AM, which is JBL's alone",
+      [
+        "Samsung",
+        "MZ-V9P2T0BAM",
+        "2TB 990 PRO NVME",
+        "Samsung 990 PRO 2TB NVMe SSD",
+        "MZ-V9P2T0B",
+      ],
+    ],
   ])(
     "🔴 never under another barcode, unless it names the whole part number: %s",
     (_, pair) => {
@@ -726,6 +787,36 @@ describe("what Match Review may be offered", () => {
         "ORBIT TRACKBALL",
         "Kensington Orbit Optical Trackball",
         "K72337WW",
+      ],
+    ],
+    [
+      "its model is a whole piece of it",
+      [
+        "Insta360",
+        "CINSABTA-LUNA03",
+        "LUNA ULTRA CRTR BDL BLK",
+        "Insta360 - Luna Ultra Creator Bundle - Cosmic Black",
+        "Luna03",
+      ],
+    ],
+    [
+      "its model is JBL's, but for the Americas",
+      [
+        "JBL",
+        "JBLT235BTBLKAM",
+        "TUNE 235BT INEAR BLK",
+        "JBL Tune 235BT Wireless Earbud Headphones (Black)",
+        "JBLT235BTBLK",
+      ],
+    ],
+    [
+      "its model is the item's own barcode",
+      [
+        "Thrustmaster",
+        "2960882",
+        "THRUSTMASTER AVA BASE",
+        "Thrustmaster - AVA Base, Modular Flight Simulation Joystick",
+        "735858550444",
       ],
     ],
     [
@@ -1039,6 +1130,67 @@ describe("a listing that is plainly another product is not carried", () => {
     const { r } = await resolve(LENOVO, [[SCREEN, says]]);
     expect(r).toMatchObject({ outcome: "not-found", failure: null });
   });
+});
+
+describe("the right listing, under a barcode its seller bought", () => {
+  // A valid barcode of a maker's kind, and not this product's.
+  const SELLERS = page("810084694435");
+  const WD = ["WD", "WD40EFZZ-SPCPAN", "4TB WD RED PLUS NAS HDD"] as const;
+  const LIAN_LI = ["Lian Li", "G89.GA2L24RB.00", "GAII LITE 240 RGB"] as const;
+  const PASSPORT = ["WD", "WDBTBU0060BBL-W", "6TB MYPSPT USBC BLUE"] as const;
+  const SHUTTLE = ["WD", "SDPH34H-048T-NB", "48TB G-RAID SHUTTLE 4 BAY"];
+
+  it.each([
+    [
+      "its model is the client's, but for how it is packed",
+      neweggAdapter,
+      WD,
+      'WD Red Plus 4TB 3.5" 5400RPM SATA Internal Hard Disk Drive - WD40EFZZ',
+      "WD40EFZZ",
+    ],
+    [
+      "its model is the middle of the client's",
+      neweggAdapter,
+      LIAN_LI,
+      "Lian Li GA II LITE 240mm AIO Liquid CPU Cooler",
+      "GA2L24RB",
+    ],
+    [
+      "its title goes on where the client's file cut the part number",
+      amazonAdapter,
+      PASSPORT,
+      "WD 6TB My Passport Portable Hard Drive, Blue WDBTBU0060BBL-WESN",
+      null,
+    ],
+    [
+      "the same, for the last of 15 characters",
+      amazonAdapter,
+      SHUTTLE,
+      "WD SanDisk Professional 48TB G-RAID Shuttle 4 Drive SDPH34H-048T-NBAAB",
+      null,
+    ],
+  ] as const)(
+    "🔴 is still filed for a person: %s",
+    async (
+      _,
+      adapter,
+      [brand = "", partNumber = "", name = ""],
+      title,
+      model,
+    ) => {
+      const listing = card("B0RIGHT000", title, { brand, model });
+      const { r } = await resolve(
+        [brand, partNumber, name],
+        [[listing, SELLERS]],
+        {},
+        { adapter },
+      );
+      expect(r).toMatchObject({
+        outcome: "unconfirmed",
+        match: { itemId: "B0RIGHT000", retailerBarcode: "810084694435" },
+      });
+    },
+  );
 });
 
 describe("a listing stating another model of the item's family", () => {

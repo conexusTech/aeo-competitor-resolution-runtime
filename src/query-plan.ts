@@ -15,7 +15,7 @@ import { canQuery, type QuerySupport } from "./adapters/types.js";
 import { gtinCore } from "./gtin.js";
 import { manufacturerItemRef } from "./identity/from-barcode.js";
 import { partNumberStem } from "./identity/from-search-results.js";
-import { lettersAndDigits } from "./ranking.js";
+import { CUT_PART_NUMBER_LENGTH, lettersAndDigits } from "./ranking.js";
 
 export interface QueryPlanInput {
   readonly barcode: string;
@@ -209,8 +209,6 @@ export interface QueryPlan {
   readonly askedOnlyIfEmpty: ReadonlyMap<string, string>;
 }
 
-/** The length the client's file cuts every part number at. */
-const CUT_PART_NUMBER_LENGTH = 15;
 /** The fewest characters a cut part number may be trimmed to. */
 const MIN_TRIMMED_LENGTH = 7;
 

@@ -6,7 +6,7 @@
  */
 
 import type { ParsedCandidate } from "./adapters/types.js";
-import { gtinCore } from "./gtin.js";
+import { gtinCore, gtinMatches } from "./gtin.js";
 import { manufacturerItemRef } from "./identity/from-barcode.js";
 import { partNumberStem } from "./identity/from-search-results.js";
 import { EVIDENCE_LIMITS } from "./wire-limits.js";
@@ -834,9 +834,11 @@ export function unbrandedWords(input: ItemAndListing): number {
 
 /**
  * A region's code ending a part number, after a separator: `-NA`, `.US`, HP's
- * `#ABA`. 🔴 A closed list, as `partNumberStem`'s: `-BK` and `-WT` are colours.
+ * `#ABA`; and JBL's `AM`, which has none (`JBLT235BTBLKAM`). 🔴 A closed list,
+ * as `partNumberStem`'s: `-BK` and `-WT` are colours.
  */
-const REGION_CODE = /(?:[^A-Z0-9](?:US|WW|EU|UK|CA|AU|JP|NA|INTL)|#AB[A-Z])$/i;
+const REGION_CODE =
+  /(?:[^A-Z0-9](?:US|WW|EU|UK|CA|AU|JP|NA|INTL)|#AB[A-Z]|(?<=^JBL\w+)AM)$/i;
 
 interface ItemAndOffer extends ItemAndListing {
   /** The client's own. */
@@ -865,19 +867,45 @@ const inAnyRegion = (input: ItemAndOffer): ItemAndOffer => ({
   ),
 });
 
+/** The length the client's file cuts every part number at. */
+export const CUT_PART_NUMBER_LENGTH = 15;
+
+/** The fewest letters and digits of a piece that names the whole. */
+const MIN_WHOLE_PIECE_CHARS = 5;
+
 /**
- * Does it name a part number of the item's whole, or one for another region:
- * in its model, whatever its hyphens, or spelled in its title?
+ * Does it name a part number of the item's whole, or one for another region?
+ *
+ * - In its model, whatever its hyphens, or spelled in its title.
+ * - By a whole piece of it as its model, a digit in it: `WD40EFZZ` is
+ *   `WD40EFZZ-SPCPAN`, and `RS07` is no `RS072`. Of five characters or more:
+ *   none of 119 such pieces is in two products of 300 (2026-12-25), and `RZ04`
+ *   is every Razer headset's.
+ * - By a title that goes on where the client's file cut the number:
+ *   `WDBTBU0060BBL-WESN` for `WDBTBU0060BBL-W`. 🔴 Never for one it did not:
+ *   `BX80768265KF` is not a `BX80768265`.
+ * - By the item's own barcode as its model.
  */
 function namesOneWhole(input: ItemAndOffer): boolean {
   const { model, partNumbers } = inAnyRegion(input);
   const stated = lettersAndDigits(model ?? "");
   const title = input.candidate.title.slice(0, EVIDENCE_LIMITS.title);
+  const cutShort = input.partNumber ?? "";
   return (
     pageModelNames(model ?? "", partNumbers) !== null ||
+    gtinMatches(stated, input.barcode) ||
+    (cutShort.length === CUT_PART_NUMBER_LENGTH &&
+      /^\S*\d\S*$/.test(cutShort) &&
+      title.toUpperCase().includes(cutShort.toUpperCase())) ||
     partNumbers.some((text) => {
       const own = lettersAndDigits(text);
-      return own !== "" && (stated.includes(own) || spells(title, own));
+      const isPiece = stated.length >= MIN_WHOLE_PIECE_CHARS;
+      return (
+        own !== "" &&
+        (stated.includes(own) ||
+          spells(title, own) ||
+          (isPiece && /\d/.test(stated) && spells(text, stated)))
+      );
     })
   );
 }
@@ -924,9 +952,8 @@ const MIN_OFFERED_BARCODE_DIGITS = 5;
  *   another barcode: LG's C4 is `OLED55C4PUA` and `OLED55C4AUA`.
  * - And 🔴 once its page shows another barcode, only one naming a part number
  *   of the item's whole is offered (`namesOneWhole`): not Moza's `RS07` for
- *   `RS072`. But for a model of one word and no digit, which that start keeps
- *   where its title has a number of each name: not `WYZECGS`, the Cam OG, for
- *   `WYZECFL2`, the Floodlight v2.
+ *   `RS072`, nor `WYZECGS`, the Cam OG, for `WYZECFL2`, the Floodlight v2. The
+ *   right one may be under such a barcode too: a seller buys its own.
  */
 export function couldBeTheProduct(input: ItemAndOffer): boolean {
   const { candidate, model, names, partNumber } = input;
@@ -952,7 +979,6 @@ export function couldBeTheProduct(input: ItemAndOffer): boolean {
     queryTokens: [],
   };
   const named = isNamed(scored);
-  const anyRegion = inAnyRegion(input);
   const isOne =
     found.length > 0 ||
     isUniquePartNumber(model ?? "", partNumber ?? "") ||
@@ -971,15 +997,10 @@ export function couldBeTheProduct(input: ItemAndOffer): boolean {
   });
   return (
     isOne &&
-    (!input.anotherBarcodeSeen ||
-      namesOneWhole(input) ||
-      /^[a-z]+$/i.test(model ?? "")) &&
+    (!input.anotherBarcodeSeen || namesOneWhole(input)) &&
     (named ||
       (hasPartNumberEvidence(scored) &&
-        (holdsItsModel ||
-          (!contradicts(anyRegion) &&
-            (statesItsOwn(anyRegion) ||
-              !(input.anotherBarcodeSeen && lacksANumber(input)))))) ||
+        (holdsItsModel || !contradicts(inAnyRegion(input)))) ||
       lookAlikeWords(input) > 0 ||
       (agrees &&
         found.some(isItsModel) &&

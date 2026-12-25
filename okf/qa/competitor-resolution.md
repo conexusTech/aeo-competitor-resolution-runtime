@@ -3506,21 +3506,27 @@ Otherwise the item is not carried,
 or goes to a listing that looks like it, read beside the other or opened after it; it is a
 failure where a page or a search went unanswered; and the client's barcode still proves the
 listing. The Wyze Cam OG (`WYZECGS`) is not offered for the Floodlight v2 (`WYZECFL2`) once its
-page shows another barcode, because its title lacks the `v2` of both names; it is while that page
-is unread or publishes none, where the title has the number, or where the names have none, and a
-listing that looks like the product takes its place.
+page shows another barcode, because its model names no part number whole; it is while that page
+is unread or publishes none, and a listing that looks like the product takes its place.
 
 Under another barcode only a listing naming a part number of the item's whole is offered: Moza's
 `RS07`, Intel's `BX80768265`, Ubiquiti's `UACC-AI-Theta-CMS` and DJI's `CP.MA.00000613.01 FM` are
 not, whether or not the store answered the barcode with them; `SDPS31H-004T-GBCND`, a title
-spelling it, before a "for" or after, Zoom's `ZV3-AG2-3` and a known one are. 🔴 Mutations: asking for
-less than the whole, leaving out the model, the title, the region or the known ones, minding the
-hyphens, asking it before another barcode is seen, or refusing or taking every model without a
-digit each redden a named test.
+spelling it, before a "for" or after, Zoom's `ZV3-AG2-3` and a known one are. The right listing
+under a barcode its seller bought (810084694435) is still filed for a person: WD's `WD40EFZZ` and
+Lian Li's `GA2L24RB` as the model, and a title that goes on from a number the client's file cut at
+15 characters. A title with `BX80768265KF` for a `BX80768265`, and the models `RZ04` and `BLACK`,
+are not. 🔴 Mutations: asking for less than the whole, leaving out the model, the title, the region,
+the item's barcode or the known ones, minding the hyphens, asking it before another barcode is
+seen, taking a model with no digit, a piece of four characters, any start of the number or any
+length for a cut one, and `AM` for every maker's region, each redden a named test.
 
-🔴 Mutations: offering it whatever its page
-shows or whatever its title lacks, refusing it before its page is read or though its title lacks
-nothing, refusing with it one another store proved, letting the start of a part number be enough again, not telling the
+⚠️ **Known limit:** of 361 proven pairings that would be put forward under another barcode, one is
+not (2026-12-25): Adesso's iMouse A30B, whose title alone names `IMOUSE A30`. One letter more is
+also what tells a 265KF from a 265.
+
+🔴 Mutations: offering it whatever its page shows, refusing it before its page is read, refusing
+with it one another store proved, letting the start of a part number be enough again, not telling the
 check the part numbers other stores proved, asking it of a listing that names the part number
 too, reading no region or taking any two letters for one, dropping the name's model, asking for
 the model without its other numbers or for the numbers without a model, and not telling it of
