@@ -47,6 +47,7 @@ import { CaptureBudget } from "./budget.js";
 import { Refusals } from "./refusals.js";
 import {
   artifactFrom,
+  MOST_UNREAD,
   pictureProfile,
   tooLargeToKeep,
   type CapturePolicy,
@@ -57,9 +58,6 @@ export const CAPTURE_JOURNAL = "captures.jsonl";
 
 /** What a picture larger than the gateway keeps is refused with, by it or us. */
 const TOO_LARGE = 413;
-
-/** Pages in a row that no picture came of, after which a run asks for no more. */
-const MOST_UNREAD = 3;
 
 /** What the gateway answers when handed a capture. */
 export type CaptureUploadOutcome =

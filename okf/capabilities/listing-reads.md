@@ -456,6 +456,8 @@ ends with half an hour to spare.
 - THEN that one is reported with its reason and the rest go on
 - AND an answer every other picture would get too ends the pictures, with one log line that states it, and the check completes: a 401, a 403, a gateway still failing after the resends every report gets, or two pictures in a row, or two failure reports in a row, refused with the same status for two pages
 - AND a 404 is such a status: one costs that picture alone, and nobody is told of a page the gateway does not know
+- AND three pictures in a row that do not come, of three pages, end them too, as in a run: those three are told as not opened, and one already on its way is kept
+- AND a page never opened, or one the vendor answers is gone (404 or 410), is none of those three: it says nothing of the vendor
 - AND a stop from the cluster, or our account being refused, ends them too: the pages not asked for are told of by nobody, so the next check chooses them again
 
 **Checked by:** listing-reads-screenshot-failure-is-told, listing-reads-screenshots-end-quietly

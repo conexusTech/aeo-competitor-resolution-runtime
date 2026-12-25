@@ -11,11 +11,17 @@ import type { ListingReader } from "./adapters/types.js";
 import { Refusals } from "./capture/refusals.js";
 import {
   artifactFrom,
+  MOST_UNREAD,
   pictureProfile,
   tooLargeToKeep,
 } from "./capture/types.js";
 import type { Clock } from "./clock.js";
-import { describeFailure, type Fetcher } from "./fetcher/types.js";
+import {
+  describeFailure,
+  FetchFailed,
+  isGone,
+  type Fetcher,
+} from "./fetcher/types.js";
 import type {
   CaptureFailureReason,
   ReportOutcome,
@@ -76,13 +82,17 @@ export async function takeDailyScreenshots(
   let next = 0;
   let taken = 0;
   let failed = 0;
-  /** Set when the gateway takes no more, or the check is over. */
+  /** Set when no more are asked for. One on its way may still be posted. */
+  let ended = false;
+  /** Set when none is posted either: the gateway takes none, or it is over. */
   let over = false;
+  /** The pages no picture came of since the last one that did. */
+  const unread = new Set<string>();
   // Two routes, so two counts: a failure told is no picture kept.
   const pictures = new Refusals();
   const tellings = new Refusals();
   const mayGoOn = (): boolean =>
-    !over &&
+    !ended &&
     clock.now() < until &&
     deps.stop.askedAt === null &&
     fetcher.accountRefused !== true;
@@ -95,13 +105,19 @@ export async function takeDailyScreenshots(
         ? 404
         : null;
 
-  /** An answer every other picture would get too: said once. */
-  const end = (answer: NotTaken): void => {
-    if (over) return;
+  /** Said once. */
+  const end = (why: string): void => {
+    if (ended) return;
+    ended = true;
+    log(`no more screenshots in this check: ${why}`);
+  };
+
+  /** An answer every other picture would get too. */
+  const takesNoMore = (answer: NotTaken): void => {
     over = true;
     const status = statusOf(answer);
-    log(
-      `no more screenshots in this check: the gateway did not take one ` +
+    end(
+      `the gateway did not take one ` +
         `(${status === null ? "" : `status ${status}: `}${answer.detail})`,
     );
   };
@@ -118,7 +134,8 @@ export async function takeDailyScreenshots(
       detail,
     });
     if (answer.kind === "applied") tellings.taken();
-    else if (tellings.endTheRest(sourceUrl, statusOf(answer))) end(answer);
+    else if (tellings.endTheRest(sourceUrl, statusOf(answer)))
+      takesNoMore(answer);
   };
 
   const picture = async (url: string): Promise<void> => {
@@ -129,11 +146,18 @@ export async function takeDailyScreenshots(
       ({ bytes } = await take(url, profile, 1));
     } catch (error) {
       // 🔑 Our account, not the page: unsaid, the next check asks again.
-      if (!over && fetcher.accountRefused !== true) {
-        await tell(url, "page_not_opened", describeFailure(error));
+      if (over || fetcher.accountRefused === true) return;
+      const detail = describeFailure(error);
+      // A page that is gone says nothing of the vendor.
+      if (!(error instanceof FetchFailed && isGone(error.status))) {
+        unread.add(url);
+        if (unread.size === MOST_UNREAD) {
+          end(`no picture came of ${MOST_UNREAD} pages in a row (${detail})`);
+        }
       }
-      return;
+      return tell(url, "page_not_opened", detail);
     }
+    unread.clear();
     if (over) return;
     const artifact = artifactFrom({
       sourceUrl: url,
@@ -150,7 +174,7 @@ export async function takeDailyScreenshots(
       return;
     }
     const status = statusOf(answer);
-    if (pictures.endTheRest(url, status)) end(answer);
+    if (pictures.endTheRest(url, status)) takesNoMore(answer);
     // Told only where the gateway knows us and the page.
     if (status === null || [401, 403, 404].includes(status)) failed++;
     else await tell(url, "not_saved", answer.detail);
@@ -180,8 +204,8 @@ export async function takeDailyScreenshots(
     clock,
     SHUTDOWN.inFlightMs,
   );
-  const outOfTime = !over && next < urls.length && clock.now() >= until;
-  over = true;
+  const outOfTime = !ended && next < urls.length && clock.now() >= until;
+  ended = over = true;
   log(
     `${taken} of ${urls.length} chosen screenshot(s) taken, ${failed} could ` +
       `not be; ${urls.length - taken - failed} not tried` +

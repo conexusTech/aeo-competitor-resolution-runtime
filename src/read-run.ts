@@ -79,6 +79,7 @@ import {
   describeFailure,
   FetchFailed,
   isAccountRefusal,
+  isGone,
   isThrottled,
   type Fetcher,
 } from "./fetcher/types.js";
@@ -122,9 +123,6 @@ export const READ_FAILURE = {
   /** A product page whose offer this build cannot read. */
   unreadableOffer: "unreadable-offer",
 } as const;
-
-/** Statuses that mean the page is gone, rather than that we could not ask. */
-const GONE_STATUSES: ReadonlySet<number> = new Set([404, 410]);
 
 /**
  * Which kind of page a reading read.
@@ -415,7 +413,7 @@ async function attemptListing(
   } catch (error) {
     if (!(error instanceof FetchFailed)) throw error;
     const detail = describeFailure(error);
-    if (error.status !== null && GONE_STATUSES.has(error.status)) {
+    if (isGone(error.status)) {
       return {
         reading: gone(listing, now(), detail),
         throttled: false,

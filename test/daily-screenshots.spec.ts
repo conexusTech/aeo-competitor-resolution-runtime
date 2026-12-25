@@ -477,7 +477,8 @@ describe("a screenshot that could not be taken", () => {
           : {
               picture: (url: string) =>
                 over.down?.includes(url) === true
-                  ? Promise.reject(new FetchFailed(url, null, 502, 1))
+                  ? // The page's own reason, so only the telling can end them.
+                    Promise.reject(new FetchFailed(url, null, 404, 1))
                   : Promise.resolve({ bytes: PNG, attempts: 1 }),
             }),
         answer: ({ route, body }) => {
@@ -548,6 +549,99 @@ describe("a screenshot that could not be taken", () => {
       await run.done;
       expect(asked(run)).toEqual(PAGES);
       expect(ends(run.log)).toEqual([]);
+    });
+  });
+
+  describe("🔴 pages the vendor gives no picture of end the check's pictures", () => {
+    const PAGES = ["", 1, 2, 3, 4, 5].map((n) => `${OTHER}${n}`);
+    /** `down` answers for each page: a status, or `null` where it comes. */
+    const checking = (
+      down: (url: string) => number | null,
+      pages: readonly string[] = PAGES,
+    ) =>
+      check(shots(...pages), {
+        picture: (url) => {
+          const status = down(url);
+          return status === null
+            ? taken()
+            : Promise.reject(new FetchFailed(url, null, status, 1));
+        },
+      });
+
+    it("after three in a row, each told; of the rest nothing is said", async () => {
+      const run = checking(() => 502);
+      await run.done;
+      expect(run.fetcher.shots.map((s) => s.url)).toEqual(PAGES.slice(0, 3));
+      expect(run.failures().map((f) => [f["source_url"], f["reason"]])).toEqual(
+        PAGES.slice(0, 3).map((url) => [url, "page_not_opened"]),
+      );
+      expect(ends(run.log)).toEqual([
+        expect.stringContaining("no picture came of 3 pages in a row"),
+      ]);
+      expect(run.log).toContain(
+        "0 of 6 chosen screenshot(s) taken, 3 could not be; 3 not tried",
+      );
+      expect(run.events().at(-1)?.["type"]).toBe("completed");
+    });
+
+    it("CONTROL: not where a picture came between them", async () => {
+      const run = checking((url) => (url === PAGES[2] ? null : 502));
+      await run.done;
+      expect(run.fetcher.shots).toHaveLength(6);
+
+      const five = PAGES.slice(0, 5);
+      const kept = checking((url) => (url === PAGES[2] ? null : 502), five);
+      await kept.done;
+      expect(kept.fetcher.shots).toHaveLength(5);
+      expect(ends(kept.log)).toEqual([]);
+    });
+
+    it.each([404, 410])(
+      "CONTROL: nor where the pages are gone, a %i: that says nothing of the vendor",
+      async (status) => {
+        const run = checking(() => status);
+        await run.done;
+        expect(run.fetcher.shots).toHaveLength(6);
+        expect(run.failures()).toHaveLength(6);
+        expect(ends(run.log)).toEqual([]);
+      },
+    );
+
+    it("CONTROL: nor for pages that are never opened", async () => {
+      const search = [1, 2, 3].map((n) => `https://www.newegg.com/p/pl?d=${n}`);
+      const run = checking(() => null, [...search, OTHER]);
+      await run.done;
+      expect(run.failures()).toHaveLength(3);
+      expect(run.pictures()).toHaveLength(1);
+    });
+
+    it("a picture already on its way is kept, and a failure told", async () => {
+      const late = new Map<string, (ok: boolean) => void>();
+      const [slow = "", lost = "", ...rest] = PAGES;
+      const run = check(shots(...PAGES), {
+        job: { pagesAtOnce: 3 },
+        picture: (url) =>
+          url === slow || url === lost
+            ? new Promise((resolve, reject) => {
+                late.set(url, (ok) =>
+                  ok
+                    ? resolve({ bytes: PNG, attempts: 1 })
+                    : reject(new FetchFailed(url, null, 502, 1)),
+                );
+              })
+            : Promise.reject(new FetchFailed(url, null, 502, 1)),
+      });
+      await vi.waitFor(() => expect(ends(run.log)).toHaveLength(1));
+      late.get(slow)?.(true);
+      late.get(lost)?.(false);
+      await run.done;
+      expect(run.fetcher.shots).toHaveLength(5);
+      expect(run.pictures().map((p) => p["source_url"])).toEqual([slow]);
+      expect(run.failures().map((f) => f["source_url"])).toEqual([
+        ...rest.slice(0, 3),
+        lost,
+      ]);
+      expect(ends(run.log)).toHaveLength(1);
     });
   });
 
@@ -657,6 +751,27 @@ describe("a screenshot that could not be taken", () => {
     await run.done;
     expect(run.fetcher.shots).toHaveLength(3);
     expect(ends(run.log)).toHaveLength(1);
+  });
+
+  it("🔴 a picture under way when the gateway refuses us is not posted", async () => {
+    let arrive = (): void => undefined;
+    const run = check(shots(OTHER, ANOTHER), {
+      job: { pagesAtOnce: 2 },
+      picture: (url) =>
+        url === OTHER
+          ? taken()
+          : new Promise((resolve) => {
+              arrive = () => resolve({ bytes: PNG, attempts: 1 });
+            }),
+      answer: ({ route }) =>
+        route === "events" ? undefined : new Response("no", { status: 401 }),
+    });
+    await vi.waitFor(() => expect(ends(run.log)).toHaveLength(1));
+    arrive();
+    await run.done;
+    expect(run.fetcher.shots).toHaveLength(2);
+    expect(run.pictures().map((p) => p["source_url"])).toEqual([OTHER]);
+    expect(run.failures()).toEqual([]);
   });
 
   it("ends the pictures too when it is a failure the gateway does not take", async () => {

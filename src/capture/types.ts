@@ -119,6 +119,9 @@ export const pictureProfile = (pages: FetchProfile): FetchProfile => ({
   timeoutMs: pages.timeoutMs ?? 180_000,
 });
 
+/** Pages in a row that no picture came of, after which no more are asked for. */
+export const MOST_UNREAD = 3;
+
 /** What happened, per resolution, recorded whatever the outcome. */
 export interface CaptureRecord {
   readonly clientSku: string;

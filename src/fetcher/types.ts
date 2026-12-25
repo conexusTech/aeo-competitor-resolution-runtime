@@ -221,6 +221,11 @@ export function isAccountRefusal(status: number | null): boolean {
   return status === 401 || status === 402;
 }
 
+/** Whether a status means the page is gone, rather than that we could not ask. */
+export function isGone(status: number | null): boolean {
+  return status === 404 || status === 410;
+}
+
 /**
  * A run stopped because the vendor refuses our account, with work left.
  *
