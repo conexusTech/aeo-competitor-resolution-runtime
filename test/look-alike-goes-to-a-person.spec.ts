@@ -648,6 +648,85 @@ describe("a listing that looks like the product and publishes no barcode", () =>
     });
   });
 
+  describe("where its title says accessory right after the name", () => {
+    const RICOH = {
+      brand: "Ricoh",
+      partNumber: "15530",
+      productName: "GR IV CAM BLK",
+      knownName: "Ricoh GR IV Digital Camera",
+    };
+    const CAMERA = "Ricoh GR IV Digital Camera";
+    const at = async (
+      item: Partial<ResolveRequest>,
+      listing: ParsedCandidate,
+    ) => {
+      const { r } = await resolve(
+        item,
+        {
+          searches: { [item.productName ?? ""]: [listing] },
+          pages: { [listing.itemId]: NO_BARCODE },
+        },
+        { adapter: { ...neweggAdapter, hosts: amazonAdapter.hosts } },
+      );
+      return r;
+    };
+
+    it.each([
+      "Accessories Bundle with 64GB Card",
+      "ACCESSORY KIT",
+      "Accessory Pack, Black",
+      "Accessories with 64GB Card",
+    ])("🔑 one sold with some goes to a person: %s", async (sold) => {
+      const r = await at(RICOH, card("B0LOOKSIT0", `${CAMERA} ${sold}`));
+      expect(r).toMatchObject({
+        outcome: "unverifiable",
+        match: {
+          itemId: "B0LOOKSIT0",
+          unverifiableReason: LOOK_ALIKE_REASON,
+        },
+      });
+    });
+
+    it.each(["Accessory", "Accessories, Kit", "Accessories Packing Case"])(
+      "🔴 an accessory of it is not carried: %s",
+      async (what) => {
+        const r = await at(RICOH, card("B0LOOKSIT0", `${CAMERA} ${what}`));
+        expect(r).toMatchObject({
+          outcome: "not-found",
+          match: null,
+          failure: null,
+        });
+      },
+    );
+
+    it("🔴 nor is the Snapmaker module, by its title on Newegg", async () => {
+      const title =
+        "Snapmaker U1 Filament Feeder Extension Module, 0.5m Extension Cable with Adapter Board and Mounting Screws, Flexible and Wear-Resistant 3D Printer Accessory";
+      const U1 = {
+        brand: "Snapmaker",
+        partNumber: "SNAP U1",
+        productName: "U1 3D PRINTER",
+        knownName: "Snapmaker U1 3D Printer",
+      };
+      const sold = {
+        brand: "LORDWORLD",
+        model: "26-11CXY13-17",
+        isFirstParty: false,
+      };
+      const r = await at(U1, card("298-00NE-001U7", title, sold));
+      expect(r).toMatchObject({
+        outcome: "not-found",
+        match: null,
+        failure: null,
+      });
+      // That word alone refuses it.
+      const other = title.replace(" Accessory", "");
+      expect((await at(U1, card("298-00NE-001U7", other, sold))).outcome).toBe(
+        "unverifiable",
+      );
+    });
+  });
+
   it("🔴 is never one whose page publishes another barcode", async () => {
     const { r } = await resolve(itemOf(K10HE), {
       searches: { [K10HE.name]: [NAMED] },

@@ -762,13 +762,17 @@ const ACCESSORY = /\baccessor(?:y|ies)\b/i;
  * Does its title say it is an accessory of the item ("U1 3D Printer
  * Accessory"): the word right after a name's last telling word? 🔴 Elsewhere it
  * is what a shop calls the product, or what comes with it ("Gaming Accessory",
- * "and Accessories"). Never where a name of the item says it.
+ * "and Accessories"). Before "bundle", "kit", "pack" or "with" it refuses
+ * nothing: a camera's "Accessories Bundle" may hold the camera. Never where a
+ * name of the item says it.
  */
 function isAccessory({ candidate, names, brand }: ItemAndListing): boolean {
   if (names.some((name) => ACCESSORY.test(name))) return false;
   const cut = (text: string) => text.slice(0, EVIDENCE_LIMITS.title);
   const ofWhat = [
-    ...cut(candidate.title).matchAll(/([^\s,]+)\s+accessor(?:y|ies)\b/gi),
+    ...cut(candidate.title).matchAll(
+      /([^\s,]+)\s+accessor(?:y|ies)\b(?!\s+(?:bundle|kit|pack|with)\b)/gi,
+    ),
   ].map(([, word = ""]) => lettersAndDigits(word));
   return names.some((name) => {
     const last = tellingWords(cut(name), "", brand).telling.at(-1);
