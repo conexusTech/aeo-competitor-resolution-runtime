@@ -21,6 +21,7 @@
 
 import type { FetchProfile } from "../fetcher/types.js";
 import type { PerLookUp } from "../look-up-limit.js";
+import { isOwnHostUrl } from "../own-hosts.js";
 
 /**
  * Why a page is not priced in dollars, from the currency codes it states for
@@ -37,17 +38,24 @@ export function notInDollars(stated: readonly unknown[]): string | null {
 }
 
 /**
- * An image URL an adapter may publish, or `null`.
+ * An image URL an adapter may publish, or `null`: https, on the store's own
+ * hosts or its image host.
+ *
+ * 🔴 The portal's viewers' browsers call it, so whoever writes a listing must
+ * not choose the server. Each adapter names the one image host every saved page
+ * of its store uses.
  *
  * 🔑 One implementation rather than one per adapter: two spellings of "is this
  * URL safe to render" is how one of them comes to allow `data:`.
  */
-export function safeImageUrl(raw: string | null | undefined): string | null {
-  if (raw === null || raw === undefined) return null;
-  const value = raw.trim();
-  // 🔴 https only: an `http:` image is mixed content on the https portal.
-  if (!/^https:\/\//i.test(value)) return null;
-  return value.length > 1000 ? null : value;
+export function safeImageUrl(
+  raw: string | null | undefined,
+  hosts: readonly string[],
+): string | null {
+  const value = raw?.trim() ?? "";
+  if (!isOwnHostUrl(value, hosts)) return null;
+  const { href } = new URL(value);
+  return href.length > 1000 ? null : href;
 }
 
 /** One listing a retailer's search returned, in retailer-neutral shape. */

@@ -75,6 +75,8 @@ const idAt = (v: unknown, key: string): string | null => {
 };
 
 export const BH_ORIGIN = "https://www.bhphotovideo.com";
+const HOSTS = ["www.bhphotovideo.com"];
+const IMAGE_HOSTS = [...HOSTS, "static.bhphoto.com"];
 
 /** Named, decimal and hex entities, as B&H writes them inside an attribute. */
 function decodeEntities(value: string): string {
@@ -214,6 +216,7 @@ function imageOf(item: Json): string | null {
     strAt(obj(image, "default"), "url") ??
       strAt(obj(image, "detail"), "url") ??
       strAt(obj(image, "listing"), "url"),
+    IMAGE_HOSTS,
   );
 }
 
@@ -965,7 +968,7 @@ export const bhAdapter: Competitor = {
   parseSearchResults,
   parseProductPage,
   isNoLongerSoldPage,
-  hosts: ["www.bhphotovideo.com"],
+  hosts: HOSTS,
   productPath: /^\/c\/product\/\d+-[A-Z]+(\/.*)?$/i,
   readListingPage,
   describeProduct,

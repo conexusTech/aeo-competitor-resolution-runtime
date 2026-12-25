@@ -4492,3 +4492,19 @@ npx vitest run test/replay-rehearsal-hooks.spec.ts
 **Expect**
 
 All pass. `RESOLUTION_REPLAY_PAGE_DELAY_MS` is never read on the live path (the environment records no read of it); in a replay each page is served after the delay and not before. `RESOLUTION_REPLAY_DROP_ANSWER_EVERY` set on a live run is refused at start-up; in a replay, every second batch is sent twice and the acknowledgement journal holds each finding once. 🔴 Mutations: reading the delay before the replay check, and not refusing the hook on a live run, each redden a named test.
+
+---
+
+### Check: resolution-image-only-from-the-store
+
+**Requirement:** A listing's image is published only from the store
+**Surface:** `safeImageUrl`, every adapter's product page and search
+**Automated:** `test/safe-image-url.spec.ts`
+
+**Do**
+
+Read a saved product page and a saved search of each store as it is; with its image host changed to the store's own; and with it changed to another. Give the function a look-alike host, a user name, a backslash, a port, `http:`, `data:`, `javascript:`, a relative path and 1,001 characters.
+
+**Expect**
+
+The image kept, kept, and none. None for each of the others. Newegg states a file's name, and its address is always on its image host. 🔴 Mutations: any https host, the raw text sent, no length, each store's image host forgotten, and the store's own hosts left out, each redden a named test.

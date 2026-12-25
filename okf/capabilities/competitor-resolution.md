@@ -1119,6 +1119,19 @@ no more than that the look-up did not find the product.
 
 **Checked by:** resolution-derived-brand-needs-agreement, resolution-derived-brand-replays-unchanged-but-named
 
+#### Scenario: A listing's image is published only from the store
+- GIVEN a listing or a page whose image address is https on the store's own host, or on the one image host every saved page of that store uses
+- WHEN it is reported
+- THEN the address goes with it, as it was read
+- AND an image anywhere else, or in any other form, is reported as none
+
+🔴 The portal's viewers' browsers call that address, so whoever writes a listing must not
+choose the server. The image hosts are `m.media-amazon.com`, `c1.neweggimages.com`,
+`pisces.bbystatic.com`, `static.bhphoto.com` and `gdx-assets.costco.com`: all 5,822 images
+on the saved pages of the five stores are on them, so none is lost.
+
+**Checked by:** resolution-image-only-from-the-store
+
 ## Filing when the gateway refuses
 
 Since `resolution-runtime-retries-a-refused-batch` (2026-12-18). A batch the gateway refuses with 429,

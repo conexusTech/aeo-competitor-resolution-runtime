@@ -86,6 +86,8 @@ const toCents = (v: unknown): number | null => {
 };
 
 export const COSTCO_ORIGIN = "https://www.costco.com";
+const HOSTS = ["www.costco.com"];
+const IMAGE_HOSTS = [...HOSTS, "gdx-assets.costco.com"];
 
 /** Costco sells every item itself: no page names another seller. */
 const SELLER = "Costco";
@@ -397,7 +399,7 @@ function pageItem(html: string): PageItem | null {
     brand: strAt(obj(ld, "brand"), "name"),
     // 🔴 Of several items the page states one's, the one shown first.
     model: items.length > 1 ? null : modelOf(product),
-    imageUrl: safeImageUrl(strAt(ld, "image")),
+    imageUrl: safeImageUrl(strAt(ld, "image"), IMAGE_HOSTS),
   };
 }
 
@@ -961,7 +963,7 @@ export const costcoAdapter: Competitor = {
     `${COSTCO_ORIGIN}/s?keyword=${encodeURIComponent(query)}`,
   parseSearchResults,
   parseProductPage,
-  hosts: ["www.costco.com"],
+  hosts: HOSTS,
   productPath: /^\/(p\/.+\/\d+\/?|[^/]+\.product\.\d+\.html)$/i,
   readListingPage,
   describeProduct,

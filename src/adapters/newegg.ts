@@ -244,6 +244,8 @@ function urlOf(item: Item, itemId: string): string {
     : `https://www.newegg.com/${words}/p/${itemId}`;
 }
 
+const IMAGE_HOST = "c1.neweggimages.com";
+
 /**
  * The product thumbnail.
  *
@@ -260,7 +262,9 @@ function imageOf(item: Item): string | null {
   const name = str(asRecord(item?.["NewImage"])?.["ImageName"]);
   return name === null || /[\\/:?#]/.test(name)
     ? null
-    : safeImageUrl(`https://c1.neweggimages.com/productimage/nb300/${name}`);
+    : safeImageUrl(`https://${IMAGE_HOST}/productimage/nb300/${name}`, [
+        IMAGE_HOST,
+      ]);
 }
 
 /**

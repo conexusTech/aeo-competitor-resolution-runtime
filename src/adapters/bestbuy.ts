@@ -114,6 +114,8 @@ function decodeEntities(value: string): string {
 }
 
 const HOME = "https://www.bestbuy.com/";
+const HOSTS = ["www.bestbuy.com", "bestbuy.com"];
+const IMAGE_HOSTS = [...HOSTS, "pisces.bbystatic.com"];
 
 /** An absolute Best Buy product url naming this SKU, or `null`. */
 function productUrl(raw: string | null, skuId: string): string | null {
@@ -144,7 +146,10 @@ const modelOf = (product: Json): string | null =>
 
 function imageOf(product: Json): string | null {
   const image = obj(product, "primaryImage");
-  return safeImageUrl(strAt(image, "piscesHref") ?? strAt(image, "href"));
+  return safeImageUrl(
+    strAt(image, "piscesHref") ?? strAt(image, "href"),
+    IMAGE_HOSTS,
+  );
 }
 
 /**
@@ -637,7 +642,7 @@ export const bestbuyAdapter: Competitor = {
   parseSearchResults,
   isLookAlikesOnly,
   parseProductPage,
-  hosts: ["www.bestbuy.com", "bestbuy.com"],
+  hosts: HOSTS,
   productPath:
     /^\/(product\/[^/]+\/[^/]+(\/sku\/\d+)?\/?|site\/([^/]+\/)?\d+\.p(\/.*)?)$/i,
   readListingPage,

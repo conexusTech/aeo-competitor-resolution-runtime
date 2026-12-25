@@ -34,6 +34,9 @@ import { notInDollars, safeImageUrl } from "./types.js";
  * which pages are worth probing and never decides a pairing.
  */
 
+const HOSTS = ["amazon.com", "www.amazon.com"];
+const IMAGE_HOSTS = [...HOSTS, "m.media-amazon.com"];
+
 /**
  * The result-cell boundary.
  *
@@ -300,7 +303,7 @@ export function parseSearchResults(html: string): ParsedCandidate[] | null {
       // which is the whole reason ranking cares.
       isFirstParty: null,
       sellerName: null,
-      imageUrl: safeImageUrl(IMAGE.exec(cell)?.[1] ?? null),
+      imageUrl: safeImageUrl(IMAGE.exec(cell)?.[1], IMAGE_HOSTS),
       // Amazon marks no result as a partial answer.
       partialMatch: false,
     });
@@ -709,7 +712,10 @@ export function describeProduct(html: string): PageProduct | null {
     partNumber: product.model ?? null,
     sellerName,
     isFirstParty: sellerName === null ? null : sellerName === "Amazon.com",
-    imageUrl: safeImageUrl(/^<img\b[^>]*?\ssrc="([^"]*)"/.exec(image)?.[1]),
+    imageUrl: safeImageUrl(
+      /^<img\b[^>]*?\ssrc="([^"]*)"/.exec(image)?.[1],
+      IMAGE_HOSTS,
+    ),
     secondHand:
       isPreOwned(title) ||
       (offer.includes(USED_ONLY_BUYBOX) && offerPriceCents(offer) === null),
@@ -844,7 +850,7 @@ export const amazonAdapter: Competitor = {
     `https://www.amazon.com/s?k=${encodeURIComponent(query)}`,
   parseSearchResults,
   parseProductPage,
-  hosts: ["amazon.com", "www.amazon.com"],
+  hosts: HOSTS,
   // 🔴 Before `/dp/` only a product's name, as every one of 588 saved addresses
   // has it: hyphens, or a capital or a digit first, and no dot. `/s/` and
   // `/redirect.html/` are Amazon's own pages.
