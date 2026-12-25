@@ -76,6 +76,7 @@ import {
   scoreCandidate,
   spellsPartNumber,
   tokenise,
+  unbrandedWords,
 } from "./ranking.js";
 import type {
   ParsedCandidate,
@@ -362,6 +363,7 @@ const MATCHED_BY = {
   look: "matched by brand and name only",
   partNumber: "matched by part number",
   subBrand: "matched by part number under another brand",
+  name: "matched by another store's name only, under no brand",
 } as const;
 /** What a person reads beside a look-alike, after its own page's reason. */
 const lookAlikeReason = (
@@ -2105,8 +2107,8 @@ async function resolveCounted(
   /**
    * `answer`, or the listing that looks like the item by its brand and name
    * (`lookAlikeWords`) and whose page publishes no barcode, for a person — the
-   * one holding the most of the name's words, then not of another colour than the
-   * client's, then the best-ranked.
+   * one holding the most of the name's words, then not of another colour than
+   * either name's, then the best-ranked.
    *
    * 🔴 **Only in place of a clean miss, or of a listing whose page publishes
    * another barcode.** Where a search went unanswered or a page unread, `answer`
@@ -2124,6 +2126,9 @@ async function resolveCounted(
    * looks like it, ONE page more is opened, past `maxProbes`: it can prove the
    * item, and unread it makes the miss a failure as any other page does. Never
    * one this run already read another barcode on, for whichever item.
+   *
+   * One under no brand, whose title holds the whole name another store proved
+   * (`unbrandedWords`), comes after every other.
    *
    * 🔑 A marketplace listing with only its seller's own model or barcode against
    * it (`codesMayBeTheSellers`) is one too, but after every other, opened or
@@ -2170,26 +2175,28 @@ async function resolveCounted(
             (adapter.querySupport.partNumberNeedsBrand &&
               !itsBrand &&
               isUniquePartNumber(model ?? "", partNumber));
-          const by: keyof typeof MATCHED_BY = !byPartNumber
-            ? "look"
-            : itsBrand
-              ? "partNumber"
-              : "subBrand";
+          const names = [request.productName ?? "", request.knownName ?? ""];
+          const where = (sellers: boolean) => ({
+            candidate,
+            model,
+            brand: itemBrand,
+            names,
+            partNumbers: [...partNumbers, ...(request.knownPartNumbers ?? [])],
+            codesMayBeTheSellers: sellers,
+          });
           const wordsWhere = (sellers: boolean): number =>
             byPartNumber
               ? Number.MAX_SAFE_INTEGER
-              : lookAlikeWords({
-                  candidate,
-                  model,
-                  brand: itemBrand,
-                  names: [request.productName ?? "", request.knownName ?? ""],
-                  partNumbers: [
-                    ...partNumbers,
-                    ...(request.knownPartNumbers ?? []),
-                  ],
-                  codesMayBeTheSellers: sellers,
-                });
+              : lookAlikeWords(where(sellers)) ||
+                unbrandedWords(where(sellers));
           const mayBeSellers = codesMayBeTheSellers(candidate);
+          const by: keyof typeof MATCHED_BY = byPartNumber
+            ? itsBrand
+              ? "partNumber"
+              : "subBrand"
+            : lookAlikeWords(where(mayBeSellers)) > 0
+              ? "look"
+              : "name";
           const published = (
             page !== undefined
               ? barcodesOn(page)
@@ -2200,12 +2207,13 @@ async function resolveCounted(
             (page !== undefined || agreeingIn(published) === null);
           const ruledOut =
             another && !(mayBeSellers && !published.some(isManufacturersGtin));
-          const off = anotherColour(request.productName ?? "", candidate.title);
+          const off = names.some((n) => anotherColour(n, candidate.title));
           return {
             ...entry,
             page,
             words: ruledOut ? 0 : wordsWhere(mayBeSellers),
-            last: Number(another || wordsWhere(false) === 0),
+            last:
+              by === "name" ? 2 : Number(another || wordsWhere(false) === 0),
             unread: Number(page === undefined),
             offColour: Number(off),
             by,
@@ -2235,7 +2243,7 @@ async function resolveCounted(
     // One no better, for an unconfirmed listing with only such a code too: that
     // one has the client's part number.
     const theirs = held.match?.retailerBarcode ?? null;
-    if (found.last === 1 && theirs !== null && !isManufacturersGtin(theirs)) {
+    if (found.last > 0 && theirs !== null && !isManufacturersGtin(theirs)) {
       return answer();
     }
     if (page !== undefined) pages.set(candidate.url, page);

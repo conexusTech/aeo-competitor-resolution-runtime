@@ -704,7 +704,7 @@ interface ItemAndListing {
   /** The model its page states, else its card's. */
   readonly model: string | null;
   readonly brand: string | null;
-  /** What the item is called, by the client and by another store. */
+  /** What the item is called, by the client, then by another store. */
   readonly names: readonly string[];
   readonly partNumbers: readonly string[];
   /** See `QuerySupport.marketplaceCodesMayBeTheSellers`. Absent = no. */
@@ -795,6 +795,33 @@ export function lookAlikeWords(input: ItemAndListing): number {
       : 0;
   });
   return Math.max(0, ...held);
+}
+
+/** The brand of a listing that names none. */
+const NO_BRAND = /^(?:GENERIC(?:BRAND)?|UNBRANDED)?$/;
+/** The fewest telling words that make another store's name one product's. */
+const WHOLE_NAME_WORDS = 5;
+
+/**
+ * How many telling words of the name another store proved are in the title of a
+ * listing under no brand, where all of them are: five at least, one with a
+ * digit. Else `0`.
+ *
+ * 🔴 **Never proof**, and it comes after any look-alike of the item's brand.
+ * Newegg sells Razer's Kraken Kitty V2 as "Generic Brand" (2026-12-25).
+ */
+export function unbrandedWords(input: ItemAndListing): number {
+  const { candidate, brand } = input;
+  const cut = (text: string) => text.slice(0, EVIDENCE_LIMITS.title);
+  if (!NO_BRAND.test(lettersAndDigits(candidate.brand ?? ""))) return 0;
+  if (contradicts(input)) return 0;
+  const known = cut(input.names[1] ?? "");
+  const { telling, found } = tellingWords(known, cut(candidate.title), brand);
+  return telling.length >= WHOLE_NAME_WORDS &&
+    found.length === telling.length &&
+    telling.some((word) => /\d/.test(word))
+    ? found.length
+    : 0;
 }
 
 /**

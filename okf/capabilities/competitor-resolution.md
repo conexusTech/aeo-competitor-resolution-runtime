@@ -823,7 +823,7 @@ the largest, about 3 MB.
 - THEN it goes to a person instead of being filed as not carried, or instead of a listing whose page publishes another barcode, with the reason "matched by brand and name only: the page publishes no barcode", after the page's own reason where it gives one
 - AND one whose page states the client's part number after all is filed as matched by part number, without that reason
 - AND it is never a match, and one that is proven, that names the part number, or that states it as its model under another barcode, whatever its hyphens, keeps its place over it
-- AND of two that look alike, one of another colour than the client's comes second, and is still proposed where it is the only one
+- AND of two that look alike, one of another colour than the client's name or the other store's states comes second, and is still proposed where it is the only one
 - AND an accessory ("Skates for Lamzu Maya"), another capacity (a kit counts as its total: 2 x 32GB and 32GB x 2 are 64GB), a second-hand listing, a partial match or one publishing another barcode is never one
 - AND an item with an unanswered search or an unread page is a failure and is asked again, as before, on the last try too
 
@@ -837,6 +837,16 @@ the largest, about 3 MB.
 - AND it is never a match, nor offered where its page publishes another product's barcode, where it is second-hand, or while a search or a page is unanswered
 
 **Checked by:** resolution-title-spells-the-part-number
+
+#### Scenario: A listing under no brand that holds the whole name another store proved goes to a person
+- GIVEN an item nothing proved, whose name at another store that proved it is known, and a listing that names no brand, or "Generic", "Generic Brand" or "Unbranded"
+- WHEN its title holds every telling word of that name, five or more with one that has a digit, before any "for", and it states no other part number, or only its seller's own ("Kraken Kitty V2 USB Wired Headset, Chroma RGB Kitty Ears, Pink")
+- THEN it goes to a person at every store, with the reason "matched by another store's name only, under no brand", instead of being filed as not carried
+- AND it comes after every listing of the item's own brand that looks like the product, which is opened first; and of two, the one in the colour the client's name or that name states comes first
+- AND it is never a match, nor offered where its page publishes another product's barcode, where it is second-hand, or while a search or a page is unanswered
+- AND the client's own name is shorthand and never enough for one
+
+**Checked by:** resolution-unbranded-listing-with-the-whole-name
 
 #### Scenario: A seller's own model or barcode does not rule a Newegg listing out
 - GIVEN an item nothing proved, and a Newegg listing sold by someone other than Newegg that looks like the product by its brand and name

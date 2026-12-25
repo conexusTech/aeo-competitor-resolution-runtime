@@ -1235,6 +1235,137 @@ describe("a title that spells the client's own part number, whatever its spaces"
   });
 });
 
+describe("a listing under no brand, holding the whole name another store proved", () => {
+  // Newegg sells it as "Generic Brand", with no barcode (2026-12-25).
+  const KITTY = {
+    brand: "Razer",
+    productName: "KRAKEN KITTY V2 USB QRTZ",
+    partNumber: "RZ04-04730200-R",
+    knownName:
+      "Razer Kraken Kitty V2 USB Wired Headset, Chroma RGB Kitty Ears, Pink",
+  };
+  const TITLE =
+    "Kraken Kitty V2 USB Wired Headset, Chroma RGB Kitty Ears, Pink | 7.1 Sound";
+  const listed = (over: Partial<ParsedCandidate> = {}) =>
+    card("B0KITTY000", TITLE, { brand: "Generic Brand", ...over });
+  const at = (
+    listings: readonly ParsedCandidate[],
+    over: Partial<ResolveRequest> = {},
+    pages: Store["pages"] = { B0KITTY000: NO_BARCODE },
+    more: Parameters<typeof resolve>[2] = {},
+  ) =>
+    resolve(
+      { ...KITTY, ...over },
+      {
+        searches: { [over.productName ?? KITTY.productName]: listings },
+        pages,
+      },
+      more,
+    );
+
+  it.each([null, "", "-", "Generic", "Generic Brand", "UNBRANDED"])(
+    "🔑 goes to a person under the brand %j",
+    async (brand) => {
+      const { r } = await at([listed({ brand })]);
+      expect(r).toMatchObject({
+        outcome: "unverifiable",
+        failure: null,
+        match: {
+          itemId: "B0KITTY000",
+          retailerBarcode: null,
+          unverifiableReason:
+            "matched by another store's name only, under no brand: the page publishes no barcode",
+        },
+      });
+    },
+  );
+
+  it("🔑 where the client names no brand either", async () => {
+    // Its name's "Razer" is then a word to hold.
+    const title = `${TITLE}, Razer`;
+    const { r } = await at([listed({ title })], { brand: null });
+    expect(r.outcome).toBe("unverifiable");
+    expect((await at([listed()], { brand: null })).r.outcome).toBe("not-found");
+  });
+
+  it("is proven where its page publishes the barcode", async () => {
+    const { r } = await at([listed()], {}, { B0KITTY000: page(BARCODE) });
+    expect(r.outcome).toBe("verified");
+  });
+
+  it.each<[string, Partial<ParsedCandidate>, Partial<ResolveRequest>?]>([
+    ["another brand is stated", { brand: "LORDWORLD" }],
+    ["a brand only starts so", { brand: "Generic Power Tools" }],
+    ["one word is not in its title", { title: TITLE.replace("Chroma ", "") }],
+    ["it is past what is read of a title", { title: " ".repeat(512) + TITLE }],
+    [
+      "only the client's own name has them all",
+      {},
+      { productName: KITTY.knownName, knownName: null },
+    ],
+    [
+      "the name has four words to hold",
+      {},
+      { knownName: "Razer Kraken Kitty V2 USB Pink" },
+    ],
+    [
+      "none of them has a digit",
+      {},
+      { knownName: "Razer Kraken Kitty USB Wired Headset, Chroma RGB" },
+    ],
+    ["it states another part number", { model: "HP-9999X" }],
+    ["that is what it is made for", { title: `Case for ${TITLE}` }],
+    ["it is second-hand", { secondHand: true }],
+  ])("🔴 but not where %s", async (_, over, item) => {
+    const { r } = await at([listed(over)], item);
+    expect(r).toMatchObject({
+      outcome: "not-found",
+      match: null,
+      failure: null,
+    });
+  });
+
+  it("🔴 nor where its page publishes another barcode", async () => {
+    const { r } = await at([listed()], {}, { B0KITTY000: page(ANOTHER) });
+    expect(r.outcome).toBe("not-found");
+  });
+
+  it("🔴 comes after one of the item's brand, whose page is opened first", async () => {
+    const branded = card("B0BRANDED0", "Razer Kraken Kitty V2 USB Headset");
+    const pages = { B0KITTY000: NO_BARCODE, B0BRANDED0: NO_BARCODE };
+    const both = [listed(), branded];
+    expect((await at(both, {}, pages)).r.match?.itemId).toBe("B0BRANDED0");
+
+    const one = { options: { maxProbes: 0 } };
+    expect((await at(both, {}, pages, one)).r.match?.itemId).toBe("B0BRANDED0");
+  });
+
+  it("🔴 nor in place of one with the client's part number, under its seller's own barcode", async () => {
+    const sold = { isFirstParty: false, sellerName: "Plush Joyhip" };
+    const stating = card("B0STATING0", "Razer Kraken RZ04-0473", sold);
+    const { r } = await at(
+      [listed(sold), stating],
+      { partNumber: "RZ04-0473" },
+      { B0KITTY000: NO_BARCODE, B0STATING0: page("482819823528") },
+      { adapter: { ...neweggAdapter, hosts: amazonAdapter.hosts } },
+    );
+    expect(r).toMatchObject({
+      outcome: "unconfirmed",
+      match: { itemId: "B0STATING0" },
+    });
+  });
+
+  it("🔑 of two, takes the colour the other store's name states first", async () => {
+    const black = card("B0BLACK000", TITLE.replace("Pink", "Black"), {
+      brand: "Generic Brand",
+    });
+    const pages = { B0KITTY000: NO_BARCODE, B0BLACK000: NO_BARCODE };
+    const { r } = await at([black, listed()], {}, pages);
+    expect(r.match?.itemId).toBe("B0KITTY000");
+    expect((await at([black], {}, pages)).r.match?.itemId).toBe("B0BLACK000");
+  });
+});
+
 describe("a marketplace listing's own model and barcode, at Newegg", () => {
   const NEWEGG: RetailerAdapter = {
     ...neweggAdapter,

@@ -3383,6 +3383,31 @@ brand, or letting a look-alike come first each redden a named test.
 
 ---
 
+### Check: resolution-unbranded-listing-with-the-whole-name
+
+**Requirement:** A listing under no brand that holds the whole name another store proved goes to a person
+**Surface:** `unbrandedWords` (`src/ranking.ts`), `orLookAlike` in `resolveItem`
+**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "a listing under no brand, holding the whole name another store proved"
+
+**Do**
+
+```bash
+npx vitest run test/look-alike-goes-to-a-person.spec.ts -t "a listing under no brand"
+```
+
+**Expect**
+
+All pass. Razer's Kraken Kitty V2, sold under no brand, "-", "Generic", "Generic Brand" or
+"Unbranded", goes to a person with its own reason, and is proven where its page publishes the
+barcode. Not carried: another brand ("Generic Power Tools" is one), a word missing, the whole name
+known only from the client, four words, none with a digit, another part number, a case "for" it, a
+second-hand one, one beyond the 512 characters read, or another barcode. One of Razer's own comes
+first, read or not, and the pink one before the black, which is still offered alone. 🔴 Mutations:
+dropping any of those conditions, its place after the others or the known name's colour each
+redden a named test.
+
+---
+
 ### Check: resolution-sellers-own-codes-rule-nothing-out
 
 **Requirement:** A seller's own model or barcode does not rule a Newegg listing out
