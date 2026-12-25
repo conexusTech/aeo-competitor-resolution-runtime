@@ -782,3 +782,17 @@ Offer four chosen pages with a budget of 10. Refuse the first picture with a 400
 **Expect**
 
 Two pictures bought. Three counted as left out; the first told as not saved. 🔴 Mutations: the refusal not ending them, any refusal ending them, and the budget still saying it has some left each redden a named test.
+
+### Check: capture-too-large-is-told-not-sent
+
+**Requirement:** A screenshot larger than the gateway keeps is never sent
+**Surface:** `Capturer.offer`, `takeDailyScreenshots`, `tooLargeToKeep`
+**Automated:** `test/a-failed-screenshot-is-told.spec.ts`, `test/daily-screenshots.spec.ts`
+
+**Do**
+
+Have a chosen page's picture be one byte over 8 MB, and the next exactly 8 MB, in a run and in a daily check.
+
+**Expect**
+
+The first is not posted, is told `not_saved` with both figures, and takes nothing from the budget; the second is posted. 🔴 Mutations: either path posting it, and the limit one byte lower or higher, each redden a named test.

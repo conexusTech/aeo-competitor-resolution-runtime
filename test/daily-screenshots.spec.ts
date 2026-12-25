@@ -431,6 +431,30 @@ describe("a screenshot that could not be taken", () => {
     });
   }
 
+  it("🔴 is reported as not saved, and never posted, when it is larger than the gateway takes", async () => {
+    // 8 MB: the gateway's MAX_CAPTURE_CONTENT_BYTES.
+    const most = 8 * 1024 * 1024;
+    const run = check(shots(OTHER, ANOTHER), {
+      picture: (url) =>
+        Promise.resolve({
+          bytes: new Uint8Array(url === OTHER ? most + 1 : most),
+          attempts: 1,
+        }),
+    });
+    await run.done;
+    expect(run.pictures().map((p) => p["source_url"])).toEqual([ANOTHER]);
+    expect(run.failures()).toEqual([
+      expect.objectContaining({
+        source_url: OTHER,
+        reason: "not_saved",
+        detail:
+          "the screenshot is too large to keep: 8388609 bytes, and 8388608 is the most",
+      }),
+    ]);
+    expect(ends(run.log)).toEqual([]);
+    expect(run.events().at(-1)?.["type"]).toBe("completed");
+  });
+
   it("🔴 ends the pictures when two in a row are refused as wrong, each told", async () => {
     const run = check(shots(OTHER, ANOTHER, `${OTHER}1`, `${OTHER}2`), {
       answer: ({ route }) =>

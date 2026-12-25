@@ -8,7 +8,7 @@
  */
 
 import type { ListingReader } from "./adapters/types.js";
-import { artifactFrom } from "./capture/types.js";
+import { artifactFrom, tooLargeToKeep } from "./capture/types.js";
 import type { Clock } from "./clock.js";
 import { describeFailure, type Fetcher } from "./fetcher/types.js";
 import type {
@@ -137,14 +137,15 @@ export async function takeDailyScreenshots(
       return;
     }
     if (over) return;
-    const answer = await client.postCapture(
-      artifactFrom({
-        sourceUrl: url,
-        body: bytes,
-        format: "png",
-        now: deps.now,
-      }),
-    );
+    const artifact = artifactFrom({
+      sourceUrl: url,
+      body: bytes,
+      format: "png",
+      now: deps.now,
+    });
+    const tooLarge = tooLargeToKeep(artifact);
+    if (tooLarge !== null) return tell(url, "not_saved", tooLarge);
+    const answer = await client.postCapture(artifact);
     if (answer.kind === "applied") {
       taken++;
       wrongInARow = 0;

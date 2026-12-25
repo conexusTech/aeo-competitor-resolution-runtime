@@ -27,6 +27,8 @@
 
 import { createHash } from "node:crypto";
 
+import { MAX_CAPTURE_BYTES } from "../wire-limits.js";
+
 export const CAPTURE_FORMATS = ["page_html", "png"] as const;
 export type CaptureFormat = (typeof CAPTURE_FORMATS)[number];
 
@@ -147,6 +149,14 @@ export function artifactFrom(args: {
     sha256: createHash("sha256").update(bytes).digest("hex"),
     capturedAt: (args.now?.() ?? new Date()).toISOString(),
   };
+}
+
+/** Why the gateway would refuse this for its size, or `null` where it would not. */
+export function tooLargeToKeep({ byteSize }: CaptureArtifact): string | null {
+  return byteSize <= MAX_CAPTURE_BYTES
+    ? null
+    : `the screenshot is too large to keep: ${byteSize} bytes, and ` +
+        `${MAX_CAPTURE_BYTES} is the most`;
 }
 
 /**

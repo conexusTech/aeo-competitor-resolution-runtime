@@ -18,6 +18,12 @@ export const MAX_FAILURE_LENGTH = 512;
 export const MAX_CAPTURE_DETAIL_LENGTH = 500;
 
 /**
+ * `MAX_CAPTURE_CONTENT_BYTES` (`aeo-backend` `insights.constants.ts`): the most
+ * a capture's own bytes may be. Past it the gateway answers 413, every time.
+ */
+export const MAX_CAPTURE_BYTES = 8 * 1024 * 1024;
+
+/**
  * A category's `error` in a read run's `categories` event.
  *
  * 🔴 **A requirement on the gateway's categories event, not a description of

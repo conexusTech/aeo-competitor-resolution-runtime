@@ -42,6 +42,7 @@ import type { Resolution } from "../resolve.js";
 import { CaptureBudget } from "./budget.js";
 import {
   artifactFrom,
+  tooLargeToKeep,
   type CapturePolicy,
   type CaptureRecord,
 } from "./types.js";
@@ -358,12 +359,16 @@ export class Capturer {
     });
 
     let outcome: CaptureUploadOutcome;
+    const tooLarge = tooLargeToKeep(artifact);
     try {
-      outcome = await this.deps.upload({
-        clientSku: resolution.clientSku,
-        barcode: resolution.barcode,
-        artifact,
-      });
+      outcome =
+        tooLarge === null
+          ? await this.deps.upload({
+              clientSku: resolution.clientSku,
+              barcode: resolution.barcode,
+              artifact,
+            })
+          : { kind: "refused", detail: tooLarge };
     } catch (error) {
       // ⚠️ The upload seam is allowed to throw; a capture is not allowed to
       // take the run down with it. See the module docblock.

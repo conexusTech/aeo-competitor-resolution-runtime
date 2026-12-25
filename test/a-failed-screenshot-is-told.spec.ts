@@ -202,6 +202,38 @@ describe("the capturer tells of a chosen screenshot that failed", () => {
     expect(capturer.leftOut).toBe(1);
   });
 
+  it("🔴 tells one larger than the gateway takes as not saved, and never posts it", async () => {
+    const posted: number[] = [];
+    let size = 8 * 1024 * 1024 + 1;
+    const { capturer, told } = await build({
+      fetcher: {
+        ...shooting(),
+        fetchScreenshot: () =>
+          Promise.resolve({ bytes: new Uint8Array(size), attempts: 1 }),
+      },
+      upload: ({ artifact }) => {
+        posted.push(artifact.byteSize);
+        return Promise.resolve({ kind: "stored", storageKey: "k" });
+      },
+    });
+    const left = capturer.remaining;
+    expect((await capturer.offer(found("A"))).state).toBe("failed");
+    expect(posted).toEqual([]);
+    expect(capturer.remaining).toBe(left);
+    expect(told).toEqual([
+      expect.objectContaining({
+        clientSku: "A",
+        reason: "not_saved",
+        detail: expect.stringContaining("too large to keep") as unknown,
+      }),
+    ]);
+    size--;
+    expect((await capturer.offer(found("B", `${PAGE}?Item=B`))).state).toBe(
+      "captured",
+    );
+    expect(posted).toEqual([size]);
+  });
+
   it("🔴 and buys no other: every picture after it would be refused too", async () => {
     const bought: string[] = [];
     const fetcher = {

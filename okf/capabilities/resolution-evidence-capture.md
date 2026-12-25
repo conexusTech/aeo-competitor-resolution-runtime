@@ -232,6 +232,14 @@ raise a budget that was never the reason.
 **Checked by:** capture-failure-never-reaches-the-run
 **Checked by:** capture-failure-posts-the-declared-fields
 
+#### Scenario: A screenshot larger than the gateway keeps is never sent
+- GIVEN a picture that arrived with more than 8,388,608 bytes, the most the gateway keeps
+- WHEN it would be posted, by a run or by a daily check
+- THEN it is not, and it is told as not saved with its size and the most it may be
+- AND the next chosen page is taken as usual
+
+**Checked by:** capture-too-large-is-told-not-sent
+
 #### Scenario: What a spent budget left out is counted, not called failed
 - GIVEN chosen items beyond the run's budget, or refused because the organization's limit was spent since the job was built
 - WHEN the run completes, or hands itself back unfinished
