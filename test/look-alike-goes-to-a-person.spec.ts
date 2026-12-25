@@ -1340,8 +1340,11 @@ describe("a listing under no brand, holding the whole name another store proved"
   });
 
   it("is proven where its page publishes the barcode", async () => {
-    const { r } = await at([listed()], {}, { B0KITTY000: page(BARCODE) });
-    expect(r.outcome).toBe("verified");
+    const proves = { B0KITTY000: page(BARCODE) };
+    expect((await at([listed()], {}, proves)).r.outcome).toBe("verified");
+    // Also as the one page more.
+    const one = { options: { maxProbes: 0 } };
+    expect((await at([listed()], {}, proves, one)).r.outcome).toBe("verified");
   });
 
   it.each<[string, Partial<ParsedCandidate>, Partial<ResolveRequest>?]>([
@@ -1412,6 +1415,25 @@ describe("a listing under no brand, holding the whole name another store proved"
     expect(r).toMatchObject({
       outcome: "unconfirmed",
       match: { itemId: "B0STATING0" },
+    });
+  });
+
+  it("🔴 nor in place of any unconfirmed listing, one under a maker's own kind of barcode too", async () => {
+    // The seller's own barcode, bought and valid.
+    const stating = "Razer Kraken Kitty Headset RZ04-04730200-R Quartz";
+    const both = [card("B0STATING0", stating), listed()];
+    const pages = { B0KITTY000: NO_BARCODE, B0STATING0: page("810084694435") };
+    const { r } = await at(both, {}, pages);
+    expect(r).toMatchObject({
+      outcome: "unconfirmed",
+      match: { itemId: "B0STATING0", retailerBarcode: "810084694435" },
+    });
+
+    // Its page is still opened, and may prove the item instead.
+    const proves = { ...pages, B0KITTY000: page(BARCODE) };
+    expect((await at(both, {}, proves)).r).toMatchObject({
+      outcome: "verified",
+      match: { itemId: "B0KITTY000" },
     });
   });
 

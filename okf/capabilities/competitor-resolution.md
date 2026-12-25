@@ -843,6 +843,7 @@ the largest, about 3 MB.
 - WHEN its title holds every telling word of that name, five or more with one that has a digit, before any "for", and it states no other part number, or only its seller's own ("Kraken Kitty V2 USB Wired Headset, Chroma RGB Kitty Ears, Pink")
 - THEN it goes to a person at every store, with the reason "matched by another store's name only, under no brand", instead of being filed as not carried
 - AND it comes after every listing of the item's own brand that looks like the product, which is opened first; and of two, the one in the colour the client's name or that name states comes first
+- AND it never takes the place of an unconfirmed listing, one that has the client's part number and publishes another barcode, though its own page is opened and may prove the item
 - AND it is never a match, nor offered where its page publishes another product's barcode, where it is second-hand, or while a search or a page is unanswered
 - AND the client's own name is shorthand and never enough for one
 

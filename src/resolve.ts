@@ -2129,7 +2129,7 @@ async function resolveCounted(
    * one this run already read another barcode on, for whichever item.
    *
    * One under no brand, whose title holds the whole name another store proved
-   * (`unbrandedWords`), comes after every other.
+   * (`unbrandedWords`), comes after every other, and after an unconfirmed one.
    *
    * 🔑 A marketplace listing with only its seller's own model or barcode against
    * it (`codesMayBeTheSellers`) is one too, but after every other, opened or
@@ -2241,10 +2241,13 @@ async function resolveCounted(
       if (found === undefined || unreadNew.has(url)) return answer();
     }
     const { candidate, page } = found;
-    // One no better, for an unconfirmed listing with only such a code too: that
-    // one has the client's part number.
+    // An unconfirmed listing has the client's part number. 🔴 One under no brand
+    // never takes its place, nor one no better where it has only such a code too.
     const theirs = held.match?.retailerBarcode ?? null;
-    if (found.last > 0 && theirs !== null && !isManufacturersGtin(theirs)) {
+    if (
+      theirs !== null &&
+      (found.by === "name" || (found.last > 0 && !isManufacturersGtin(theirs)))
+    ) {
       return answer();
     }
     if (page !== undefined) pages.set(candidate.url, page);

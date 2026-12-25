@@ -3412,9 +3412,10 @@ All pass. Razer's Kraken Kitty V2, sold under no brand, "-", "Generic", "Generic
 barcode. Not carried: another brand ("Generic Power Tools" is one), a word missing, the whole name
 known only from the client, four words, none with a digit, another part number, a case "for" it, a
 second-hand one, one beyond the 512 characters read, or another barcode. One of Razer's own comes
-first, read or not, and the pink one before the black, which is still offered alone. 🔴 Mutations:
-dropping any of those conditions, its place after the others or the known name's colour each
-redden a named test.
+first, read or not, and the pink one before the black, which is still offered alone. Razer's own
+listing with the part number in its title, under a seller's valid barcode, stays the proposal
+beside it. 🔴 Mutations: dropping any of those conditions, its place after the others and after an
+unconfirmed one, its page or the known name's colour each redden a named test.
 
 ---
 
