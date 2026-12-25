@@ -1210,6 +1210,75 @@ describe("a miss, and what was known", () => {
   });
 });
 
+describe("a listing for a person, where the client names no brand", () => {
+  // Newegg lists it under exactly that model, with no barcode (2026-12-25).
+  const ADAM = {
+    brand: null,
+    partNumber: "AMS-H200",
+    productName: "H200 32 OHM MNT HDPH",
+    knownName: "Adam Professional Audio H200 Over-Ear Closed-Back Headphones",
+  };
+  const NAME = "Adam Professional Audio H200 Over-Ear Closed-Back Headphones";
+  const listed = card("ADAM", {
+    model: "AMS-H200",
+    brand: "Adam Audio",
+    title: "Adam Audio H200 Over-Ear Closed-Back Headphones",
+  });
+  const resolve = (
+    over: Partial<ResolveRequest>,
+    listing: ParsedCandidate = listed,
+    read: ParsedProduct = page(null),
+  ) =>
+    retailer(NO_BARCODE, { [NAME]: [listing] }, { ADAM: read }).resolve({
+      ...ADAM,
+      ...over,
+    });
+
+  it("🔴 goes to one where it states the client's own part number, and is never proven by it", async () => {
+    expect(await resolve({})).toMatchObject({
+      outcome: "unverifiable",
+      match: { itemId: "ADAM", model: "AMS-H200", retailerBarcode: null },
+    });
+  });
+
+  it.each<[string, Partial<ResolveRequest>, ParsedCandidate, ParsedProduct]>([
+    [
+      "that another store proved",
+      { partNumber: "7777", knownPartNumbers: ["AMS-H200"] },
+      listed,
+      page(null),
+    ],
+    [
+      "another brand may use too",
+      { partNumber: "H-2000" },
+      { ...listed, model: "H-2000" },
+      page(null),
+    ],
+    [
+      "of the client's, for another region",
+      { partNumber: "AMS-H200US" },
+      listed,
+      page(null),
+    ],
+    ["under another barcode", {}, listed, page(OTHER_UPC)],
+    [
+      "second-hand",
+      {},
+      { ...listed, title: "Adam H200 (Renewed)" },
+      page(null),
+    ],
+  ])(
+    "🔴 not where it states a part number %s",
+    async (_, over, listing, read) => {
+      expect(await resolve(over, listing, read)).toMatchObject({
+        outcome: "not-found",
+        match: null,
+        failure: null,
+      });
+    },
+  );
+});
+
 describe("Costco: its index is looked up by the known name, before the client's", () => {
   const ENTRIES =
     COSTCO_PRODUCT_INDEX.parse(

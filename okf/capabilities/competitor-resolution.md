@@ -936,6 +936,7 @@ the largest, about 3 MB.
 - WHEN a search or a page asked for another store's part number went unanswered
 - THEN the item fails and is asked again, and is never filed as not carried
 - AND where everything was answered, a listing of the item's brand that states that part number exactly and publishes no barcode goes to a person
+- AND where the client gave no brand, only one stating the client's own part number exactly does, where that is 7 characters or more with letters and digits (Adam's `AMS-H200`)
 - AND one whose barcode disagrees, or that is second-hand, does not, nor does one stating a name that is not shaped like a part number ("Doorbell PoE")
 
 **Checked by:** resolution-miss-counts-what-another-store-proved

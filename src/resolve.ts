@@ -1372,7 +1372,8 @@ async function resolveCounted(
    * search was answered (the lead, 2026-12-24);
    * one of them that nobody answered makes a miss a failure; and
    * a listing of the item's brand that states exactly what was asked for, and
-   * publishes no barcode, goes to a person.
+   * publishes no barcode, goes to a person. With no brand from the client, only
+   * one stating their own distinctive part number (`isUniquePartNumber`).
    *
    * `APART_PAGES` pages at most: the first listing of each answer that states
    * what was asked for, before the next question; then the others that do;
@@ -1456,8 +1457,9 @@ async function resolveCounted(
           normalisePageModel(candidate.model ?? "");
         if (
           published.length === 0 &&
-          brand !== null &&
-          brandAgrees(brand, candidate) &&
+          (brand === null
+            ? isUniquePartNumber(model, request.partNumber ?? "")
+            : brandAgrees(brand, candidate)) &&
           looksLikePartNumber(model) &&
           isAskedFor(model)
         ) {

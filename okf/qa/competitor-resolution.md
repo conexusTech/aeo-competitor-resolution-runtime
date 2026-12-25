@@ -3739,12 +3739,12 @@ and never a price.
 
 **Requirement:** A miss counts what another store proved
 **Surface:** `askApart` and `miss` in `resolveItem`
-**Automated:** `test/known-at-another-store.spec.ts` — "a miss, and what was known"
+**Automated:** `test/known-at-another-store.spec.ts` — "a miss, and what was known", "a listing for a person, where the client names no brand"
 
 **Do**
 
 ```bash
-npx vitest run test/known-at-another-store.spec.ts -t "a miss, and what was known"
+npx vitest run test/known-at-another-store.spec.ts -t "a miss, and what was known|names no brand"
 ```
 
 **Expect**
@@ -3753,8 +3753,10 @@ All pass. An unanswered known search or page makes the miss a failure. With ever
 answered, a listing whose card or page states `TL-SG1024` under the item's brand and
 publishes no barcode is `unverifiable`, never `verified`. It is not shown where its
 barcode disagrees, its brand is another's, the client names no brand, it is
-second-hand, it states `TL-SG1024D`, or the value is "Doorbell PoE". 🔴 Mutations:
-dropping any one of those conditions reddens its own case.
+second-hand, it states `TL-SG1024D`, or the value is "Doorbell PoE". Where the client
+names no brand, the Adam H200 stating the client's own `AMS-H200` is shown; one stating a
+part number only another store proved, one as plain as `H-2000`, or the client's for another
+region is not. 🔴 Mutations: dropping any one of those conditions reddens its own case.
 
 ---
 
