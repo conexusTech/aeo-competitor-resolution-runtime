@@ -11,7 +11,7 @@ import { FetchFailed } from "../src/fetcher/types.js";
 import { ReadRunClient } from "../src/gateway/client.js";
 import { readListing, type ListingReading } from "../src/read-run.js";
 import type { Resolution } from "../src/resolve.js";
-import { withoutCredentials } from "../src/without-credentials.js";
+import { replaced, withoutCredentials } from "../src/without-credentials.js";
 import { gatewayDouble, record } from "./gateway-double.js";
 
 // Made up here; none is a real credential.
@@ -311,6 +311,8 @@ describe("the forms a credential is written in", () => {
       `password=a b; status 407; pass=a&url=x`,
       "password=[redacted]; status 407; pass=[redacted]&url=x",
     ],
+    ["token=QUJD== refused by it", "token=[redacted] refused by it"],
+    ["token=abcdef: refused by it", "token=[redacted] refused by it"],
   ])("keeps the words around it: %s", (text, safe) => {
     expect(withoutCredentials(text)).toBe(safe);
   });
@@ -333,28 +335,68 @@ describe("the forms a credential is written in", () => {
     expect(withoutCredentials(text)).toBe(text);
   });
 
-  it("reads a long text once, however it is made", () => {
-    const started = Date.now();
-    for (const piece of [
-      ":a",
-      "%3Aa",
-      "//a:",
-      "%2F%2Fa",
-      "token=",
-      "key",
-      "bearer ",
-      "bearer%20",
-      'password="',
-      "password ",
-      "credentials:{",
-      'credentials:{"',
-      "missing key: ",
-      "missing ",
-    ]) {
-      withoutCredentials(piece.repeat(100_000));
-      withoutCredentials(`@${piece.repeat(100_000)}`);
-      withoutCredentials(`${piece.repeat(100_000)}@`);
+  /** The fastest of three, in ms. */
+  const took = (text: string): number =>
+    Math.min(
+      ...[1, 2, 3].map(() => {
+        const began = performance.now();
+        replaced(text);
+        return performance.now() - began;
+      }),
+    );
+
+  it.each([
+    "key=x%26",
+    "token=a%22",
+    "key%3Dx%26",
+    "%22key%22%3A%22x",
+    "key=%26",
+    "%26token=",
+    "key:\\a_bx:%22",
+    ":a",
+    "%3Aa",
+    "//a:",
+    "%2F%2Fa",
+    "token=",
+    "key",
+    "key: ",
+    "bearer ",
+    "bearer%20",
+    'password="',
+    "password ",
+    "credentials:{",
+    'credentials:{"',
+    "missing key: ",
+    "missing ",
+  ])("reads a text of %s once, however long", (piece) => {
+    for (const [before, after] of [
+      ["", ""],
+      ["@", ""],
+      ["", "@"],
+    ] as const) {
+      const short = took(before + piece.repeat(2_500) + after);
+      const long = took(before + piece.repeat(10_000) + after);
+      // Four times the text. Read again from every name, it takes sixteen
+      // times as long; read once, four. ⚠️ Under 20 ms is noise.
+      expect(long).toBeLessThan(Math.max(20, short * 8));
     }
-    expect(Date.now() - started).toBeLessThan(3_000);
+  });
+
+  it("🔴 reads no more of a long text than anything files of it", () => {
+    // A refused account's answer may be 12 MB, and is logged to 300 characters.
+    const longest = "word ".repeat(400);
+    expect(withoutCredentials(longest)).toBe(longest);
+    expect(withoutCredentials("word ".repeat(100_000)).length).toBeLessThan(
+      5_000,
+    );
+  });
+
+  it("🔴 keeps no half of a password the text was cut in", () => {
+    // What is taken out before it moves it up into the part that is filed.
+    const before = `token=${"a".repeat(3_000)} ${"word ".repeat(180)}`;
+    for (const start of [3_960, 3_970, 3_980]) {
+      const text = `${before.padEnd(start, "w ")}http://z:${PASSWORD}@h ${"x".repeat(9_000)}`;
+      expect(withoutCredentials(text)).not.toContain(PASSWORD.slice(0, 5));
+    }
   });
 });

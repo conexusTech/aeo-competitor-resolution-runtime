@@ -5,10 +5,29 @@
  *
  * 🔴 **For every word of an error that leaves this container.** A message is
  * whatever the thrower quoted; Node quotes a whole `Authorization` header it
- * refuses to send. ⚠️ A page can have a say in those words too, so each rule
- * reads a long text once.
+ * refuses to send.
  */
 export function withoutCredentials(text: string): string {
+  return replaced(
+    text.length <= MOST_READ
+      ? text
+      : // The `@` is for a password cut before its own.
+        `${text.slice(0, MOST_READ)}…@`,
+  );
+}
+
+/**
+ * The most of a text that is read, in characters: twice the longest anything
+ * files (`message`, 2,000). A refused account's answer may be 12 MB.
+ */
+const MOST_READ = 4_000;
+
+/**
+ * 🔴 **Reads a text once, however it is made**: a page has a say in these words
+ * too. A rule that looks ahead of a name must stop within a few characters,
+ * or it does so again from every name. Exported for its check only.
+ */
+export function replaced(text: string): string {
   // The address first: a password holding "token:" is no longer one after it.
   return text
     .replace(/\S+/g, (word) => withoutLogin(word, AFTER_A_SCHEME))
@@ -51,15 +70,16 @@ const PHRASE = new RegExp(
   "gi",
 );
 
+/** Names whose value is one word. A bare `key` only as a word: not "monkey". */
+const ONE_WORD = String.raw`signature|token|credentials?|(?:api|access|secret|private|auth)[-_ ]?key|(?<![a-z])key`;
 /**
- * Names whose value is one word. A bare `key` only as a word: not "monkey".
  * What a parser says of a page is kept: "missing key: productPrice",
  * "Unexpected token : in JSON".
  */
 const WORD = new RegExp(
   String.raw`\b(?:missing|unexpected)\s+(?:key|token)\s*[:=]\s*["']?[a-z_$][a-z_$.]{0,40}(?!\s*[:=]|${GOES_ON})` +
-    String.raw`|(signature|token|credentials?|(?:api|access|secret|private|auth)[-_ ]?key|(?<![a-z])key)${IS}` +
-    String.raw`(?:${QUOTED}|${NESTED}|(?:(?:bearer|basic)${GAP}|[^\s"',;&<>]*[:=]\s+)?(?:(?!%2[26])[^\s"',;&<>])+)`,
+    String.raw`|(${ONE_WORD})${IS}` +
+    String.raw`(?:${QUOTED}|${NESTED}|(?:(?:bearer|basic)${GAP}|(?:${ONE_WORD})\s*[:=]\s+)?(?:(?!%2[26])[^\s"',;&<>])+)`,
   "gi",
 );
 
