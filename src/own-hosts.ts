@@ -50,7 +50,7 @@ export function isProductAddress(
  *
  * 🔑 **The nearest thing to where a page landed**, which the proxy does not say.
  * All 647 whole product pages saved of the five stores give one, on their own US
- * host.
+ * host. The one page of a product without it is B&H's "No Longer Available".
  */
 export function statedAddress(html: string): string | null {
   for (const [tag] of html.matchAll(/<link\b[^<>]*>/gi)) {

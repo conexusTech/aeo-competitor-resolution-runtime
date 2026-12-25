@@ -413,6 +413,32 @@ describe("a page a person named by its address", () => {
     expect(reading).not.toHaveProperty("product");
   });
 
+  it("🔴 says nothing of itself when it gives no address of its own", async () => {
+    const page = edited(raw("pdp-barcode-12"), 'rel="canonical"', 'rel="x"');
+    const { reading } = await read(page);
+    expect(reading).toMatchObject({
+      ...NOTHING,
+      failure: `not-a-product-page: ${LANDED} (the page gives no address as its own)`,
+    });
+    expect(reading).not.toHaveProperty("product");
+    const ordinary = await read(page, { describe: false });
+    expect(ordinary.reading).toMatchObject({ pageFound: true, failure: null });
+  });
+
+  // The one saved whole page without an address of its own: B&H's page for an
+  // item it has discontinued. It carries nothing to pair with.
+  it("is gone when it is B&H's page of a discontinued item, which gives no address", async () => {
+    const page = raw("bh-pdp-discontinued-ct2000t705ssd5");
+    expect(statedAddress(page)).toBeNull();
+    const { reading } = await read(page, {
+      reader: bhAdapter,
+      url: "https://www.bhphotovideo.com/c/product/1809442-REG/crucial.html",
+    });
+    expect(reading).toMatchObject({ itemId: PAGE_READ, pageFound: false });
+    expect(reading["failure"]).toMatch(/^not-found: /);
+    expect(reading).not.toHaveProperty("product");
+  });
+
   it("says nothing of itself when it is another country's page on the store's own host", async () => {
     const { reading } = await read(raw("newegg-pdp-new-zealand"));
     expect(reading).toMatchObject(NOTHING);

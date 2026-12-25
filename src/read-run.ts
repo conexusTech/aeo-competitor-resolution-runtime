@@ -448,6 +448,16 @@ function readBody(
         `product page this build can read (${result.detail})`,
     );
   }
+  // 🔴 Nor one that does not say: only B&H's page of a discontinued item has
+  // none, and that one is gone, above.
+  if (listing.describeProduct && stated === null) {
+    return failed(
+      listing,
+      readAt,
+      READ_FAILURE.notAProductPage,
+      `${NOT_IN_US_STORE} (the page gives no address as its own)`,
+    );
+  }
   if (result.kind === "unreadable-offer") {
     return failed(
       listing,

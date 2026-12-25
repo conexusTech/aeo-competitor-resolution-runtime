@@ -466,13 +466,14 @@ model, so there it is `null`.
 - GIVEN a listing the gateway asks to have described
 - WHEN its address is not a product page's on the store's own US host
 - THEN it is reported as `not-a-product-page` and never opened, and the job's other listings are read
-- WHEN the page that arrived gives an address elsewhere as its own, is another country's store, or is no product page
+- WHEN the page that arrived gives an address elsewhere as its own or none at all, is another country's store, or is no product page
 - THEN it is reported as `not-a-product-page`, with no title, photo, price or anything else from it
 
 ⚠️ The proxy does not say where a page landed after a redirect. What stands in for it is
 the page's own word: its canonical link, which all 647 whole product pages saved of the
-five stores carry on their own US host, and the checks every reading already has. A page
-that gives no address of its own is judged by those checks alone.
+five stores carry on their own US host, and the checks every reading already has. The
+one saved page of a product without a link is B&H's "No Longer Available" page of an item
+it has discontinued: it carries nothing to pair with, and is reported as gone.
 
 **Checked by:** listing-reads-described-page-address, listing-reads-described-page-landed-elsewhere
 

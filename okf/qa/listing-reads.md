@@ -1717,8 +1717,8 @@ Name the store's own redirecting address (`/gp/redirect.html/dp/…`), another c
 
 **Do**
 
-Answer with a product page whose canonical link is on another site, on another country's store, and an address nobody can read; with another country's page on the store's own host; with a 404 and a 500. Look for the link in 40,000 unclosed tags.
+Answer with a product page whose canonical link is on another site, on another country's store, and an address nobody can read; with one that has no such link; with B&H's saved page of a discontinued item, which has none; with another country's page on the store's own host; with a 404 and a 500. Look for the link in 40,000 unclosed tags.
 
 **Expect**
 
-`not-a-product-page` for the first four, with no `product` and no price; no `product` for a page that is gone or did not open; the last answers in under a second. An ordinary listing's reading does not turn on the canonical link. 🔴 Mutations: the link not looked at, looked at for every reading, and a search that runs on past a broken tag each redden a named test.
+`not-a-product-page` for the first four and for another country's page, each with its own words, no `product` and no price; `not-found` for B&H's; no `product` for a page that is gone or did not open; the last answers in under a second. An ordinary listing's reading does not turn on the canonical link. 🔴 Mutations: the link not looked at, a missing one trusted, either looked at for every reading, B&H's page called unread, and a search that runs on past a broken tag each redden a named test.
