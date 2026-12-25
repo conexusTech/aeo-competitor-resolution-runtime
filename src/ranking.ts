@@ -748,9 +748,23 @@ function contradicts(input: ItemAndListing): boolean {
 }
 
 const ACCESSORY = /\baccessor(?:y|ies)\b/i;
-/** Does its title say it is an accessory, where no name of the item does? */
-const isAccessory = ({ candidate, names }: ItemAndListing): boolean =>
-  ACCESSORY.test(candidate.title) && !names.some((n) => ACCESSORY.test(n));
+/**
+ * Does its title say it is an accessory of the item ("U1 3D Printer
+ * Accessory"): the word right after a name's last telling word? 🔴 Elsewhere it
+ * is what a shop calls the product, or what comes with it ("Gaming Accessory",
+ * "and Accessories"). Never where a name of the item says it.
+ */
+function isAccessory({ candidate, names, brand }: ItemAndListing): boolean {
+  if (names.some((name) => ACCESSORY.test(name))) return false;
+  const cut = (text: string) => text.slice(0, EVIDENCE_LIMITS.title);
+  const ofWhat = [
+    ...cut(candidate.title).matchAll(/([^\s,]+)\s+accessor(?:y|ies)\b/gi),
+  ].map(([, word = ""]) => lettersAndDigits(word));
+  return names.some((name) => {
+    const last = tellingWords(cut(name), "", brand).telling.at(-1);
+    return last !== undefined && ofWhat.includes(lettersAndDigits(last));
+  });
+}
 
 /**
  * How many telling words of the item's name a listing's title holds, where the
@@ -770,7 +784,7 @@ const isAccessory = ({ candidate, names }: ItemAndListing): boolean =>
  *   colour or pack size, a single letter, and two letters with no digit.
  * - It contradicts no capacity a name states (`32GB`, `4TB`).
  * - Only what stands before "for", "fits" or "compatible" is read, so a case
- *   for the product is not the product; nor is an accessory.
+ *   for the product is not the product; nor is its accessory (`isAccessory`).
  * - It states no other part number: one that is not the item's, nor its name's,
  *   nor holds or is held by either (`Galaxy100`, `AZAS012` for `AS012`); but
  *   one that may be its seller's own counts only where the title states it.

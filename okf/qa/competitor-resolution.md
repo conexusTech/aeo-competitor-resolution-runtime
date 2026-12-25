@@ -3335,8 +3335,14 @@ ours, within 200 characters, and the client's colour comes first of two alike. �
 dropping the digit-word rule, the decimal rule, the 512 cut or the colour order each redden a named test.
 
 Snapmaker's "Filament Feeder Extension Module … 3D Printer Accessory" is not alike for the U1 3D
-Printer, and is where a name of the item says accessory too. 🔴 Mutation: dropping that test, or
-asking it of the title alone, reddens "an accessory is not the product".
+Printer, and is where a name of the item says accessory too. "Gaming Accessory", "Desk
+Accessories", "and Accessories" and "Printer, Accessory Bundle" rule nothing out: SteelSeries's
+own mouse bungee still goes to a person. 🔴 Mutations: dropping that test, reading the word
+anywhere, after any telling word or past a comma, or asking it where a name says it, each redden
+a named test.
+
+⚠️ **Known limit:** the word counts only right after the name's own last word, so "Ubiquiti Dome
+Camera Mounting Accessory" is still alike for a dome camera's flush mount.
 
 ---
 

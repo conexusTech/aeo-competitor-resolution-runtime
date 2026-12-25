@@ -824,7 +824,7 @@ the largest, about 3 MB.
 - AND one whose page states the client's part number after all is filed as matched by part number, without that reason
 - AND it is never a match, and one that is proven, that names the part number, or that states it as its model under another barcode, whatever its hyphens, keeps its place over it
 - AND of two that look alike, one of another colour than the client's name or the other store's states comes second, and is still proposed where it is the only one
-- AND an accessory ("Skates for Lamzu Maya", or a title with the word "accessory" or "accessories" where no name of the item has it), another capacity (a kit counts as its total: 2 x 32GB and 32GB x 2 are 64GB), a second-hand listing, a partial match or one publishing another barcode is never one
+- AND an accessory ("Skates for Lamzu Maya", or a title with "accessory" or "accessories" right after the last telling word of a name, "U1 3D Printer Accessory", where no name of the item says it; not "Gaming Accessory" or "and Accessories"), another capacity (a kit counts as its total: 2 x 32GB and 32GB x 2 are 64GB), a second-hand listing, a partial match or one publishing another barcode is never one
 - AND an item with an unanswered search or an unread page is a failure and is asked again, as before, on the last try too
 
 **Checked by:** resolution-look-alike-goes-to-a-person, resolution-look-alike-never-replaces-better

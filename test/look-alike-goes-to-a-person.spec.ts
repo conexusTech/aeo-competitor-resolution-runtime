@@ -307,7 +307,43 @@ describe("the words of a look-alike", () => {
     ).toBeGreaterThan(0);
     const knownName = "Snapmaker U1 Extension, Accessories";
     expect(words({ ...pair, knownName })).toBeGreaterThan(0);
+    // The last telling word of either name, whatever its colour.
+    const called = { ...pair, name: "U1 SNAP PRNTR" };
+    expect(
+      words({ ...called, knownName: "Snapmaker U1 3D Printer, Black" }),
+    ).toBe(0);
   });
+  it.each([
+    [
+      "what kind of thing it is",
+      "SteelSeries",
+      "MOUSE BUNGEE BLACK",
+      "SteelSeries Mouse Bungee - Gaming Accessory",
+    ],
+    [
+      "where a shop keeps it",
+      "Joby",
+      "GRIPTIGHT MOUNT MAGSAFE",
+      "Joby GripTight Mount, MagSafe Phone Holder, Desk Accessories",
+    ],
+    [
+      "what comes with it",
+      "Snapmaker",
+      "U1 3D PRINTER",
+      "Snapmaker U1 3D Printer and Accessories",
+    ],
+    [
+      "what comes after a comma",
+      "Snapmaker",
+      "U1 3D PRINTER",
+      "Snapmaker U1 3D Printer, Accessory Bundle",
+    ],
+  ])(
+    "🔑 but the product still is, where the word says %s",
+    (_, brand, name, title) => {
+      expect(words({ brand, name, title })).toBeGreaterThan(0);
+    },
+  );
   it("🔴 a word starts where a word of the title does", () => {
     // "ExhausT FITTING" holds TFITTING, and is another product.
     expect(
@@ -1330,7 +1366,10 @@ describe("a listing under no brand, holding the whole name another store proved"
     ],
     ["it states another part number", { model: "HP-9999X" }],
     ["that is what it is made for", { title: `Case for ${TITLE}` }],
-    ["it is an accessory", { title: `${TITLE} Accessory` }],
+    [
+      "it is an accessory",
+      { title: TITLE.replace("Ears, Pink", "Ears Accessory, Pink") },
+    ],
     ["it is second-hand", { secondHand: true }],
   ])("🔴 but not where %s", async (_, over, item) => {
     const { r } = await at([listed(over)], item);
@@ -1339,6 +1378,11 @@ describe("a listing under no brand, holding the whole name another store proved"
       match: null,
       failure: null,
     });
+  });
+
+  it("🔑 and where its title says accessory of anything else", async () => {
+    const { r } = await at([listed({ title: `${TITLE}, Gaming Accessory` })]);
+    expect(r.outcome).toBe("unverifiable");
   });
 
   it("🔴 nor where its page publishes another barcode", async () => {

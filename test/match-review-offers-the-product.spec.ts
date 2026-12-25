@@ -861,11 +861,12 @@ describe("what Match Review may be offered", () => {
     const module = "Snapmaker U1 Filament Feeder, 3D Printer";
     const called = (name: string, title: string) =>
       couldBe(["Snapmaker", "SNAP-X", name, title, null]);
-    const name = "U1 3D PRINTER DUAL CLR KIT";
+    const name = "DUAL CLR KIT U1 3D PRINTER";
     expect(called(name, module)).toBe(true);
     expect(called(name, `${module} Accessory`)).toBe(false);
     expect(called(name, `${module} ACCESSORIES`)).toBe(false);
-    expect(called(`${name} ACCESSORY`, `${module} Accessory`)).toBe(true);
+    expect(called(name, `${module}, Desk Accessory`)).toBe(true);
+    expect(called(`ACCESSORY ${name}`, `${module} Accessory`)).toBe(true);
   });
 
   it.each<[string, Case]>([
@@ -1531,6 +1532,17 @@ describe("another model of the item's family is opened after the rest of it", ()
 });
 
 describe("what goes to a person instead", () => {
+  it("🔴 the product, whose title says it is a gaming accessory", async () => {
+    const title = "SteelSeries Mouse Bungee - Gaming Accessory";
+    const { r } = await resolve(BUNGEE, [
+      [card("B0BUNGEE00", title), NO_BARCODE],
+    ]);
+    expect(r).toMatchObject({
+      outcome: "unverifiable",
+      match: { itemId: "B0BUNGEE00" },
+    });
+  });
+
   it.each([
     ["no barcode", NO_BARCODE, "unverifiable"],
     ["another barcode", ANOTHER, "unconfirmed"],
