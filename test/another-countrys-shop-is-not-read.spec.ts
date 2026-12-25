@@ -162,6 +162,7 @@ describe("Newegg", () => {
     };
     const walk = await walkCategory(category, neweggAdapter.categoryReader, {
       fetcher: answering(stating("NZL", "NZD") + raw(PAGES[2])),
+      hosts: neweggAdapter.hosts,
       profile: neweggAdapter.fetchProfile,
       now,
       rereadDelaysMs: [],

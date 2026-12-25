@@ -1512,29 +1512,6 @@ export class ReadRunClient {
   }
 }
 
-/**
- * Why a listing url is refused, or `null` when it is acceptable.
- *
- * 🔴 **Parsed, not pattern-matched.** It is fetched through a paid proxy on the
- * job's say-so, so only `https`, no credentials in it and no explicit port.
- * Which host is the reader's to say — see `ListingReader.hosts`.
- */
-function urlRefusal(raw: string): string | null {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return "has a url that does not parse";
-  }
-  if (url.protocol !== "https:") return `has a non-https url (${url.protocol})`;
-  if (url.username !== "" || url.password !== "") {
-    return "has a url carrying credentials";
-  }
-  if (url.port !== "") return `has a url with an explicit port (${url.port})`;
-  if (url.hostname === "") return "has a url with no host";
-  return null;
-}
-
 /** A string field, or `null` when absent, empty or not a string. */
 function textField(record: object, key: string): string | null {
   const value: unknown = Reflect.get(record, key);
@@ -1548,6 +1525,9 @@ function textField(record: object, key: string): string | null {
  * the list from distinct listings, so a repeat means the two builds disagree —
  * and reading it twice would buy the same page twice in one read run, the one
  * thing a read run exists to prevent. The same for two ids on one url.
+ *
+ * 🔑 **An address is taken as it is.** One that will not be opened is that page's
+ * failed reading, never the job's: a job is up to 100 products' prices.
  */
 export function parseReadJob(body: unknown, readRunId: string): ReadJob {
   if (body === null || typeof body !== "object") {
@@ -1578,15 +1558,10 @@ export function parseReadJob(body: unknown, readRunId: string): ReadJob {
     }
     const itemId = textField(entry, "itemId");
     const url = textField(entry, "url");
-    const refusal =
-      itemId === null
-        ? "has no itemId"
-        : url === null
-          ? "has no url"
-          : urlRefusal(url);
-    if (refusal !== null || itemId === null || url === null) {
+    if (itemId === null || url === null) {
       throw new Error(
-        `listing ${index} of read run ${readRunId} ${refusal ?? ""}`,
+        `listing ${index} of read run ${readRunId} has no ` +
+          (itemId === null ? "itemId" : "url"),
       );
     }
     if (ids.has(itemId) || urls.has(url)) {
@@ -1698,10 +1673,7 @@ function parseCategories(
       throw new Error(`${what} has a 'categoryId' that is not a uuid`);
     }
     const url = textField(entry, "url");
-    const urlProblem = url === null ? "has no url" : urlRefusal(url);
-    if (urlProblem !== null || url === null) {
-      throw new Error(`${what} ${urlProblem ?? ""}`);
-    }
+    if (url === null) throw new Error(`${what} has no url`);
     const kind: unknown = Reflect.get(entry, "kind");
     if (typeof kind !== "string" || !CATEGORY_READ_KINDS.has(kind)) {
       throw new Error(`${what} has a 'kind' that is neither walk nor size`);
@@ -1744,15 +1716,12 @@ function parseCategories(
       }
       const itemId = textField(row, "itemId");
       const listingUrl = textField(row, "url");
-      const refusal =
-        itemId === null
-          ? "has no itemId"
-          : listingUrl === null
-            ? "has no url — a listing priced from its category is read " +
-              "from its own page when its card is not enough"
-            : urlRefusal(listingUrl);
-      if (refusal !== null || itemId === null || listingUrl === null) {
-        throw new Error(`${which} ${refusal ?? ""}`);
+      if (itemId === null) throw new Error(`${which} has no itemId`);
+      if (listingUrl === null) {
+        throw new Error(
+          `${which} has no url — a listing priced from its category is read ` +
+            `from its own page when its card is not enough`,
+        );
       }
       if (
         listingIds.has(listingId) ||

@@ -29,9 +29,10 @@ organization. The container then reads its job from
 Each `url` must parse, be `https`, carry no credentials and no explicit port, and
 be on one of the reader's own hosts — `newegg.com` / `www.newegg.com`,
 `amazon.com` / `www.amazon.com`, `bestbuy.com` / `www.bestbuy.com`,
-`www.bhphotovideo.com`, `www.costco.com`. One listing failing that refuses the
-whole job before anything is bought. These are the gateway's own four
-conditions and its own host lists, so a listing the gateway sends to be read is
+`www.bhphotovideo.com`, `www.costco.com`. 🔑 One that fails any of it is never
+opened and costs nothing: that listing is a failed reading, `fetch-failed: not
+opened: …`, which never repeats the address, and every other listing in the job is
+read as usual. These are the gateway's own four conditions and its own host lists, so a listing the gateway sends to be read is
 one this runtime will read.
 
 🔴 And no backslash, space or control character: Node reads
@@ -141,10 +142,14 @@ and T-9 (filing). The runtime is built against them.
 #### Scenario: A read fetches only the retailer's own pages
 - GIVEN a read job whose listings name urls
 - WHEN any url does not parse, is not https, carries credentials, a port, a backslash, a space or a control character, or is on a host that is not the retailer's
-- THEN the whole job is refused before any page is bought
+- THEN that listing is a failed reading, never opened and never paid for, whose reason does not repeat the address
+- AND every other listing in the job is read as usual, and the read completes
+- AND a page a daily check is to take a picture of at such an address is told as not opened, and the other pictures are taken
 - AND a listing on the retailer's bare host is read like any other
+- AND only a job that is malformed as a whole is refused: no listings, a listing with no id or no url, or one named twice
 
 **Checked by:** listing-read-refuses-a-malformed-url
+**Checked by:** listing-read-odd-address-costs-one-page
 **Checked by:** listing-read-refuses-another-host
 **Checked by:** listing-read-accepts-the-bare-host
 
@@ -239,7 +244,7 @@ and T-9 (filing). The runtime is built against them.
 **Checked by:** listing-read-relayed-gone-is-not-found
 **Checked by:** listing-read-other-statuses-stay-failures
 **Checked by:** listing-read-not-found-against-the-live-vendor
-**Checked by:** listing-read-not-a-product-page-is-a-failure
+**Checked by:** listing-read-not-a-product-page-is-a-failure, listing-read-reader-breaks-on-a-page
 **Checked by:** listing-read-search-page-is-not-a-product-page
 **Checked by:** listing-read-block-or-truncated-page-is-not-a-product-page
 **Checked by:** listing-read-unreadable-offer-is-a-failure
@@ -394,8 +399,9 @@ and T-9 (filing). The runtime is built against them.
 - THEN it is fetched only when it is https, carries no credentials and no port, and its host is exactly one of the competitor's own
 - AND a look-alike host that merely contains the competitor's name is refused
 - AND during a resolution a listing off those hosts is never opened and never proposed
+- AND the store's own listing whose address holds a backslash, a space or a control character is never opened either, and counts as a page nobody read: where nothing else proves the item, the miss is a failure, never "not carried"
 
-**Checked by:** listing-reads-bestbuy-own-hosts, listing-reads-bh-own-hosts, listing-reads-costco-own-hosts, listing-reads-own-host-rule, listing-reads-resolution-keeps-to-own-hosts
+**Checked by:** listing-reads-bestbuy-own-hosts, listing-reads-bh-own-hosts, listing-reads-costco-own-hosts, listing-reads-own-host-rule, listing-reads-resolution-keeps-to-own-hosts, listing-reads-odd-address-in-a-look-up
 
 #### Scenario: A read run is never read more pages at once than its limit
 - GIVEN a read job at a competitor, with or without a figure of its own for pages at once

@@ -16,21 +16,40 @@
  * url's hostname always is.
  */
 export function isOwnHostUrl(raw: string, hosts: readonly string[]): boolean {
-  if (/[\\\s\p{Cc}]/u.test(raw)) return false;
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return false;
-  }
-  return (
-    url.protocol === "https:" &&
+  const url = plainUrl(raw);
+  return url !== null && hosts.includes(url.hostname);
+}
+
+/** `isOwnHostUrl` but for the host: the address parsed, or `null` where it is refused. */
+export function plainUrl(raw: string): URL | null {
+  if (/[\\\s\p{Cc}]/u.test(raw)) return null;
+  const url = URL.parse(raw);
+  return url?.protocol === "https:" &&
     url.username === "" &&
     url.password === "" &&
-    url.port === "" &&
-    hosts.includes(url.hostname)
+    url.port === ""
+    ? url
+    : null;
+}
+
+/**
+ * Whether a url is the store's own to Node, written as another reader may not
+ * read it. 🔴 Never opened, so a listing there is one nobody read: unlike one on
+ * another host, it may be the very product.
+ */
+export function isOwnButNotPlain(
+  raw: string,
+  hosts: readonly string[],
+): boolean {
+  return (
+    !isOwnHostUrl(raw, hosts) && isOwnHostUrl(URL.parse(raw)?.href ?? "", hosts)
   );
 }
+
+/** What a failure says of an address that is not opened, never the address itself. */
+export const notOpened = (hosts: readonly string[]): string =>
+  `not opened: its address is not a plain https one on the store's own site ` +
+  `(${hosts.join(", ")})`;
 
 /**
  * Whether a url is the address of one product's page in the competitor's US

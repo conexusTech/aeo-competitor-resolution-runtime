@@ -91,11 +91,11 @@ Every corpus entry is served, the four barcodes come back in order (the empty on
 
 **Do**
 
-Parse jobs whose one listing has no id, no url, a `javascript:` url, an `http` url, a url with `user:pw@`, one with port 8443, and `https://` alone.
+Parse jobs whose one listing has no id, no url, or a url that is not text; then one job with a good listing beside `https://` alone, an `http` url, a url with `user:pw@` and one with port 8443, two of them asked by a person.
 
 **Expect**
 
-Each refused, naming the listing. 🔴 Mutations: accepting a non-https url, and accepting credentials in a url, each turn this red.
+The first three are refused, naming the listing. The last job is taken whole, its addresses as they are.
 
 ### Check: listing-read-refuses-another-host
 
@@ -105,11 +105,39 @@ Each refused, naming the listing. 🔴 Mutations: accepting a non-https url, and
 
 **Do**
 
-Run a Newegg job with one extra listing on `evil.example`, on `www.newegg.com.evil.example`, and on `www.amazon.com`.
+Run a Newegg job with one extra listing, first in the list, at each of sixteen addresses: on `evil.example`, on `www.newegg.com.evil.example`, on `www.amazon.com`, `http:`, with a login, with a port, `javascript:`, `https://` alone, and with a backslash, a space, a line break or a control character.
 
 **Expect**
 
-Each rejected with a message naming the host; **zero** fetches; exactly one event, `error`. 🔴 Mutations: removing the host check, and letting any host containing the retailer's name through, each turn this red.
+Each is one failed reading, `fetch-failed: not opened: …`, which does not repeat the address; the other four are read; the fetches are exactly the other four; the read ends `completed` with 4 requests. 🔴 Mutations: removing the check, and a reason the gateway does not know, each turn this red.
+
+### Check: listing-read-odd-address-costs-one-page
+
+**Requirement:** A read fetches only the retailer's own pages
+**Surface:** `ReadRunClient`, `parseReadJob`, `runReadJob`, `takeDailyScreenshots`
+**Automated:** `test/daily-screenshots.spec.ts` — "at an address it will not open costs that page alone"
+
+**Do**
+
+Serve a job as the gateway does: two ordinary listings and one at `https://www.newegg.com\@evil.example/p/…`, that page and another chosen for a picture.
+
+**Expect**
+
+One reading failed and two read; one picture told as `page_not_opened` and the other posted; three requests in all, and `completed`.
+
+### Check: listing-read-reader-breaks-on-a-page
+
+**Requirement:** A page nobody could read is a failed reading, never a finding
+**Surface:** `runReadJob`
+**Automated:** `test/read-run.spec.ts` — "fails the one page its reader breaks on, and reads the others as usual"
+
+**Do**
+
+Read four pages with a reader that throws on one of them.
+
+**Expect**
+
+That one is `not-a-product-page: …`, with the reader's own words; the other three are read, and the read ends `completed`. 🔴 Mutation: throwing it on turns this red.
 
 ### Check: listing-read-accepts-the-bare-host
 
@@ -1260,12 +1288,12 @@ Costco's hosts are exactly `www.costco.com`, the gateway's list for it.
 
 **Requirement:** A competitor's pages are fetched only on its own hosts
 **Surface:** `isOwnHostUrl`, used by `runReadJob`, `resolveItem` and the capturer; `LiveFetcher`
-**Automated:** `test/own-hosts.spec.ts` — "isOwnHostUrl"; `test/read-run.spec.ts` — "refuses a listing on another host before buying anything"; `test/fetch-profile.spec.ts` — "asks for the address as it was read, not as it was written"
+**Automated:** `test/own-hosts.spec.ts` — "isOwnHostUrl"; `test/read-run.spec.ts` — "never opens a listing at an address it will not open, and reads the others as usual"; `test/fetch-profile.spec.ts` — "asks for the address as it was read, not as it was written"
 
 **Do**
 
 ```bash
-npx vitest run test/own-hosts.spec.ts test/read-run.spec.ts test/fetch-profile.spec.ts -t "isOwnHostUrl|refuses a listing on another host|as it was read"
+npx vitest run test/own-hosts.spec.ts test/read-run.spec.ts test/fetch-profile.spec.ts -t "isOwnHostUrl|address it will not open|as it was read"
 ```
 
 **Expect**
@@ -1277,8 +1305,22 @@ anywhere in it are each refused. A page and a picture are both asked for as
 `new URL(url).href`; one nobody can read is a page not fetched, with nothing
 asked for. 🔴 Mutations: each of the three characters let through, the raw text
 asked for, and an address nobody can read ending the run, each redden a named
-test. A read job naming one such url is
-refused before any page is bought.
+test. A read job naming one such url
+fails that listing alone, unopened.
+
+### Check: listing-reads-odd-address-in-a-look-up
+
+**Requirement:** A competitor's pages are fetched only on its own hosts
+**Surface:** `resolveItem`
+**Automated:** `test/own-hosts.spec.ts` — "the store's own listing at an address it will not open is a page nobody read, never a miss"; `test/known-at-another-store.spec.ts` — "at an address never opened"; `test/a-failed-screenshot-is-told.spec.ts` — "when its address is written with"
+
+**Do**
+
+Answer a search with the store's own listings whose addresses hold a space or a backslash: alone; beside one written plainly; one of another brand where a part number needs its brand; the same listing at both addresses; and one found by another store's part number.
+
+**Expect**
+
+None is asked for and none is proposed. Alone, the miss is a failure counting each as a page nobody read; beside one that proves the item, it is verified; another brand's, and one also written plainly, count nothing. A picture of such a page is told as not opened and the next is taken. 🔴 Mutations: dropping them unsaid, counting any listing, and counting one on another host, each turn this red.
 
 ### Check: listing-reads-resolution-keeps-to-own-hosts
 

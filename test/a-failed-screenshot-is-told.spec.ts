@@ -131,16 +131,24 @@ describe("the capturer tells of a chosen screenshot that failed", () => {
     ]);
   });
 
-  it("as a page that could not be opened, when it is not on the store's own hosts", async () => {
-    const elsewhere = "https://www.newegg.com.evil.example/p/1";
-    const { capturer, told } = await build();
-    await capturer.offer(found("A", elsewhere));
-    expect(told).toHaveLength(1);
-    expect(told[0]).toMatchObject({
-      sourceUrl: elsewhere,
-      reason: "page_not_opened",
-    });
-  });
+  it.each([
+    ["not on the store's own hosts", "https://www.newegg.com.evil.example/p/1"],
+    ["written with a space", "https://www.newegg.com/p/1 2"],
+    ["written with a backslash", "https://www.newegg.com\\@evil.example/p/1"],
+  ])(
+    "as a page that could not be opened, when its address is %s",
+    async (_, elsewhere) => {
+      const { capturer, told } = await build();
+      await capturer.offer(found("A", elsewhere));
+      // The rest go on.
+      expect((await capturer.offer(found("B"))).state).toBe("captured");
+      expect(told).toHaveLength(1);
+      expect(told[0]).toMatchObject({
+        sourceUrl: elsewhere,
+        reason: "page_not_opened",
+      });
+    },
+  );
 
   it("as one that could not be saved, when the gateway did not take it", async () => {
     const refusals: CaptureUploadOutcome[] = [

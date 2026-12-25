@@ -1574,8 +1574,6 @@ describe("a read job's categories, as the gateway serves them", () => {
       ["a category not an object", ["x"]],
       ["a categoryId not a uuid", [{ ...good, categoryId: "1" }]],
       ["no url", [{ ...good, url: undefined }]],
-      ["an http url", [{ ...good, url: "http://r.test/c/x" }]],
-      ["a url with a port", [{ ...good, url: "https://r.test:8443/c/x" }]],
       ["another kind", [{ ...good, kind: "crawl" }]],
       ["a zero last page", [{ ...good, lastPage: 0 }]],
       ["a fractional last page", [{ ...good, lastPage: 1.5 }]],
@@ -1599,10 +1597,6 @@ describe("a read job's categories, as the gateway serves them", () => {
             listings: [{ listingId: listing.listingId, itemId: "A" }],
           },
         ],
-      ],
-      [
-        "a listing with an http url",
-        [{ ...good, listings: [{ ...listing, url: "http://r.test/p/A" }] }],
       ],
     ];
     for (const [name, categories] of cases) {
@@ -1713,6 +1707,29 @@ describe("a read job's categories, as the gateway serves them", () => {
     expect(fetcher.calls).toEqual([]);
   });
 
+  it("a category at an address never opened is no second of the one it reads like", async () => {
+    const fetcher = new MapFetcher(new Map());
+    const port = new Port({
+      ...job([]),
+      retailerSlug: "bh",
+      categories: [` ${BH}`, BH].map((url, i) => ({
+        categoryId: uuid(i + 1),
+        url,
+        kind: "size",
+        lastPage: null,
+        listings: [],
+      })),
+    });
+    await runReadJob({
+      client: port,
+      readerFor: () => bhAdapter,
+      fetcher,
+      log: () => undefined,
+    });
+    expect(fetcher.calls).toEqual([BH]);
+    expect(port.categories.map((c) => c.status)).toEqual(["failed", "failed"]);
+  });
+
   it("🔴 refuses a walk with no watched listings — a walk prices, and would price nothing", () => {
     expect(() => parse([{ ...good, listings: [] }])).toThrow(
       /a walk with no listings/,
@@ -1748,26 +1765,105 @@ describe("a read job's categories, as the gateway serves them", () => {
     expect(() => parse([])).toThrow(/carries no listings/);
   });
 
-  it("🔴 refuses a category or a category listing off the competitor's host before buying anything", async () => {
-    for (const bad of [
-      category({ url: "https://elsewhere.test/c/x", listings: watched("A") }),
-      category({
-        listings: [{ ...watched("A")[0]!, url: "https://elsewhere.test/p/A" }],
-      }),
-    ]) {
-      const port = new Port(job([bad]));
-      const fetcher = new MapFetcher(new Map());
-      await expect(
-        runReadJob({
-          client: port,
-          readerFor: () => reader(),
-          fetcher,
-          log: () => undefined,
-        }),
-      ).rejects.toThrow(/refused before anything was bought/);
-      expect(fetcher.calls).toEqual([]);
-      expect(port.types).toEqual(["error"]);
+  /** Addresses never opened, as a category's or a listing's. */
+  const NEVER_OPENED = [
+    "https://elsewhere.test/c/switches",
+    "http://r.test/c/switches",
+    "https://user:secret@r.test/c/switches",
+    "https://r.test:8443/c/switches",
+    "https://r.test/c/switches\\x",
+    " https://r.test/c/switches",
+  ];
+
+  it("🔴 fails the one category whose address it will not open, and prices the rest", async () => {
+    for (const url of NEVER_OPENED) {
+      const theJob = parse([
+        { ...category({ listings: watched("A") }), url },
+        // The same address, written plainly: another category, and it is read.
+        category({ categoryId: uuid(2), listings: watched("B") }),
+      ]);
+      const { port, fetcher } = await run(
+        { ...theJob, pagesAtOnce: 1 },
+        new Map<string, Answer>([
+          [CAT("switches"), catPage(1, [["B", 700]], 1, 1)],
+          [PDP("A"), pdp("A", 900)],
+        ]),
+      );
+      const [bad, good] = [uuid(1), uuid(2)].map((id) =>
+        port.categories.find((c) => c.categoryId === id),
+      );
+      expect(bad, url).toMatchObject({ status: "failed", pagesRead: 0 });
+      expect(bad?.error).toMatch(/^not opened: /);
+      expect(bad?.error).not.toContain(url);
+      expect(good).toMatchObject({ status: "valid", watchedFound: 1 });
+      // Its listing is read from its own page, as any failed walk's is.
+      expect([...fetcher.calls].sort()).toEqual([CAT("switches"), PDP("A")]);
+      expect(port.readings.map((r) => [r.itemId, r.priceCents]).sort()).toEqual(
+        [
+          ["A", 900],
+          ["B", 700],
+        ],
+      );
+      expect(port.types.at(-1)).toBe("completed");
     }
+  });
+
+  it("🔴 fails the one listing of a category whose address it will not open, and only where no card prices it", async () => {
+    for (const url of NEVER_OPENED) {
+      const [a, b, c] = watched("A", "B", "C");
+      if (a === undefined || b === undefined || c === undefined)
+        throw new Error();
+      const { port, fetcher } = await run(
+        parse([
+          category({ listings: [{ ...a, url }, b, { ...c, url: `${url}2` }] }),
+        ]),
+        new Map<string, Answer>([
+          [CAT("switches"), catPage(1, [["C", 300]], 1, 1)],
+          [PDP("B"), pdp("B", 700)],
+        ]),
+      );
+      expect([...fetcher.calls].sort(), url).toEqual([
+        CAT("switches"),
+        PDP("B"),
+      ]);
+      const failure = port.readings.find((r) => r.itemId === "A")?.failure;
+      expect(failure).toMatch(/^fetch-failed: not opened: /);
+      expect(
+        port.readings
+          .filter((r) => r.failure === null)
+          .map((r) => [r.itemId, r.priceCents])
+          .sort(),
+      ).toEqual([
+        ["B", 700],
+        ["C", 300],
+      ]);
+      expect(port.types.at(-1)).toBe("completed");
+    }
+  });
+});
+
+describe("🔴 a category page its reader breaks on", () => {
+  it("fails that category, and its listings are read from their own pages", async () => {
+    const { port } = await run(
+      job([category({ listings: watched("A") })]),
+      new Map<string, Answer>([
+        [CAT("switches"), "ODD"],
+        [PDP("A"), pdp("A", 900)],
+      ]),
+      {
+        readerFor: () =>
+          reader({
+            ...CATEGORY_READER,
+            readCategoryPage: () => {
+              throw new TypeError("cards is not iterable");
+            },
+          }),
+      },
+    );
+    expect(port.categories[0]).toMatchObject({ status: "failed" });
+    expect(port.categories[0]?.error).toContain("cards is not iterable");
+    expect(port.readings.map((r) => r.priceCents)).toEqual([900]);
+    expect(port.types.at(-1)).toBe("completed");
   });
 });
 

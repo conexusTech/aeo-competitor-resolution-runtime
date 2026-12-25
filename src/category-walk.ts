@@ -36,7 +36,11 @@
  * all come in, so every rule here is checked offline.
  */
 
-import type { CategoryCard, CategoryReader } from "./adapters/types.js";
+import type {
+  CategoryCard,
+  CategoryPageResult,
+  CategoryReader,
+} from "./adapters/types.js";
 import {
   describeFailure,
   FetchFailed,
@@ -50,6 +54,7 @@ import type {
   ReadCategory,
   ReadCategoryListing,
 } from "./gateway/client.js";
+import { isOwnHostUrl, notOpened, plainUrl } from "./own-hosts.js";
 import {
   boundText,
   MAX_CATEGORY_ERROR_LENGTH,
@@ -98,16 +103,12 @@ export function plannedPages(category: {
  * seen as one: host in lower case, no trailing slash, no fragment, the query
  * in order. The path keeps its case — a retailer's paths may not.
  *
- * Returns the url unchanged when it does not parse; the job's own checks
- * refuse it.
+ * Returns the url unchanged where it is never opened (`plainUrl`): it is not the
+ * same category as the one it reads like, whose pages are bought.
  */
 export function categoryKey(raw: string): string {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return raw;
-  }
+  const url = plainUrl(raw);
+  if (url === null) return raw;
   url.hash = "";
   url.searchParams.sort();
   const path = url.pathname.replace(/\/+$/, "");
@@ -172,6 +173,8 @@ export interface WalkOutcome {
 
 export interface WalkDeps {
   readonly fetcher: Fetcher;
+  /** The competitor's own hosts: a category anywhere else is not opened. */
+  readonly hosts: readonly string[];
   readonly profile: FetchProfile;
   readonly now: () => Date;
   /** The wait before each re-read of a throttled page; see `READ_PACING`. */
@@ -283,6 +286,9 @@ export async function walkCategory(
         "their own pages",
     );
   }
+  if (!isOwnHostUrl(category.url, deps.hosts)) {
+    return outcome("failed", notOpened(deps.hosts));
+  }
   if (
     category.kind === "walk" &&
     category.lastPage !== null &&
@@ -331,7 +337,15 @@ export async function walkCategory(
         `page ${n} could not be read: ${fetched.detail}`,
       );
     }
-    const result = reader.readCategoryPage(fetched.body, n, category.url);
+    let result: CategoryPageResult;
+    try {
+      result = reader.readCategoryPage(fetched.body, n, category.url);
+    } catch (error) {
+      result = {
+        kind: "not-a-category-page",
+        detail: `the reader broke on it: ${describeFailure(error)}`,
+      };
+    }
     if (result.kind === "not-a-category-page") {
       return outcome(
         "failed",

@@ -586,6 +586,7 @@ export async function verifyRehearsalCorpus(
         neweggCategoryReader,
         {
           fetcher: replay,
+          hosts: neweggAdapter.hosts,
           profile: neweggAdapter.fetchProfile,
           now,
           rereadDelaysMs: [],

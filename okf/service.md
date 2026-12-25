@@ -464,6 +464,7 @@ categories?: { categoryId: uuid; url: string; kind: "walk" | "size";
   in the job's `listings`; a listing named twice anywhere, or a category named
   twice, refuses the job, as does more than 200 categories
   (`MAX_CATEGORIES_PER_JOB`), a walk with no listings, or any malformed field.
+  An address that will not be opened is not one of those: it costs its own page.
   A category is one category however its address is spelled: the parse
   compares addresses with the host in lower case, no trailing slash, no
   fragment and the query sorted (`categoryKey`), and the run, before buying

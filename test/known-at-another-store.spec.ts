@@ -313,6 +313,46 @@ describe("what another store proved is asked apart from the client's own words",
   const right = card("RIGHT", { model: FULL, title: "AMD Ryzen 7 9850X3D" });
   const known = { ...CLIENT, knownPartNumbers: [FULL] };
 
+  it("🔴 the listing that states it, at an address never opened, makes the miss a failure", async () => {
+    const odd = { ...right, url: "https://r.test/p/RIGHT 1" };
+    const shop = retailer(NO_BARCODE, { [FULL]: [odd, card("OTHER")] });
+    const r = await shop.resolve(known);
+    expect([r.outcome, r.probesUnanswered]).toEqual(["not-found", 1]);
+    expect(r.failure).toMatch(/1 of \d product pages could not be read/);
+    expect(shop.asked).not.toContain(odd.url);
+    // CONTROL: one that states something else is no reason to doubt a miss.
+    const other = await retailer(NO_BARCODE, {
+      [FULL]: [{ ...odd, model: "OTHER-1" }],
+    }).resolve(known);
+    expect([other.outcome, other.failure]).toEqual(["not-found", null]);
+  });
+
+  it("a listing at an address never opened counts only as the item's, and only unread", async () => {
+    // B&H's shape: another brand's, under the same number, was never the item.
+    const theirs = { ...right, model: CUT, url: "https://r.test/p/THEIRS 1" };
+    for (const [brand, unread] of [
+      ["Uttermost", 0],
+      ["AMD", 1],
+    ] as const) {
+      const shop = retailer(NEEDS_BRAND, { [CUT]: [{ ...theirs, brand }] });
+      const r = await shop.resolve(CLIENT);
+      expect([brand, r.probesUnanswered]).toEqual([brand, unread]);
+    }
+    // The same listing written plainly elsewhere is read there.
+    const plain = { ...theirs, url: "https://r.test/p/THEIRS" };
+    const both = retailer(
+      NO_BARCODE,
+      { [CUT]: [theirs, plain] },
+      { THEIRS: page(UPC) },
+    );
+    const r = await both.resolve(CLIENT);
+    expect([r.outcome, r.match?.url, r.probesUnanswered]).toEqual([
+      "verified",
+      plain.url,
+      0,
+    ]);
+  });
+
   it("🔴 finds what the cut part number does not, proven by the page's barcode", async () => {
     const shop = retailer(
       NO_BARCODE,

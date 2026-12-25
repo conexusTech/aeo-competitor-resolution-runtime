@@ -814,11 +814,11 @@ One body: `runtime_version`, `type: "categories"`, the report verbatim, `request
 
 **Do**
 
-Parse a well-formed category in a job with no listings of its own; then sixteen malformed ones; then 200 and 201 size reads; then a job with neither.
+Parse a well-formed category in a job with no listings of its own; then thirteen malformed ones; then 200 and 201 size reads; then a job with neither.
 
 **Expect**
 
-The well-formed one is read verbatim. Each malformed one throws: categories not an array, a category not an object, a categoryId not a uuid, no url, an http url, a url with a port, a kind other than walk or size, a last page of 0, 1.5 or "4", no listings array, a listing not an object, a listingId not a uuid, no itemId, **no url** (contract point 8) or an http url. 200 parse; 201 throw "more than the 200". A job with neither listings nor categories throws "carries no listings".
+The well-formed one is read verbatim. Each malformed one throws: categories not an array, a category not an object, a categoryId not a uuid, no url, a kind other than walk or size, a last page of 0, 1.5 or "4", no listings array, a listing not an object, a listingId not a uuid, no itemId or **no url** (contract point 8). 200 parse; 201 throw "more than the 200". A job with neither listings nor categories throws "carries no listings".
 
 ### Check: category-job-listing-once
 
@@ -836,17 +836,31 @@ The first three throw "at most once per job"; the last two throw "names a catego
 
 ### Check: category-job-off-host-refused
 
-**Requirement:** A category the job asks for in a shape this build cannot work is refused before anything is bought
-**Surface:** `runReadJob`
-**Automated:** test/category-monitoring.spec.ts — "refuses a category or a category listing off the competitor's host before buying anything"
+**Requirement:** A category the runtime will not open, or cannot read, costs that category alone
+**Surface:** `parseReadJob`, `runReadJob`, `walkCategory`
+**Automated:** test/category-monitoring.spec.ts — "fails the one category whose address it will not open, and prices the rest", "fails the one listing of a category whose address it will not open, and only where no card prices it", "a category at an address never opened is no second of the one it reads like"
 
 **Do**
 
-Run a job whose category, then whose category listing, is on another host.
+At six addresses — another host, `http:`, a login, a port, a backslash, a leading space — serve a job with two categories, one there; then one category with two of its three listings there, one of them on its card. Then B&H's category beside the same one written with a leading space.
 
 **Expect**
 
-Each rejects "refused before anything was bought", with no request made and an error as the only event.
+The odd category is `failed`, "not opened: …" without its address, and its listing is read from its own page; the other is walked. The odd listing with no card is a failed reading, the one with a card is priced from it, and the third is read. The two B&H categories are not a repeat: one page is bought. 🔴 Mutations: no check, keying the odd address as the plain one, and counting it a repeat, each turn this red.
+
+### Check: category-reader-breaks-on-a-page
+
+**Requirement:** A category the runtime will not open, or cannot read, costs that category alone
+**Surface:** `walkCategory`
+**Automated:** test/category-monitoring.spec.ts — "a category page its reader breaks on"
+
+**Do**
+
+Walk a category whose reader throws on its page.
+
+**Expect**
+
+The category is `failed` with the reader's own words, its listing is read from its own page, and the read ends `completed`. 🔴 Mutation: throwing it on turns this red.
 
 ### Check: category-walk-told-to-stop
 

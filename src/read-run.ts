@@ -51,7 +51,12 @@ import {
   takeDailyScreenshots,
   type ScreenshotPort,
 } from "./daily-screenshots.js";
-import { isOwnHostUrl, isProductAddress, statedAddress } from "./own-hosts.js";
+import {
+  isOwnHostUrl,
+  isProductAddress,
+  notOpened,
+  statedAddress,
+} from "./own-hosts.js";
 import {
   MAX_PAGES_AT_ONCE,
   pagesAtOnce,
@@ -386,6 +391,20 @@ async function attemptListing(
       refused: false,
     };
   }
+  // 🔴 A page is fetched through a paid proxy on the job's say-so, so only on the
+  // store's own hosts. That listing's failure alone: the job is not refused.
+  if (!isOwnHostUrl(listing.url, reader.hosts)) {
+    return {
+      reading: failed(
+        listing,
+        now(),
+        READ_FAILURE.fetchFailed,
+        notOpened(reader.hosts),
+      ),
+      throttled: false,
+      refused: false,
+    };
+  }
   let body: string;
   let readAt: Date;
   try {
@@ -409,11 +428,20 @@ async function attemptListing(
       refused: isAccountRefusal(error.status),
     };
   }
-  return {
-    reading: readBody(listing, reader, body, readAt),
-    throttled: false,
-    refused: false,
-  };
+  let reading: ListingReading;
+  try {
+    reading = readBody(listing, reader, body, readAt);
+  } catch (error) {
+    // 🔴 A page the reader breaks on is that page unread, never the batch's end.
+    reading = failed(
+      listing,
+      readAt,
+      READ_FAILURE.notAProductPage,
+      `${listing.url} answered with ${body.length} bytes this build's reader ` +
+        `broke on (${describeFailure(error)})`,
+    );
+  }
+  return { reading, throttled: false, refused: false };
 }
 
 function readBody(
@@ -565,45 +593,20 @@ function fromCard({ listing, card, readAt }: CardPrice): CategoryPageReading {
 }
 
 /**
- * Refuse the job unless every listing is on one of the reader's own hosts.
+ * Refuse the job where it names one category twice, before anything is bought.
  *
- * 🔴 **Whole, and before anything is bought.** The urls are fetched through a
- * paid proxy on the job's say-so; one listing pointing elsewhere means the job
- * is not what this build understands, and reading the rest first would spend
- * on a job about to be refused.
+ * 🔴 **One category, one walk**: two addresses the reader builds the same page 1
+ * from — B&H's `/pn/2` and its category, say — are one category, and walking
+ * both would buy every page twice. One that is never opened buys none.
  */
-function requireOwnHosts(
+function refuseRepeatedCategories(
   job: ReadJob,
   reader: ListingReader & CategoryReading,
 ): void {
-  const refuse = (what: string): never => {
-    throw new Error(
-      `${what} of read run ${job.readRunId} is not an https page ` +
-        `on one of ${reader.slug}'s own hosts (${reader.hosts.join(", ")}), ` +
-        `with no userinfo and no port — refused before anything was bought`,
-    );
-  };
-  for (const [index, listing] of job.listings.entries()) {
-    // 🔴 The gateway's own rule (`isOwnHostUrl`): https, no userinfo, no
-    // port, the exact host — not merely a hostname that matches.
-    // A page a person named is answered as a failed reading, never opened:
-    // see `attemptListing`.
-    if (listing.describeProduct) continue;
-    if (!isOwnHostUrl(listing.url, reader.hosts)) refuse(`listing ${index}`);
-  }
-  // 🔴 A category's pages and its listings' pages are bought on the job's
-  // say-so too.
   const pages = new Map<string, number>();
-  for (const [index, category] of (job.categories ?? []).entries()) {
-    if (!isOwnHostUrl(category.url, reader.hosts)) {
-      refuse(`category ${index}`);
-    }
-    // 🔴 One category, one walk: two addresses the reader builds the same
-    // page 1 from — B&H's `/pn/2` and its category, say — are one category,
-    // and walking both would buy every page twice.
-    const page1 = categoryKey(
-      reader.categoryReader?.pageUrl(category.url, 1) ?? category.url,
-    );
+  for (const [index, { url }] of (job.categories ?? []).entries()) {
+    if (!isOwnHostUrl(url, reader.hosts)) continue;
+    const page1 = categoryKey(reader.categoryReader?.pageUrl(url, 1) ?? url);
     const first = pages.get(page1);
     if (first !== undefined) {
       throw new Error(
@@ -613,11 +616,6 @@ function requireOwnHosts(
       );
     }
     pages.set(page1, index);
-    for (const [at, listing] of category.listings.entries()) {
-      if (!isOwnHostUrl(listing.url, reader.hosts)) {
-        refuse(`listing ${at} of category ${index}`);
-      }
-    }
   }
 }
 
@@ -875,7 +873,7 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
 
   try {
     const reader = deps.readerFor(job.retailerSlug);
-    requireOwnHosts(job, reader);
+    refuseRepeatedCategories(job, reader);
     // 🔑 After the reader, because its `pacing` is the fallback: the job's
     // registry figure first, then the caller's, then the reader's own.
     const concurrency = pagesAtOnce(
@@ -1007,6 +1005,7 @@ export async function runReadJob(deps: ReadRunDeps): Promise<ReadRunResult> {
       try {
         const walked = await walkCategory(category, reader.categoryReader, {
           fetcher: deps.fetcher,
+          hosts: reader.hosts,
           profile: reader.fetchProfile,
           now,
           rereadDelaysMs: pacing.rereadDelaysMs,

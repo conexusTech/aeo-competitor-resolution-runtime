@@ -296,14 +296,23 @@ stops and no listing falls back. See the last scenario of
 **Checked by:** category-report-before-the-end, category-report-refused-is-an-error, category-report-on-the-wire
 
 #### Scenario: A category the job asks for in a shape this build cannot work is refused before anything is bought
-- GIVEN a read job whose categories are malformed, more than 200, off the competitor's own host, name one category twice, or name one listing twice in the job
+- GIVEN a read job whose categories are malformed, more than 200, name one category twice, or name one listing twice in the job
 - WHEN the job is read
 - THEN it is refused, and nothing is bought
 - AND a watched listing with no page of its own is refused, since its fallback needs one
 - AND a walk with no watched listings is refused, since it would buy pages for nothing
 - AND one category named twice is refused however its address is spelled — a trailing slash, the host's case, the query's order — or whichever of its pages it names
 
-**Checked by:** category-job-malformed-refused, category-job-listing-once, category-job-off-host-refused, category-job-one-category-one-walk, category-job-walk-needs-listings
+**Checked by:** category-job-malformed-refused, category-job-listing-once, category-job-one-category-one-walk, category-job-walk-needs-listings
+
+#### Scenario: A category the runtime will not open, or cannot read, costs that category alone
+- GIVEN a read job with a category, or a category's listing, at an address off the competitor's own hosts or not a plain https one, or a category page its reader breaks on
+- WHEN the job is read
+- THEN the category is reported `failed`, its address never opened or repeated, and its listings are read from their own pages
+- AND such a listing is a failed reading only where no card prices it, and the category's other listings are priced or read as usual
+- AND a category written so is no second of the one it reads like, which is read
+
+**Checked by:** category-job-off-host-refused, category-reader-breaks-on-a-page
 
 #### Scenario: A walk told to stop just stops
 - GIVEN a walk under way when the container is told to stop

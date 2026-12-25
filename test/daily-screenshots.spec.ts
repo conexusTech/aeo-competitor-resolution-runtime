@@ -387,6 +387,39 @@ describe("a screenshot that could not be taken", () => {
     expect(run.events().at(-1)?.["type"]).toBe("completed");
   });
 
+  it("🔴 at an address it will not open costs that page alone: one failed reading, one failed picture, nothing bought", async () => {
+    // Node reads it as Newegg's; another reader as evil.example's.
+    const odd = "https://www.newegg.com\\@evil.example/p/N82E16800000000";
+    const run = check(shots(odd, OTHER), {
+      job: { listings: [{ itemId: "ODD", url: odd }, ...LISTINGS] },
+    });
+    await run.done;
+    const readings = run
+      .events()
+      .flatMap((e): unknown[] =>
+        Array.isArray(e["readings"]) ? e["readings"] : [],
+      )
+      .map(record);
+    expect(readings.map((r) => [r["itemId"], r["pageFound"]])).toEqual([
+      ["ODD", null],
+      ["N82E16886949047", true],
+      ["N82E16826197074", true],
+    ]);
+    expect(readings[0]?.["failure"]).toMatch(/^fetch-failed: not opened: /);
+    expect(run.failures()).toHaveLength(1);
+    expect(run.failures()[0]).toMatchObject({
+      source_url: odd,
+      reason: "page_not_opened",
+    });
+    expect(run.pictures().map((p) => p["source_url"])).toEqual([OTHER]);
+    // Two pages and one picture.
+    expect(run.fetcher.liveRequestCount).toBe(3);
+    expect(run.events().at(-1)).toMatchObject({
+      type: "completed",
+      requests_spent: 3,
+    });
+  });
+
   it("is reported as not saved where the gateway refuses it, and the rest go on", async () => {
     const run = check(shots(OTHER, ANOTHER), {
       answer: ({ route, body }) =>

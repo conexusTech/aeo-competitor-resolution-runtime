@@ -22,7 +22,7 @@ import { identityFromBarcode } from "./identity/from-barcode.js";
 import { identityFromSearchResults } from "./identity/from-search-results.js";
 import { identityFromStructuredData } from "./identity/from-structured-data.js";
 import { LookUpLimit } from "./look-up-limit.js";
-import { isOwnHostUrl } from "./own-hosts.js";
+import { isOwnButNotPlain, isOwnHostUrl } from "./own-hosts.js";
 import { createIndexCache, type IndexCache } from "./product-index.js";
 import {
   boundText,
@@ -893,6 +893,9 @@ async function resolveCounted(
   /** Whether a second-hand one of them agreed, and waits for the new ones. */
   let setAsideAgreed = false;
 
+  /** What `admit` kept out: a listing at an address that is never opened. */
+  const unopenable: ParsedCandidate[] = [];
+
   /**
    * Add a found listing to the pool, the first finding of it winning.
    *
@@ -904,7 +907,10 @@ async function resolveCounted(
    * drawn from this pool, so nothing past here can reach one.
    */
   const admit = (candidate: ParsedCandidate): void => {
-    if (!isOwnHostUrl(candidate.url, adapter.hosts)) return;
+    if (!isOwnHostUrl(candidate.url, adapter.hosts)) {
+      unopenable.push(candidate);
+      return;
+    }
     // A listing its own page said is no longer sold is not found again.
     if (noLongerSold.has(candidate.url)) return;
     if (!pool.has(candidate.itemId)) pool.set(candidate.itemId, candidate);
@@ -1133,6 +1139,20 @@ async function resolveCounted(
     keep(candidate, product, isNotNew(product), true);
     probed.set(candidate.url, published);
     return published;
+  };
+
+  /**
+   * Count the store's own listings at an address this build never opens as pages
+   * nobody read. 🔴 Any may be the item, so a miss over one is a failure, never
+   * "not carried". Nothing is bought for it.
+   */
+  const countUnopenable = (listings: readonly ParsedCandidate[]): void => {
+    for (const { url } of listings) {
+      if (probed.has(url) || !isOwnButNotPlain(url, adapter.hosts)) continue;
+      probes++;
+      tally.unanswered++;
+      probed.set(url, null);
+    }
   };
 
   const agreeingIn = (published: readonly string[]): string | null =>
@@ -1497,6 +1517,7 @@ async function resolveCounted(
               partNumbers: [],
               productName: query,
             });
+      countUnopenable(exactOf(answer ?? []));
       const openable = (answer ?? []).filter(
         (candidate) =>
           isOwnHostUrl(candidate.url, adapter.hosts) &&
@@ -1937,6 +1958,9 @@ async function resolveCounted(
     queryTokens:
       productIndex === null ? tokenise([...tried, ...pastTheLimit]) : [],
   };
+  countUnopenable(
+    unopenable.filter((c) => isCandidate(c) && !pool.has(c.itemId)),
+  );
   const ranked = probeOrder(
     rankCandidates([...pool.values()].filter(isCandidate), rankInput),
   );

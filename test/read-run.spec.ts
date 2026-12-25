@@ -1299,7 +1299,7 @@ describe("a read job", () => {
     expect(port.sent[0]?.message).toContain("nowhere");
   });
 
-  it("🔴 refuses a listing on another host before buying anything", async () => {
+  it("🔴 never opens a listing at an address it will not open, and reads the others as usual", async () => {
     for (const url of [
       "https://evil.example/p/A",
       "https://www.newegg.com.evil.example/p/A",
@@ -1312,25 +1312,80 @@ describe("a read job", () => {
       "https://www.newegg.com:8443/p/A",
       "https://www.newegg.com:443.evil.example/p/A",
       "https://wwwnewegg.com/p/A",
+      "javascript:alert(1)",
+      "https://",
+      // Nor one two readers may take for two addresses.
+      "https://www.newegg.com\\@evil.example/p/A",
+      "https://www.newegg.com/p/A B",
+      " https://www.newegg.com/p/A",
+      "https://www.newegg.com/p/A\n",
+      "https://www.newegg.com/p/A\u0007",
     ]) {
       const clock = new Clock();
       const fetcher = new ScriptedFetcher(NEWEGG_PAGES, clock);
       const port = new RecordingPort(
-        neweggJob([...NEWEGG_LISTINGS, { itemId: "X", url }]),
+        neweggJob([{ itemId: "X", url }, ...NEWEGG_LISTINGS]),
       );
-      await expect(
-        runReadJob({
-          client: port,
-          readerFor: readers,
-          fetcher,
-          now: clock.now,
-          log: quiet,
-        }),
-      ).rejects.toThrow(/host/);
-      // Refused whole, before a single page was bought.
-      expect(fetcher.calls).toEqual([]);
-      expect(port.sent.map((s) => s.type)).toEqual(["error"]);
+      const result = await runReadJob({
+        client: port,
+        readerFor: readers,
+        fetcher,
+        now: clock.now,
+        log: quiet,
+      });
+      const [bad, ...rest] = [
+        ...result.readings.filter((r) => r.itemId === "X"),
+        ...result.readings.filter((r) => r.itemId !== "X"),
+      ];
+      // One of the reasons the gateway takes for a page nobody read, and never
+      // the address itself, which may hold a password.
+      const { failure } = failureOf(bad);
+      expect(failure, url).toMatch(/^fetch-failed: not opened: /);
+      expect(failure).not.toContain(url);
+      expect(rest.map((r) => pageOf(r).itemId).sort()).toEqual(
+        NEWEGG_LISTINGS.map((l) => l.itemId).sort(),
+      );
+      // Nothing was bought for it.
+      expect([...fetcher.calls].sort()).toEqual(
+        NEWEGG_LISTINGS.map((l) => l.url).sort(),
+      );
+      const last = port.sent.at(-1);
+      expect(last?.type).toBe("completed");
+      expect(last?.requestsSpent).toBe(NEWEGG_LISTINGS.length);
     }
+  });
+
+  it("🔴 fails the one page its reader breaks on, and reads the others as usual", async () => {
+    const [odd, ...rest] = NEWEGG_LISTINGS;
+    if (odd === undefined) throw new Error("no listings");
+    const clock = new Clock();
+    const port = new RecordingPort(neweggJob());
+    const { readings } = await runReadJob({
+      client: port,
+      readerFor: () => ({
+        ...neweggAdapter,
+        readListingPage: (html) => {
+          if (html === NEWEGG_PAGES.get(odd.url)) {
+            throw new TypeError("cannot read 'price' of undefined");
+          }
+          return neweggAdapter.readListingPage(html);
+        },
+      }),
+      fetcher: new ScriptedFetcher(NEWEGG_PAGES, clock),
+      now: clock.now,
+      log: quiet,
+    });
+    const failure = failureOf(
+      readings.find((r) => r.itemId === odd.itemId),
+    ).failure;
+    expect(failure).toMatch(/^not-a-product-page: /);
+    expect(failure).toContain("cannot read 'price' of undefined");
+    expect(
+      rest.every(({ itemId }) =>
+        pageOf(readings.find((r) => r.itemId === itemId)),
+      ),
+    ).toBe(true);
+    expect(port.sent.at(-1)?.type).toBe("completed");
   });
 
   it("CONTROL: the bare retailer host is accepted", async () => {
@@ -1581,22 +1636,32 @@ describe("the read job, as the gateway serves it", () => {
     expect(() => parseReadJob(null, READ_RUN_ID)).toThrow(/not an object/);
   });
 
-  it("refuses a listing with no id or no fetchable url", () => {
+  it("refuses a listing with no id or no url", () => {
     for (const bad of [
       { url: listing.url },
       { itemId: "", url: listing.url },
       { itemId: "A" },
-      { itemId: "A", url: "javascript:alert(1)" },
-      { itemId: "A", url: "http://www.newegg.com/p/A" },
-      { itemId: "A", url: "https://user:pw@www.newegg.com/p/A" },
-      { itemId: "A", url: "https://www.newegg.com:8443/p/A" },
-      { itemId: "A", url: "https://" },
+      { itemId: "A", url: 7 },
       "A",
     ]) {
       expect(() =>
         parseReadJob({ retailerSlug: "newegg", listings: [bad] }, READ_RUN_ID),
       ).toThrow(/listing 0/);
     }
+  });
+
+  it("🔴 takes a listing whose address will not be opened: that page fails, not the job", () => {
+    const asked = { describeProduct: true as const };
+    const listings = [
+      { itemId: "B", url: "https://" },
+      { itemId: "C", url: "http://www.newegg.com/p/C", ...asked },
+      { itemId: "D", url: "https://user:pw@www.newegg.com/p/D" },
+      { itemId: "E", url: "https://www.newegg.com:8443/p/E", ...asked },
+      listing,
+    ];
+    expect(
+      parseReadJob({ retailerSlug: "newegg", listings }, READ_RUN_ID).listings,
+    ).toEqual(listings);
   });
 
   it("🔴 refuses a job that lists one listing twice, rather than pay for it twice", () => {

@@ -158,6 +158,29 @@ describe("🔴 resolution never probes, or proposes, a listing off the competito
     expect(r.alternatives).toEqual([]);
   });
 
+  it("🔴 the store's own listing at an address it will not open is a page nobody read, never a miss", async () => {
+    const odd = [
+      card("S", "https://www.retailer.test/p/S 1"),
+      card("T", "https://www.retailer.test\\p\\T"),
+    ];
+    const { asked, result } = resolveAmong([...foreign, ...odd]);
+    const r = await result;
+    for (const c of odd) expect(asked, c.url).not.toContain(c.url);
+    expect([r.outcome, r.match, r.alternatives]).toEqual([
+      "not-found",
+      null,
+      [],
+    ]);
+    expect(r.probesUnanswered).toBe(2);
+    expect(r.failure).toMatch(/2 of 2 product pages could not be read/);
+    // CONTROL: one off the store's hosts says nothing about the store.
+    expect((await resolveAmong(foreign).result).probesUnanswered).toBe(0);
+    // The rest go on: one the store writes plainly is read, and proves it.
+    const own = card("E", "https://www.retailer.test/p/E");
+    const beside = await resolveAmong([...odd, own]).result;
+    expect([beside.outcome, beside.match?.url]).toEqual(["verified", own.url]);
+  });
+
   it("CONTROL: an own-host listing beside them is probed and verifies", async () => {
     const own = card("E", "https://www.retailer.test/p/E");
     const { asked, result } = resolveAmong([...foreign, own]);
