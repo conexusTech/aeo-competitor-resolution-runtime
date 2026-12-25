@@ -601,16 +601,24 @@ function spells(text: string, partNumber: string): boolean {
 
 /** The fewest letters and digits of one a title may spell with spaces. */
 const MIN_SPELLED_PART_NUMBER_CHARS = 10;
+const SPARE_PART = /\b(?:replacement|accessor(?:y|ies))\b/i;
 
 /**
  * Does a title spell the client's own part number in whole words, whatever its
  * spaces and punctuation, before any "for"? `BLINK500PROXB2` is "Blink 500 Pro
  * X B2". Of 10 characters or more, letters and digits both, it is one
- * product's alone, whatever brand its seller states.
+ * product's alone, whatever brand its seller states. 🔴 Never a replacement or
+ * an accessory, unless a name of the item says it is one: a screen or ear pads
+ * state the number of what they are made for.
  */
-export function spellsPartNumber(title: string, partNumber: string): boolean {
+export function spellsPartNumber(
+  title: string,
+  partNumber: string,
+  names: readonly string[],
+): boolean {
   const own = lettersAndDigits(partNumber);
   return (
+    (!SPARE_PART.test(title) || names.some((n) => SPARE_PART.test(n))) &&
     own.length >= MIN_SPELLED_PART_NUMBER_CHARS &&
     /[A-Z]/.test(own) &&
     /\d/.test(own) &&

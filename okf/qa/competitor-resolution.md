@@ -3372,12 +3372,12 @@ reddens both unread cases; dropping the model test reddens "keeps its place over
 
 **Requirement:** A title that spells the client's own part number goes to a person
 **Surface:** `spellsPartNumber` (`src/ranking.ts`), `orLookAlike` in `resolveItem`
-**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "a title that spells the client's own part number, whatever its spaces"
+**Automated:** `test/look-alike-goes-to-a-person.spec.ts` — "a title that spells the client's own part number, whatever its spaces", "a spare part whose title states the product's own part number"
 
 **Do**
 
 ```bash
-npx vitest run test/look-alike-goes-to-a-person.spec.ts -t "spells the client's own part number"
+npx vitest run test/look-alike-goes-to-a-person.spec.ts -t "spells the client's own part number|a spare part whose title"
 ```
 
 **Expect**
@@ -3388,7 +3388,9 @@ like it, and is proven where its page publishes the barcode. The reason names th
 none where it is the item's or not known; one whose page states the part number is filed as that.
 Not carried: another barcode, a renewed one, a windscreen "for" it, "X B25", "iBlink", a word in
 between, a part number of nine characters, of letters or digits only, and one only another store
-proved. 🔴 Mutations: dropping any of those conditions, asking it only where a part number needs its
+proved. Nor is a spare part: "Vaxson LCD Screen Replacement 83JE01E2US", or ear pads called a
+replacement or an accessory, unless a name of the item says so. 🔴 Mutations: dropping any of those
+conditions or either of those words, asking it of the client's name alone, asking it only where a part number needs its
 brand, or letting a look-alike come first each redden a named test.
 
 ---

@@ -2171,12 +2171,12 @@ async function resolveCounted(
           const model = page?.model ?? candidate.model;
           const partNumber = request.partNumber ?? "";
           const itsBrand = brandAgrees(itemBrand, candidate);
+          const names = [request.productName ?? "", request.knownName ?? ""];
           const byPartNumber =
-            spellsPartNumber(candidate.title, partNumber) ||
+            spellsPartNumber(candidate.title, partNumber, names) ||
             (adapter.querySupport.partNumberNeedsBrand &&
               !itsBrand &&
               isUniquePartNumber(model ?? "", partNumber));
-          const names = [request.productName ?? "", request.knownName ?? ""];
           const where = (sellers: boolean) => ({
             candidate,
             model,

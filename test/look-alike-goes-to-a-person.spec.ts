@@ -1256,6 +1256,7 @@ describe("a title that spells the client's own part number, whatever its spaces"
     ["a word goes on", listed("Blink 500 Pro X B25 Wireless Microphone")],
     ["it starts within a word", listed("iBlink 500 Pro X B2 Microphone")],
     ["a word stands between", listed("Blink 500 Pro 2 X B2 Microphone")],
+    ["it is an accessory", listed(`${TITLE}, Microphone Accessories`)],
     [
       "the part number is under ten characters",
       listed("Blink 500 B Microphone"),
@@ -1282,6 +1283,75 @@ describe("a title that spells the client's own part number, whatever its spaces"
       outcome: "not-found",
       match: null,
       failure: null,
+    });
+  });
+});
+
+describe("a spare part whose title states the product's own part number", () => {
+  const at = async (
+    title: string,
+    item: Partial<ResolveRequest>,
+    adapter: RetailerAdapter = amazonAdapter,
+  ) => {
+    const { r } = await resolve(
+      item,
+      {
+        searches: {
+          [`${item.brand} ${item.partNumber}`]: [card("B0SPARE000", title)],
+        },
+        pages: { B0SPARE000: NO_BARCODE },
+      },
+      { adapter: { ...adapter, hosts: amazonAdapter.hosts } },
+    );
+    return r;
+  };
+  const LOQ = {
+    brand: "Lenovo",
+    partNumber: "83JE01E2US",
+    productName: "LOQ 13650HX/16/1/15/H",
+  };
+  const PADS = "Ear Pads Cushions Replacement RZ04-04730200-R";
+  const KITTY = {
+    brand: "Razer",
+    partNumber: "RZ04-04730200-R",
+    productName: "KRAKEN KITTY V2 USB QRTZ",
+  };
+
+  it.each([
+    [
+      "a laptop's screen, at Amazon",
+      amazonAdapter,
+      "Vaxson LCD Screen Replacement 83JE01E2US 15.6 144Hz Display Panel",
+      LOQ,
+    ],
+    [
+      "a headset's ear pads, at Newegg",
+      neweggAdapter,
+      `${PADS} Headset Accessory`,
+      KITTY,
+    ],
+    ["the same, called a replacement alone", neweggAdapter, PADS, KITTY],
+    [
+      "the same, called an accessory alone",
+      neweggAdapter,
+      "Ear Pads Cushions RZ04-04730200-R Headset Accessory",
+      KITTY,
+    ],
+  ])("🔴 is not carried: %s", async (_, adapter, title, item) => {
+    expect(await at(title, item, adapter)).toMatchObject({
+      outcome: "not-found",
+      match: null,
+      failure: null,
+    });
+  });
+
+  it.each([
+    ["the client's", { productName: "KITTY REPLACEMENT PADS" }],
+    ["another store's", { knownName: "Razer Replacement Ear Pads" }],
+  ])("🔑 but is where %s name of the item says it is one", async (_, over) => {
+    expect(await at(PADS, { ...KITTY, ...over })).toMatchObject({
+      outcome: "unverifiable",
+      match: { itemId: "B0SPARE000" },
     });
   });
 });
