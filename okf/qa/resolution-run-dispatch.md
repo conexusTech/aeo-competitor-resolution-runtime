@@ -442,7 +442,7 @@ Report completion with a known meter reading.
 
 **Expect**
 
-That number, taken from the fetcher's own meter, which excludes cache hits by contract. A cache hit cost nothing, so charging for it would overstate what a run spent — and the figure is a **request count**, never money, because the runtime's dollar rate has never been checked against an invoice.
+That number, taken from the fetcher's own meter, which excludes cache hits by contract. A cache hit cost nothing, so charging for it would overstate what a run spent — and the figure is a **request count**, never money, because the runtime's dollar rate is the vendor's list price, an estimate and not a bill.
 
 ### Check: dispatch-file-mode-needs-no-services
 

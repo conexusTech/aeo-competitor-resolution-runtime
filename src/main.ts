@@ -121,7 +121,7 @@ function announce(itemCount: number, adapter: Competitor): void {
       `${adapter.slug}; ~${requests.toFixed(0)} requests ON AVERAGE ` +
       `(a mean from saved pages, not a ceiling — a miss costs more than a ` +
       `hit, and second tries and pictures are extra), ` +
-      `~${usd.toFixed(2)} ESTIMATED (the rate is not invoice-validated)`,
+      `~${usd.toFixed(2)} ESTIMATED (at the vendor's standard rate)`,
   );
 }
 

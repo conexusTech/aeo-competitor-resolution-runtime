@@ -587,10 +587,10 @@ carried.
   manufacturer's — observed on a network switch offer reporting an unrelated
   barcode. So a first-party listing outranks a marketplace one for probing: a
   first-party match is strong evidence while a marketplace mismatch is weak.
-- ⚠️ **The cost rate has never been checked against an invoice.** The run meter
-  prices requests at $1 per 1,000 — about $45 for a full 8,926-row list at
-  Newegg, and $6 at Costco (`requestsPerProduct`). Treat it as an estimate, never
-  as a price.
+- ⚠️ **The cost rate is the vendor's standard rate, read on its billing page on
+  2026-12-26.** The run meter prices requests at $1.50 per 1,000 (premium sites
+  are $2.50, and the vendor counts requests its own way). Treat it as an
+  estimate, never as a price.
 - **41.5% verified is a sample of 53 rows** — 0.6% of the one real client file.
 
 ## Layout

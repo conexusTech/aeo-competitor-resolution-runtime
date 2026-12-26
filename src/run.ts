@@ -26,11 +26,11 @@ import {
  * What the money figure rests on. How many requests a product costs is each
  * store's own (`Competitor.requestsPerProduct`).
  *
- * ⚠️ **It has never been checked against an invoice.** The request COUNTS are
- * measured; the money is not. A figure derived from it is an estimate and must
- * never be presented to a client as a price.
+ * The vendor's standard rate, read on its billing page on 2026-12-26 ($1.50 per
+ * 1,000; premium sites $2.50; the month to date came to $1.51). ⚠️ Still an
+ * estimate: the vendor counts requests its own way. Never a price for a client.
  */
-export const COST = { usdPer1000Requests: 1 } as const;
+export const COST = { usdPer1000Requests: 1.5 } as const;
 
 export interface RunProgress {
   readonly completed: number;

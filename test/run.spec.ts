@@ -356,20 +356,18 @@ describe("estimateRun", () => {
     // 🔑 Newegg's figure for every store told an operator that Costco, which is
     // asked less than one page a product, would cost seven times what it does.
     //
-    // ⚠️ Still not a price. `usdPer1000Requests` has never been checked
-    // against an invoice.
-    expect(estimateRun(8926, 5).usd).toBeCloseTo(44.63, 5);
-    expect(estimateRun(8926, 0.5)).toEqual({ requests: 4463, usd: 4.463 });
+    // ⚠️ Still not a price: an estimate at the vendor's standard rate.
+    expect(estimateRun(8926, 5).usd).toBeCloseTo(66.945, 5);
+    expect(estimateRun(8926, 0.5).requests).toBe(4463);
+    expect(estimateRun(8926, 0.5).usd).toBeCloseTo(6.6945, 5);
   });
 
   it("estimates zero for an empty list rather than dividing by zero", () => {
     expect(estimateRun(0, 5)).toEqual({ requests: 0, usd: 0 });
   });
 
-  it("⚠️ the money rate is unvalidated, and the constant says so", () => {
-    // Not a behaviour check — a tripwire. If somebody calibrates the rate
-    // against a real invoice, this fails and the docblock claiming it is
-    // unvalidated has to be revisited in the same change.
-    expect(COST.usdPer1000Requests).toBe(1);
+  it("the money rate is the vendor's standard rate, as the gateway holds it", () => {
+    // A tripwire: the gateway's COST_CENTS_PER_1000_REQUESTS is 150. Change both.
+    expect(COST.usdPer1000Requests).toBe(1.5);
   });
 });
