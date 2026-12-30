@@ -391,7 +391,7 @@ describe("a queue-dispatched run", () => {
           },
           liveRequests: 3,
           pagesDelivered: 2,
-          estimatedUsd: 0.003,
+          estimatedUsd: 0.0045,
         });
         return Promise.resolve([]);
       },

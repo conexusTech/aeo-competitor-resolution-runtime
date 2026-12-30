@@ -207,6 +207,6 @@ timeout is unconfirmed until an invoice is read against it. Counting every
 attempt is the figure that is safe either way: it can only over-state the bill,
 never hide part of it.
 
-⚠️ **And the money is still not validated.** `USD_PER_1000_REQUESTS` has never
-been checked against an invoice. Attribution makes the request counts
+⚠️ **And the money is a list price, not an invoice.** `COST.usdPer1000Requests`
+is the vendor's standard rate, never checked against a bill. Attribution makes the request counts
 trustworthy; it says nothing about the rate they are multiplied by.

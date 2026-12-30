@@ -850,21 +850,22 @@ rather than as an error.
 
 **Requirement:** What a run will cost is stated before it starts, and never as a price
 **Surface:** `COST.usdPer1000Requests`
-**Automated:** `test/run.spec.ts` — "the money rate is unvalidated, and the constant says so"
+**Automated:** `test/run.spec.ts` — "the money rate is the vendor's standard rate, as the gateway holds it"
 
 **Do**
 
 ```bash
-npx vitest run test/run.spec.ts -t "unvalidated"
+npx vitest run test/run.spec.ts -t "vendor's standard rate"
 ```
 
 **Expect**
 
-The rate is still 1. ⚠️ **Not a behaviour check — a tripwire.** The request
-*counts* are measured; the money is not. If somebody calibrates the rate against
-a real invoice this fails, and the docblock claiming it is unvalidated has to be
-revisited in the same change. The runtime's own startup log labels the figure
-`ESTIMATED` for the same reason.
+The rate is 1.5, the vendor's standard $1.50 per 1,000 requests, the same as
+the gateway's `COST_CENTS_PER_1000_REQUESTS` of 150. ⚠️ **Not a behaviour check —
+a tripwire.** The request *counts* are measured; the money is a list price, not
+an invoice. If either side changes the rate this fails, and both change in the
+same motion. The runtime's own startup log labels the figure `ESTIMATED` for
+the same reason.
 
 ---
 
